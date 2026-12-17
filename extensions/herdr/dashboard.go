@@ -150,6 +150,18 @@ func machinePanelFor(m model.MachineStatus) *machinePanel {
 	if m.FreeDiskGB > 0 || len(disk.Lines) > 0 {
 		p.Metrics = append(p.Metrics, disk)
 	}
+	if store := m.Storage; store != nil {
+		line := func(label string, n uint64) string { return fmt.Sprintf("%s · %.1f GiB", label, float64(n)/(1<<30)) }
+		card := detailCard{Title: "Takt storage", Hint: store.At.Local().Format("15:04"), Lines: []string{
+			line("Cache disk free", store.FreeBytes),
+			line("Reclaimable", store.ReclaimableBytes),
+			line("Protected", store.ProtectedBytes),
+		}}
+		if store.RegistryBytes > 0 {
+			card.Lines = append(card.Lines, line("Image registry", store.RegistryBytes))
+		}
+		p.Metrics = append(p.Metrics, card)
+	}
 	if t != nil {
 		if t.NetKnown {
 			p.Metrics = append(p.Metrics, detailCard{Title: "Network", Lines: []string{"↓ " + rate(t.NetRxBPS), "↑ " + rate(t.NetTxBPS)}})

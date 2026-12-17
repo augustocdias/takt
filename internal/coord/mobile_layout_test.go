@@ -68,7 +68,8 @@ func TestDashboardMobileNoHorizontalOverflow(t *testing.T) {
 	// A GPU machine with telemetry, auto-sleep on and several small jobs.
 	gpuBox := model.Machine{
 		Name: "gpu-box", Hostname: "gpu-box", OS: "linux", Arch: "amd64",
-		Cores: 12, CPUUsePct: 90, Load1: 5.4, MemTotalMB: 32768, MemAvailMB: 24000, MemPSI: 0.1, FreeDiskGB: 400, Online: true,
+		Storage: &model.WorkerStorage{At: time.Now(), FreeBytes: 120 << 30, ReclaimableBytes: 4 << 30, ProtectedBytes: 9 << 30, RegistryBytes: 34 << 30},
+		Cores:   12, CPUUsePct: 90, Load1: 5.4, MemTotalMB: 32768, MemAvailMB: 24000, MemPSI: 0.1, FreeDiskGB: 400, Online: true,
 		Docker: &model.DockerEngine{Platform: "linux/amd64", CPUs: 12, MemMB: 31736, Compose: true},
 		Power:  &power.Info{Wakeable: true, CanSuspend: true, MAC: "30:c5:99:a8:ed:44", Broadcast: "192.168.1.255"}, AutoSleep: true,
 		WindowsVMs: &windowsOn, // a KVM host with Windows VMs on: its menu shows them pressed
@@ -487,6 +488,8 @@ document.getElementById('f').addEventListener('load', () => {
           if (gpu.querySelector('.fleet-figures .oma-graph, .oma-drawer .oma-graph') || !gpu.querySelector('.lane-stats .oma-graph')) outside.push('duplicate or missing GPU host history');
           if (hardware.open || !shown(hardware)) outside.push('missing hardware disclosure');
           hardware.querySelector('summary').click();
+          const storage = [...hardware.querySelectorAll('.oma-card')].find(card=>card.textContent.includes('Takt storage'));
+          if (!shown(storage) || !/Reclaimable\s*4.0 GiB/.test(storage.textContent) || !/Protected\s*9.0 GiB/.test(storage.textContent)) outside.push('missing storage breakdown');
           if (!shown(hardware.querySelector('.oma-card'))) outside.push('hidden hardware cards');
           hardware.querySelector('summary').click();
         }

@@ -2395,6 +2395,17 @@ function renderOmaDrawer(m, rows) {
     ${netKnown(t) ? `<div class="oma-legend"><span><i class="dot-l" style="background:var(--oma-s2)"></i>Up <strong>${fmtRate(t.net_tx_bps)}</strong></span><span><i class="dot-l" style="background:var(--oma-s1)"></i>Down <strong>${fmtRate(t.net_rx_bps)}</strong></span></div>` : ''}
   </div>`;
 
+  // The host's home disk can differ from the disk that holds Takt's cache.
+  const store = m.storage;
+  const gib = bytes => (Number(bytes || 0) / 1073741824).toFixed(1) + ' GiB';
+  const storageCard = store ? `<div class="oma-card">
+    <div class="oma-card-hdr"><span>Takt storage</span><span class="right">${esc(fmtHHMM(store.at))}</span></div>
+    <div class="oma-kv"><span class="k">Cache disk free</span><span class="v">${gib(store.free_bytes)}</span></div>
+    <div class="oma-kv"><span class="k">Reclaimable</span><span class="v">${gib(store.reclaimable_bytes)}</span></div>
+    <div class="oma-kv"><span class="k">Protected</span><span class="v">${gib(store.protected_bytes)}</span></div>
+    ${store.registry_bytes ? `<div class="oma-kv"><span class="k">Image registry</span><span class="v">${gib(store.registry_bytes)}</span></div>` : ''}
+  </div>` : '';
+
   // Sensors + Top Processes card
   const sensorsHTML = (t.sensors && t.sensors.length)
     ? t.sensors.slice(0, 5).map(s => `<div class="oma-kv"><span class="k">${esc(s.name)}</span><span class="v">${s.unit==='rpm' ? Math.round(s.value) : s.value}${esc(s.unit)}</span></div>`).join('')
@@ -2407,7 +2418,7 @@ function renderOmaDrawer(m, rows) {
     <div class="oma-kv-list">${sensorsHTML}${sensorsHTML ? '<div style="height:4px;border-bottom:1px solid var(--line);margin:2px 0"></div>' : ''}${procsHTML}</div>
   </div>`;
 
-  return cpuCard + memCard + gpuCard + ioCard + procCard;
+  return cpuCard + memCard + gpuCard + ioCard + storageCard + procCard;
 }
 
 // A machine that measures takes a job while its CPU is under cpuBusyPct busy;

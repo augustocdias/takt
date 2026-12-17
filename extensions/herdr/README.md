@@ -86,6 +86,13 @@ pair requests. The web view uses streaming updates and drag handles.
 Use a separate test coordinator for machine changes and never approve
 a real join request to test the UI.
 Commands, environment variables and secret names stay on the host.
+The Hardware details drawer reports the worker's hourly Takt storage
+estimate in both views. Herdr renders the fields as native text under a
+single heading, while the browser uses label and value columns. Both
+omit paths, checkout names, per-user scratch data and power commands.
+The timestamp uses the Core host's local time in Herdr and the browser's
+local time on the web.
+
 Compare Accounts with Omarchy's `shell/plugins/agents/Panel.qml`. Takt
 omits profiles without limit readings. The CLI keeps every profile
 available for management. Herdr supplies the theme and provider icons.

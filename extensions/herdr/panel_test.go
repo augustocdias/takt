@@ -390,3 +390,16 @@ func TestJobDetailProjection(t *testing.T) {
 		t.Fatal("private job data in panel", err)
 	}
 }
+
+func TestStorageCardIncludesMeasuredZero(t *testing.T) {
+	m := model.MachineStatus{Machine: model.Machine{Online: true, Storage: &model.WorkerStorage{At: time.Now(), FreeBytes: 120 << 30, ProtectedBytes: 9 << 30, RegistryBytes: 34 << 30}}}
+	for _, card := range machinePanelFor(m).Metrics {
+		if card.Title == "Takt storage" {
+			if !slices.Equal(card.Lines, []string{"Cache disk free · 120.0 GiB", "Reclaimable · 0.0 GiB", "Protected · 9.0 GiB", "Image registry · 34.0 GiB"}) {
+				t.Fatal(card)
+			}
+			return
+		}
+	}
+	t.Fatal("missing storage card")
+}

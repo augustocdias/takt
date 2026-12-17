@@ -97,6 +97,8 @@ Takt aims to keep at least 15% of each disk it writes to free and its own remova
 
 Takt never touches Docker images or volumes that aren't its own, nor folders in its cache dir that aren't its own: the event log names those when a disk stays short. A machine with less than 5% of its disk free takes no new job until it has more. `TAKT_CACHE_DIR` moves the cache to a bigger disk.
 
+In the web dashboard or Herdr, expand a machine and open **Hardware details → Takt storage**. Its hourly reading shows free space on the cache disk, which may differ from the home disk. **Reclaimable** estimates the size of job checkouts and project caches eligible under pressure. **Protected** covers those currently in use or too recent to remove. A lock or shared disk blocks can reduce what cleanup frees. The image registry has its own policy and appears separately. These estimates exclude personal scratch folders, Docker volumes and external build caches.
+
 ### Optional local Rust cache cleanup
 
 If you use [mbx](https://mr-boxington.jdx.dev), set `TAKT_MBX_MAX_SIZE=40GiB` in your own shell profile to let Takt ask mbx to trim its shared action store when the disk holding that store has less than 15% free. Choose a positive size in MiB, GiB or TiB. Unset the variable to disable this.
