@@ -170,8 +170,7 @@ func TestPreToolRewritesForClaudeCodeAndCodex(t *testing.T) {
 	}
 }
 
-// A git command whose hook runs heavy checks: the checks as a Takt job,
-// then the git command with the hook skipped, as typed.
+// A git command whose hook runs heavy checks: Git invokes every hook in the job.
 func TestRewriteGitHooks(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -183,13 +182,15 @@ func TestRewriteGitHooks(t *testing.T) {
 			name:  "a short hook script, inline",
 			files: map[string]string{".git/hooks/pre-commit*": "#!/bin/sh\nset -e\nbundle exec minitest-queue test\n"},
 			cmd:   `git add -A && git commit -q -m "Fix it's upload"`,
-			want:  `git add -A && { takt run --name "proj: pre-commit checks" --from-hook pre-commit/commit -- sh -c 'set -e` + "\n" + `bundle exec minitest-queue test' && git commit --no-verify -q -m "Fix it's upload"; }`,
+
+			want: `git add -A && takt run --name "proj: pre-commit checks" --here --from-hook pre-commit/commit -- git commit -q -m "Fix it's upload"`,
 		},
 		{
 			name:  "a hook script the repository holds",
 			files: map[string]string{".git/config": "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\thooksPath = githooks\n", "githooks/pre-push*": "#!/bin/sh\ncargo test\n"},
 			cmd:   `GIT_TRACE=0 git push -u origin main`,
-			want:  `{ takt run --name "proj: pre-push checks" --from-hook pre-push/push -- sh githooks/pre-push && GIT_TRACE=0 git push --no-verify -u origin main; }`,
+
+			want: `GIT_TRACE=0 takt run --name "proj: pre-push checks" --here --env GIT_TRACE --from-hook pre-push/push -- git push -u origin main`,
 		},
 		{
 			name: "lefthook's commands",
@@ -197,8 +198,9 @@ func TestRewriteGitHooks(t *testing.T) {
 				".git/hooks/pre-commit*": "#!/bin/sh\nlefthook run pre-commit\n",
 				"lefthook.yml":           "pre-commit:\n  commands:\n    lint:\n      run: bundle exec rubocop {staged_files}\n    tests:\n      run: bin/rails test\n",
 			},
-			cmd:  `false || git commit -m x`,
-			want: `false || { takt run --name "proj: pre-commit checks" --from-hook pre-commit/commit -- bundle exec rubocop && bin/rails test && git commit --no-verify -m x; }`,
+			cmd: `false || git commit -m x`,
+
+			want: `false || takt run --name "proj: pre-commit checks" --here --from-hook pre-commit/commit -- git commit -m x`,
 		},
 		{
 			name: "a hook that fixes files runs --here",
@@ -206,24 +208,28 @@ func TestRewriteGitHooks(t *testing.T) {
 				".git/hooks/pre-commit*": "#!/bin/sh\nlefthook run pre-commit\n",
 				"lefthook.yml":           "pre-commit:\n  commands:\n    fix:\n      run: bundle exec rubocop -a {staged_files}\n    tests:\n      run: bin/rails test\n",
 			},
-			cmd:  `git commit -m x`,
-			want: `{ takt run --name "proj: pre-commit checks" --here --from-hook pre-commit/commit -- bundle exec rubocop -a && bin/rails test && git commit --no-verify -m x; }`,
+			cmd: `git commit -m x`,
+
+			want: `takt run --name "proj: pre-commit checks" --here --from-hook pre-commit/commit -- git commit -m x`,
 		},
 		{
 			name:  "rebase has no --no-verify",
 			files: map[string]string{".git/hooks/pre-commit*": "#!/bin/sh\ngo test ./...\n"},
 			cmd:   `git rebase --continue`,
-			want:  `{ takt run --name "proj: pre-commit checks" --from-hook pre-commit/rebase -- sh -c 'go test ./...' && git -c core.hooksPath=/dev/null rebase --continue; }`,
+
+			want: `takt run --name "proj: pre-commit checks" --here --from-hook pre-commit/rebase -- git rebase --continue`,
 		},
 		{
-			name:  "a hook script too long to hand over inline: denied",
-			files: map[string]string{".git/hooks/pre-commit*": "#!/bin/sh\ncargo test\n" + strings.Repeat("# notes\n", maxInlineHook/8+1)},
+			name:  "a hook script too long to hand over inline",
+			files: map[string]string{".git/hooks/pre-commit*": "#!/bin/sh\ncargo test\n" + strings.Repeat("# notes\n", 300)},
 			cmd:   `git commit -m x`,
+			want:  `takt run --name "proj: pre-commit checks" --here --from-hook pre-commit/commit -- git commit -m x`,
 		},
 		{
-			name:  "a hook that reads where it is: denied",
+			name:  "a hook that reads where it is",
 			files: map[string]string{".git/hooks/pre-commit*": "#!/bin/sh\ncd \"$(dirname \"$0\")/../..\"\ncargo test\n"},
 			cmd:   `git commit -m x`,
+			want:  `takt run --name "proj: pre-commit checks" --here --from-hook pre-commit/commit -- git commit -m x`,
 		},
 	}
 	for _, c := range cases {

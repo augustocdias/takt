@@ -104,7 +104,7 @@ func PreTool(r io.Reader, w io.Writer, getenv func(string) string) {
 			}
 			updated["command"], _ = json.Marshal(MovedNotice(f) + line)
 			context := movedContext(f)
-			if noImage {
+			if noImage && f.GitHook == "" {
 				context += "\n\n" + noImageContext(project)
 			}
 			if warning != "" {
@@ -273,42 +273,23 @@ func Reason(f *Finding, project string) string {
 	return b.String()
 }
 
-// gitHookReason says that a git command's hook starts heavy work: run
-// what the hook runs as a Takt job, then the git command without it.
 func gitHookReason(f *Finding, project string) string {
-	var b strings.Builder
-	b.WriteString("Takt: this git command runs the repository's " + f.GitHook + " hook, which starts " + f.Kind + " in your session (" + strings.TrimSpace(f.Run) + "). ")
-	b.WriteString("Run the same checks as a Takt job:\n\n")
-	b.WriteString("  " + Suggest(f, project) + "\n\n")
-	b.WriteString("When it passes, run the git command with the hook skipped:\n\n")
-	b.WriteString("  " + f.GitRetry + "\n\n")
-	b.WriteString("The hook's quick checks (linters, formatters) can run in your session first. ")
-	b.WriteString("If this project keeps the hook in the session on purpose, it lists its command, or the git command, under local: in takt.yml.")
-	return b.String()
+	return "Takt: this git command runs the repository's " + f.GitHook + " hook, which starts " + f.Kind + " in your session (" + strings.TrimSpace(f.HookCommand) + "). Run the original Git command in the checkout so Git can enforce all its hooks:\n\n  " + Suggest(f, project)
 }
 
 // Rewrite is the agent's command line with its heavy command run as a
 // Takt job in place, the rest of the line as it was: its pipes and
 // redirections still act here, and its exit code is the job's. A git
-// command whose hook runs heavy checks becomes those checks as a job,
-// then the git command with the hook skipped. ok is false when the line
-// can't be rewritten (a polling loop, a command over ssh, one inside
-// bash -c, a hook whose checks Takt couldn't make one command of): then
-// the hook denies it with the line to run.
+// command runs in the checkout so Git can invoke all its own hooks.
 func Rewrite(command string, f *Finding, project string) (string, bool) {
 	if f.Poll || f.Over != "" || f.End <= f.Start || f.End > len(command) || f.RunAt < f.Start || f.RunAt > f.End {
 		return "", false
 	}
+	from := "command"
 	if f.GitHook != "" {
-		if f.Checks == "" || f.GitRetry == "" {
-			return "", false
-		}
-		g := *f
-		g.Run, g.Env = f.Checks, nil
-		line := "{ " + takeLine(&g, project, true, f.GitHook+"/"+f.GitVerb) + " && " + f.GitRetry + "; }"
-		return command[:f.Start] + line + command[f.End:], true
+		from = f.GitHook + "/" + f.GitVerb
 	}
-	return command[:f.RunAt] + takeLine(f, project, true, "command") + command[f.End:], true
+	return command[:f.RunAt] + takeLine(f, project, true, from) + command[f.End:], true
 }
 
 // MovedNotice opens a rewritten line: it tells the agent, on stderr and
@@ -320,7 +301,7 @@ func Rewrite(command string, f *Finding, project string) (string, bool) {
 func MovedNotice(f *Finding) string {
 	what := "this command"
 	if f.GitHook != "" {
-		what = "the " + f.GitHook + " checks"
+		return "echo " + shellWord("takt: the Takt hook moved git "+f.GitVerb+" and its hooks into one local Takt job.") + " >&2; "
 	}
 	return "echo " + shellWord("takt: the Takt hook moved "+what+" into a Takt job, which runs the working tree as it is now, uncommitted changes included. Its output and exit code come back here when it ends (a first run may take a few minutes to build the project image). Wait for it, do not stop or rerun it: takt status lists it.") + " >&2; "
 }
@@ -330,7 +311,7 @@ func MovedNotice(f *Finding) string {
 func movedContext(f *Finding) string {
 	what := "your command"
 	if f.GitHook != "" {
-		what = "the git " + f.GitHook + " hook's checks"
+		return "Takt moved git " + f.GitVerb + " into a local job. Git runs all its hooks in the checkout."
 	}
 	return "Takt: the Takt hook moved " + what + " into a Takt job, which runs on whichever machine has room, on the working tree as it is now, uncommitted changes included. Its output and exit code come back as usual when it ends; output piped through tail or head shows nothing until then, and a first run may spend a few minutes building the project's image. It isn't stuck: wait for it, and don't stop it or run it again. `takt status` lists it, and `takt logs <id>` shows its log so far."
 }
@@ -353,7 +334,7 @@ func takeLine(f *Finding, project string, rewrite bool, fromHook string) string 
 	default:
 		parts = append(parts, "--cwd "+shellWord(f.Dir))
 	}
-	if rewrite && f.Writes {
+	if (rewrite && f.Writes) || f.GitHook != "" {
 		parts = append(parts, "--here")
 	}
 	for _, name := range f.Exported {
@@ -370,7 +351,7 @@ func takeLine(f *Finding, project string, rewrite bool, fromHook string) string 
 	// Apple's tools run only on macOS: without the feature, Takt could
 	// place the job on Linux, where it fails as if the code were wrong.
 	for _, w := range strings.Fields(f.Run) {
-		if w == "xcodebuild" || w == "xcrun" {
+		if f.GitHook == "" && (w == "xcodebuild" || w == "xcrun") {
 			parts = append(parts, "--feature darwin")
 			break
 		}

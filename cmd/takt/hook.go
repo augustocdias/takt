@@ -18,13 +18,13 @@ import (
 // fromHookLine is the first line of a job Takt's agent hook moved out of
 // the agent's session, so the agent knows what happened to the command it
 // typed: what is "command", or the git hook and the git subcommand that
-// follows the checks ("pre-commit/commit").
+// runs the checks ("pre-commit/commit").
 func fromHookLine(what, id string) string {
 	hook, verb, isGit := strings.Cut(what, "/")
 	if !isGit {
 		return fmt.Sprintf("takt: ran this as Takt job %s (the Takt hook moved it out of your session; `takt logs %s` has the full log)", id, id)
 	}
-	return fmt.Sprintf("takt: running the %s checks as Takt job %s (the Takt hook moved them out of your session); git %s follows if they pass, without running them again here", hook, id, verb)
+	return fmt.Sprintf("takt: running git %s and its hooks locally as Takt job %s (%s starts heavy work)", verb, id, hook)
 }
 
 // takt hook pre-tool: the coding agents' PreToolUse hook on their shell

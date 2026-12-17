@@ -80,8 +80,8 @@ func TestGitCommitRunsThePreCommitHooksSuite(t *testing.T) {
 	r := hookReason(t, "git add -A && git commit -q --no-edit", repo)
 	for _, want := range []string{
 		"runs the repository's pre-commit hook, which starts a test runner",
-		`takt run --name "rubyllm: pre-commit checks" -- bundle exec minitest-queue test/**/*_test.rb`,
-		"git commit --no-verify -q --no-edit",
+		`takt run --name "rubyllm: pre-commit checks" --here -- git commit -q --no-edit`,
+		"git commit -q --no-edit",
 	} {
 		if !strings.Contains(r, want) {
 			t.Errorf("missing %q in:\n%s", want, r)
@@ -109,11 +109,11 @@ func TestGitCommitRunsThePreCommitHooksSuite(t *testing.T) {
 	// From a folder inside it, the job runs at the top, where the hook does.
 	sub := filepath.Join(repo, "lib")
 	_ = os.MkdirAll(sub, 0o755)
-	if r := hookReason(t, "git commit -m x", sub); !strings.Contains(r, "--cwd "+repo+" -- bundle exec minitest-queue") {
+	if r := hookReason(t, "git commit -m x", sub); !strings.Contains(r, "--here -- git commit -m x") {
 		t.Errorf("from a subfolder:\n%s", r)
 	}
 	// rebase --continue has no --no-verify.
-	if r := hookReason(t, "git rebase --continue", repo); !strings.Contains(r, "git -c core.hooksPath=/dev/null rebase --continue") {
+	if r := hookReason(t, "git rebase --continue", repo); !strings.Contains(r, "--here -- git rebase --continue") {
 		t.Errorf("rebase:\n%s", r)
 	}
 	// takt.yml local: keeps the hook's command, or the git command, here.
@@ -145,7 +145,7 @@ func TestGitPushRunsPrePushScript(t *testing.T) {
 		"script/ci*":           "#!/bin/sh\nnpm run lint\nnpm test\n",
 	})
 	r := hookReason(t, "git push -u origin feature", repo)
-	if !strings.Contains(r, `takt run --name "app: pre-push checks" -- script/ci`) || !strings.Contains(r, "git push --no-verify -u origin feature") {
+	if !strings.Contains(r, `takt run --name "app: pre-push checks" --here -- git push -u origin feature`) || !strings.Contains(r, "git push -u origin feature") {
 		t.Errorf("pre-push:\n%s", r)
 	}
 	if r := hookReason(t, "git push --dry-run origin feature", repo); r != "" {
@@ -165,7 +165,7 @@ func TestGitHooksInAWorktree(t *testing.T) {
 	wt := filepath.Join(t.TempDir(), "agent-a1")
 	git(t, repo, "worktree", "add", "-q", wt)
 	r := hookReason(t, "git commit -m x", wt)
-	if !strings.Contains(r, `takt run --name "chatwithwork: pre-commit checks" -- bin/rails test`) {
+	if !strings.Contains(r, `takt run --name "chatwithwork: pre-commit checks" --here -- git commit -m x`) {
 		t.Errorf("worktree:\n%s", r)
 	}
 }
@@ -267,7 +267,7 @@ func TestHookManagers(t *testing.T) {
 			switch {
 			case c.want == "" && r != "":
 				t.Errorf("denied: %s", r)
-			case c.want != "" && !strings.Contains(r, `checks" -- `+c.want+"\n"):
+			case c.want != "" && !strings.Contains(r, c.want):
 				t.Errorf("want %q in:\n%s", c.want, r)
 			}
 		})
@@ -278,10 +278,40 @@ func TestHookManagers(t *testing.T) {
 func TestGitDashCFollowsTheRepository(t *testing.T) {
 	session := gitRepo(t, "session", nil)
 	other := gitRepo(t, "other", map[string]string{".git/hooks/pre-commit*": "#!/bin/sh\ngo test ./...\n"})
-	if r := hookReason(t, "git -C "+other+" commit -m x", session); !strings.Contains(r, `takt run --name "other: pre-commit checks" --cwd `+other+" -- go test ./...") {
+	if r := hookReason(t, "git -C "+other+" commit -m x", session); !strings.Contains(r, `takt run --name "other: pre-commit checks" --here -- git -C `+other+" commit -m x") {
 		t.Errorf("-C:\n%s", r)
 	}
 	if r := hookReason(t, "git commit -m x", session); r != "" {
 		t.Errorf("the session's own repository has no hook: %s", r)
+	}
+}
+
+func TestGitHookRewriteEnforcesCommitMessage(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("needs sh")
+	}
+	repo := gitRepo(t, "app", map[string]string{
+		".git/hooks/pre-commit*": "#!/bin/sh\n# two commands Git must keep together\npytest && pytest\n",
+		".git/hooks/commit-msg*": "#!/bin/sh\necho original-message-check >&2\nexit 1\n",
+		"bin/pytest*":            "#!/bin/sh\ntest -n \"$IN_TAKT\" || exit 1\necho checked >>checks\n",
+		"bin/takt*":              "#!/bin/sh\nwhile [ $# -gt 0 ] && [ \"$1\" != -- ]; do shift; done\nshift\nexport IN_TAKT=1\nexec \"$@\"\n",
+	})
+	t.Setenv("PATH", filepath.Join(repo, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
+	const line = "git -c user.name=test -c user.email=test@example.com commit --allow-empty -m message"
+	f := CheckIn(line, nil, repo)
+	if f == nil {
+		t.Fatal("missed heavy hook")
+	}
+	rewritten, ok := Rewrite(line, f, "app")
+	if !ok {
+		t.Fatal("no rewrite")
+	}
+	c := exec.Command("sh", "-c", rewritten)
+	c.Dir = repo
+	if out, err := c.CombinedOutput(); err == nil || !strings.Contains(string(out), "original-message-check") {
+		t.Fatalf("expected commit-msg rejection: %s %v", out, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(repo, "checks")); err != nil || string(b) != "checked\nchecked\n" {
+		t.Fatalf("checks: %s %v", b, err)
 	}
 }

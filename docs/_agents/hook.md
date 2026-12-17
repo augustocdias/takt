@@ -90,17 +90,13 @@ A command inside a Takt job is the job's own work and runs. If the hook can't re
 
 A git command that runs a repository hook (`git commit`, `git merge`, `git rebase --continue`, `git am`, `git push`) is checked for what that hook runs. Takt reads the hook file, and the commands of Lefthook, Overcommit, Husky and the pre-commit framework.
 
-When the repository's hook would start a test suite or a build, Takt runs its checks as a Takt job, then the git command with the hook skipped. The commit happens only when the checks pass:
+When a hook would start a test suite or build, Takt moves the original Git command into one local job. Git runs all its hooks with the actual staged files, including checks Takt cannot recognize. A failing hook still blocks the commit or push.
 
 ```text
-{ takt run --name "webapp: pre-commit checks" --from-hook pre-commit/commit -- bundle exec rubocop && bin/rails test && git commit --no-verify -m "Fix upload limit"; }
+takt run --name "webapp: pre-commit checks" --here --from-hook pre-commit/commit -- git commit -m "Fix upload limit"
 ```
 
-| When | What happens |
-| :--- | :--- |
-| The hook changes files (a formatter that fixes them, `lint-staged`, a `git add`) | The checks run `--here`, in the checkout, since a job on a snapshot can't write back |
-| Takt can't make the checks one command (a long script in `.git/hooks`) | The git command is denied, with the two lines to run instead |
-| `--no-verify`, or a hook that is missing, not executable, or only does quick checks | The git command runs as usual |
+This requires a working local runner. Use noninteractive Git commands. The worker has its own environment, so pass any required session variables such as `SSH_AUTH_SOCK` with `--env` when running the job manually. Missing, disabled or lightweight hooks leave the Git command unchanged.
 
 ## When it denies instead
 

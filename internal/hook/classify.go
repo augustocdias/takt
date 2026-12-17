@@ -34,14 +34,8 @@ type Finding struct {
 	Line    string
 	// GitHook is set when a git command (commit, push...) runs a
 	// repository hook that starts Kind: the hook's name, pre-commit.
-	// GitRetry is the same git command with the hook skipped.
-	GitHook  string
-	GitRetry string
-	// GitVerb is the git subcommand that runs the hook: commit, push...
-	GitVerb string
-	// Checks is what the git hook runs, as one command for a Takt job; ""
-	// when Takt couldn't make one, and then the hook can only deny.
-	Checks string
+	GitHook, GitVerb string
+	HookCommand      string // the heavy command that triggered detection
 	// Writes says the work writes into the working tree (a formatter
 	// that fixes files, a snapshot update), which a job on a snapshot
 	// can't bring back: it runs --here, in the checkout.
@@ -98,7 +92,10 @@ func (k *checker) check(src string, over string, depth int) *Finding {
 		}
 		if f := k.checkCommand(c, over, depth); f != nil {
 			if f.Over == "" && f.Dir == "" && f.Exported == nil {
-				f.Dir, f.At = k.cdTyped, k.cdAt
+				f.Dir = k.cdTyped
+				if f.At == "" {
+					f.At = k.cdAt
+				}
 				f.DirFromCd = f.Dir != ""
 				f.Exported = append([]string(nil), k.exported...)
 			}
