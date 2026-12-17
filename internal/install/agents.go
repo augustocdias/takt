@@ -126,8 +126,19 @@ func saveAgentRecord(home string, r agentRecord) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	b, _ := json.MarshalIndent(r, "", "  ")
-	return os.WriteFile(p, b, 0o644)
+	// Failed removals rely on the previous receipt for retries, including
+	// when the disk fills during a write.
+	tmp, err := os.CreateTemp(filepath.Dir(p), ".agents-*.json")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	enc := json.NewEncoder(tmp)
+	enc.SetIndent("", "  ")
+	if err := errors.Join(enc.Encode(r), tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), p)
 }
 
 func (a codingAgent) installed(home string) bool {

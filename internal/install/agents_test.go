@@ -563,3 +563,20 @@ func TestRemoveAlreadyAbsentMCP(t *testing.T) {
 		t.Fatal(notes)
 	}
 }
+
+func TestAgentRecordReplacedWithoutTruncation(t *testing.T) {
+	home, _ := agentsHome(t)
+	if err := saveAgentRecord(home, agentRecord{Takt: "old"}); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(home, "old-receipt")
+	if err := os.Link(agentRecordPath(home), old); err != nil {
+		t.Skip(err)
+	}
+	if err := saveAgentRecord(home, agentRecord{Takt: "new"}); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(old); err != nil || !strings.Contains(string(b), "old") || loadAgentRecord(home).Takt != "new" {
+		t.Fatal(string(b), err)
+	}
+}
