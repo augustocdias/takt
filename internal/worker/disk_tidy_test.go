@@ -203,6 +203,15 @@ func TestCachePreviewKeepsEmptyDirectories(t *testing.T) {
 	}
 }
 
+type mountedCheckout struct {
+	dockerOps
+	path string
+}
+
+func (m mountedCheckout) Containers(context.Context) ([]dContainer, error) {
+	return []dContainer{{State: "running", Binds: []string{m.path}}}, nil
+}
+
 func TestCancelledCheckoutChecksRunnerAndMounts(t *testing.T) {
 	now := time.Now()
 	e := &tidyEnv{now: now, root: t.TempDir(), jobs: t.TempDir(), cacheDisk: fakeDisk(gb, 100*gb, gb)}
@@ -234,7 +243,7 @@ func TestCancelledCheckoutChecksRunnerAndMounts(t *testing.T) {
 	pid(os.Getpid())
 	assertProtected()
 	pid(2147483647)
-	e.docker = &fakeDocker{containers: []dContainer{{State: "running", Binds: []string{work}}}}
+	e.docker = mountedCheckout{path: work}
 	assertProtected()
 	e.docker = nil
 	if err := os.WriteFile(filepath.Join(record, "output.log"), []byte("last line"), 0600); err != nil {
