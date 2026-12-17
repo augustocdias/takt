@@ -1378,6 +1378,10 @@ func runMachineSet(stateDir string, args []string) {
 	if len(args) >= 1 && args[0] == "setup-interactive" {
 		os.Exit(worker.RunSetupInteractive(args[1:]))
 	}
+	if len(args) >= 1 && args[0] == "drain" {
+		runMachineDrain(stateDir, args[1:])
+		return
+	}
 	if len(args) >= 1 && args[0] == "check" {
 		name := oneArg("machine check", args[1:], "name the machine to check")
 		ms, err := coord.NewClient(stateDir).CheckAgain(context.Background(), name)
@@ -1396,7 +1400,7 @@ func runMachineSet(stateDir string, args []string) {
 		return
 	}
 	if len(args) == 0 || args[0] != "set" {
-		fatal(usageErr("machine", "say what to do: set, check or setup-interactive"))
+		fatal(usageErr("machine", "say what to do: set, drain, check or setup-interactive"))
 	}
 	if len(args) < 2 {
 		fatal(usageErr("machine set", "name the machine and what to turn on or off"))
@@ -1581,6 +1585,46 @@ func keepWords(m model.Machine) string {
 	return fmt.Sprintf("%d %s and %s", cores, unit, sched.GB(sched.KeepMemMB(m)))
 }
 
+// runMachineDrain drains a machine, or ends its drain (--cancel).
+func runMachineDrain(stateDir string, args []string) {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		fatal(usageErr("machine drain", "name the machine to drain"))
+	}
+	name := args[0]
+	fs := newFlags("machine drain")
+	o := defineMachineDrainFlags(fs)
+	parseFlags("machine drain", fs, args[1:])
+	noArgs("machine drain", fs.Args())
+	if *o.remove && *o.cancel {
+		fatal(usageErr("machine drain", "give --remove or --cancel, not both"))
+	}
+	res, err := coord.NewClient(stateDir).DrainMachine(context.Background(), name, !*o.cancel, *o.remove)
+	if err != nil {
+		fatal(machineErr(name, err))
+	}
+	m := res.Machine
+	label := displayMachineName(m)
+	running := "nothing runs there"
+	if res.Running == 1 {
+		running = "the 1 job running there finishes"
+	} else if res.Running > 1 {
+		running = fmt.Sprintf("the %d jobs running there finish", res.Running)
+	}
+	switch {
+	case *o.cancel && m.Paused():
+		fmt.Printf("takt: %s is no longer draining, and its jobs are still off. takt machine set %s --jobs on lets it run jobs again\n", label, m.Name)
+	case *o.cancel:
+		fmt.Printf("takt: %s is no longer draining; it takes jobs\n", label)
+	case m.RemoveWhenDrained && res.Running == 0:
+		fmt.Printf("takt: %s runs nothing, so Takt removes it from the fleet, as takt remove does\n", label)
+	case m.RemoveWhenDrained:
+		fmt.Printf("takt: draining %s: it takes no new job, %s, and then Takt removes it from the fleet, as takt remove does. takt machine drain %s --cancel keeps it\n", label, running, m.Name)
+	default:
+		fmt.Printf("takt: draining %s since %s: it takes no new job, and %s. takt machine drain %s --cancel lets it take jobs again\n",
+			label, sched.SinceClock(m.DrainingSince, time.Now()), running, m.Name)
+	}
+}
+
 // runStopUsing stops using a machine (on) or uses it again; an empty name
 // is this machine.
 func runStopUsing(stateDir, name string, on bool) {
@@ -1621,9 +1665,13 @@ func machineStateLine(m model.Machine) string {
 		}
 		if m.Paused() {
 			state += ", jobs off"
+		} else if m.Draining() {
+			state += ", draining"
 		}
 	} else if m.Paused() {
 		state = "jobs off since " + sched.SinceClock(m.PausedSince, time.Now())
+	} else if m.Draining() {
+		state = "draining since " + sched.SinceClock(m.DrainingSince, time.Now())
 	} else if st := m.MachineState(); st != model.StateReady {
 		state = st
 	}

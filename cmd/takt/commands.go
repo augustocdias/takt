@@ -177,6 +177,15 @@ func defineMachineSetFlags(fs *flag.FlagSet) *machineSetOptions {
 	}
 }
 
+type machineDrainOptions struct{ remove, cancel *bool }
+
+func defineMachineDrainFlags(fs *flag.FlagSet) *machineDrainOptions {
+	return &machineDrainOptions{
+		remove: fs.Bool("remove", false, "Remove it from the fleet once its running jobs end, as takt remove does"),
+		cancel: fs.Bool("cancel", false, "Stop draining it: it takes jobs again"),
+	}
+}
+
 type agentOptions struct {
 	name, memHigh, memMax *string
 	herdr                 *bool
@@ -363,10 +372,10 @@ var commands = []*command{
 	},
 	{
 		name: "machine", group: "Machines",
-		summary: "Change a machine: jobs, auto-sleep, Interactive, VMs",
+		summary: "Change a machine: jobs, drain, auto-sleep, Interactive, VMs",
 		about:   "Change how Takt uses a machine.",
 		details: "A joined machine can change its own settings. The coordinator's machine can change any machine's.",
-		usage:   []string{"takt machine set MACHINE OPTION on|off...", "takt machine set MACHINE OPTION VALUE...", "takt machine check MACHINE"},
+		usage:   []string{"takt machine set MACHINE OPTION on|off...", "takt machine set MACHINE OPTION VALUE...", "takt machine drain MACHINE [--remove | --cancel]", "takt machine check MACHINE"},
 	},
 	{
 		name: "machine set", group: "Machines",
@@ -388,6 +397,20 @@ var commands = []*command{
 			{"What it may ask of the fleet", []string{"submit on|off"}},
 			{"What it runs in VMs", []string{"windows on|off", "macos native|on|off", "linux-vm on|off"}},
 		},
+	},
+	{
+		name: "machine drain", group: "Machines",
+		summary: "Let a machine's running jobs finish, and send it no new one",
+		about:   "Let a machine's running jobs finish, and send it no new one.",
+		details: "Unlike takt machine set MACHINE --jobs off, which sends its running jobs back to the queue, a drain lets them finish. With --remove, Takt removes the machine from the fleet once they have, as takt remove does. takt machine drain MACHINE --cancel, or --jobs on, lets it take jobs again.",
+		examples: []string{
+			"takt machine drain build-box",
+			"takt machine drain build-box --remove",
+			"takt machine drain build-box --cancel",
+		},
+		usage:   []string{"takt machine drain MACHINE [--remove | --cancel]"},
+		flags:   func(fs *flag.FlagSet) { defineMachineDrainFlags(fs) },
+		options: []optionGroup{{"The drain", []string{"remove", "cancel"}}},
 	},
 	{
 		name: "machine check", group: "Machines",

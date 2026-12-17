@@ -145,20 +145,36 @@ func (c *Coordinator) Sleep(name string) error {
 	if n := c.runningOn(name); n > 0 {
 		return fmt.Errorf("%s is running %d job(s); it sleeps once they finish", name, n)
 	}
-	m.AsleepSince = time.Now()
-	if err := c.store.UpsertMachine(m); err != nil {
+	if err := c.setAsleepSince(name, time.Now()); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	if err := c.hub.Call(ctx, name, []string{"sleep"}, nil, nil, nil); err != nil {
-		m.AsleepSince = time.Time{}
-		_ = c.store.UpsertMachine(m)
+		_ = c.setAsleepSince(name, time.Time{})
 		return fmt.Errorf("%s didn't go to sleep: %v", name, err)
 	}
 	fmt.Fprintf(os.Stderr, "takt: put %s to sleep\n", name)
 	c.triggerTick()
 	return nil
+}
+
+// setAsleepSince writes when a machine went to sleep (zero: it didn't),
+// under c.mu and onto its record as it is then. A sleep waits for the
+// worker's answer in between, so a drain or jobs off written meanwhile
+// stays, and a machine removed meanwhile isn't written back.
+func (c *Coordinator) setAsleepSince(name string, since time.Time) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	m, ok, err := c.store.GetMachine(name)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("no machine named %q", name)
+	}
+	m.AsleepSince = since
+	return c.store.UpsertMachine(m)
 }
 
 // NotAsleepAfter is how long a machine Takt put to sleep may go on
@@ -439,8 +455,10 @@ func (c *Coordinator) powerTickLocked(machines []model.Machine, running, unplace
 		}
 	}
 	// Sleep: auto-sleep machines idle long enough with nothing queued they could run.
+	// Not a draining one: someone is working on it, or it is about to leave
+	// the fleet, and a sleep written after its removal would add it back.
 	for _, m := range machines {
-		if !m.AutoSleep || m.Asleep() || !m.Online || busy[m.Name] || !m.Power.Ready() || m.Coordinator {
+		if !m.AutoSleep || m.Draining() || m.Asleep() || !m.Online || busy[m.Name] || !m.Power.Ready() || m.Coordinator {
 			continue
 		}
 		// Jobs off means its person may be using it: it sleeps only once

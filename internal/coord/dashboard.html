@@ -1345,7 +1345,8 @@ document.addEventListener('click', async (e) => {
   try {
     const { ok, out } = await postJSON(on ? '/api/pause' : '/api/resume', { machine: name });
     if (ok) {
-      patchMachine(name, { paused_since: on ? out.paused_since : '0001-01-01T00:00:00Z', state: on ? 'jobs off' : '' });
+      // Either way a drain ends (StopUsing).
+      patchMachine(name, { paused_since: on ? out.paused_since : '0001-01-01T00:00:00Z', draining_since: '0001-01-01T00:00:00Z', remove_when_drained: false, state: on ? 'jobs off' : '' });
     } else {
       btn.textContent = out.error || (on ? 'Turning off failed' : 'Turning on failed');
     }
@@ -1742,8 +1743,8 @@ function powerCardHTML(m) {
 // here, and what it runs besides containers), so the row keeps only the
 // everyday toggles. A machine that is offline has none.
 function menuBtn(m) {
-  const { asleep, paused } = machineState(m);
-  if (!m.online && !asleep && !paused) return '';
+  const { asleep, paused, draining } = machineState(m);
+  if (!m.online && !asleep && !paused && !draining) return '';
   const open = menuOpen === m.name;
   return `<button class="wake-btn menu-btn" type="button" data-menu="${esc(m.name)}" aria-expanded="${open}" aria-haspopup="true" aria-label="${esc(`Settings for ${machineLabel(m)}`)}" title="Run jobs here, and what it runs">⋯</button>`;
 }
@@ -1760,6 +1761,15 @@ function vmDiskTag(m) {
 }
 function notUsedTag(m) {
   return `<span class="paused-tag" title="${esc(`Jobs off since ${fmtHHMM(m.paused_since)}: Takt runs nothing here. Turn Run jobs here on in its ⋯ menu`)}">jobs off</span>`;
+}
+function drainingTag(m) {
+  const then = m.remove_when_drained ? ', then leaves the fleet. Turn Run jobs here on in its ⋯ menu to keep it' : '. Turn Run jobs here on in its ⋯ menu for new jobs';
+  return `<span class="paused-tag" title="${esc(`Draining since ${fmtHHMM(m.draining_since)}: takes no new job while the ones running here finish${then}`)}">draining</span>`;
+}
+// outOfUseTag says someone took a machine out of use, if anyone did.
+function outOfUseTag(m) {
+  const { paused, draining } = machineState(m);
+  return paused ? notUsedTag(m) : draining ? drainingTag(m) : '';
 }
 // What a machine runs besides containers, as its capabilities say, with a
 // line on what each does.
@@ -1809,10 +1819,10 @@ function menuValuesHTML(m) {
 // have aren't listed.
 function menuHTML(m) {
   if (menuOpen !== m.name) return '';
-  const { paused } = machineState(m);
+  const { paused, draining } = machineState(m);
   const name = machineLabel(m);
-  const use = paused
-    ? `<button class="wake-btn" type="button" data-resume="${esc(m.name)}" aria-pressed="false">Run jobs here</button><span class="mm-why">${esc(`Off since ${fmtHHMM(m.paused_since)}: Takt runs nothing here`)}</span>`
+  const use = paused || draining
+    ? `<button class="wake-btn" type="button" data-resume="${esc(m.name)}" aria-pressed="false">Run jobs here</button><span class="mm-why">${esc(paused ? `Off since ${fmtHHMM(m.paused_since)}: Takt runs nothing here` : `Draining since ${fmtHHMM(m.draining_since)}: takes no new job while the ones running here finish${m.remove_when_drained ? ', then leaves the fleet' : ''}`)}</span>`
     : `<button class="wake-btn" type="button" data-pause="${esc(m.name)}" aria-pressed="true">Run jobs here</button><span class="mm-why">Turning it off sends the jobs running here back to the queue, to run elsewhere</span>`;
   // A Mac and a Windows machine run containers in a Linux VM of their own
   // (a Tart VM, a WSL 2 distro); a Linux machine in its Docker.
@@ -2861,9 +2871,10 @@ function machineState(m) {
   const off = shutDown && !asleep;
   const offLabel = !m.online && !asleep ? (off ? `off since ${fmtHHMM(m.shut_down_at)}` : (offAt ? `offline since ${offAt}` : 'offline')) : '';
   const paused = !!(m.paused_since && !m.paused_since.startsWith('0001'));
-  const st = m.state || (m.online ? (paused ? 'jobs off' : 'ready') : 'offline');
-  const dotClass = st === 'ready' ? '' : (st === 'getting ready' || st === 'needs setup') ? 'warn' : st === 'asleep' ? 'asleep' : st === 'jobs off' ? 'paused' : 'offline';
-  return { offLabel, st, dotClass, asleep, off, paused };
+  const draining = !paused && !!(m.draining_since && !m.draining_since.startsWith('0001'));
+  const st = m.state || (m.online ? (paused ? 'jobs off' : draining ? 'draining' : 'ready') : 'offline');
+  const dotClass = st === 'ready' ? '' : (st === 'getting ready' || st === 'needs setup') ? 'warn' : st === 'asleep' ? 'asleep' : (st === 'jobs off' || st === 'draining') ? 'paused' : 'offline';
+  return { offLabel, st, dotClass, asleep, off, paused, draining };
 }
 
 // Compact view: one row per online machine (its controls, its two bars
@@ -2890,11 +2901,11 @@ function renderCompact(running, machines, nowMs) {
       // A click on it shows what it waits for, and each fix, under the row.
       stateTag = `<span class="warn-tag" data-fix="${esc(m.name)}" role="button" tabindex="0" aria-expanded="${fixOpen.has(m.name)}" title="${esc(tip)}">${esc(st)}${prog ? ' ' + Math.round(prog.percent) + '%' : ''}</span>`;
     }
-    const count = rows.length ? `<strong>${rows.length}</strong> ${rows.length === 1 ? 'job' : 'jobs'}` : (st === 'jobs off' ? 'No jobs' : 'Idle');
+    const count = rows.length ? `<strong>${rows.length}</strong> ${rows.length === 1 ? 'job' : 'jobs'}` : (st === 'jobs off' || st === 'draining' ? 'No jobs' : 'Idle');
     const fixes = fixOpen.has(m.name) && (m.readiness || []).length ? `<div class="ready-list">${m.readiness.map(renderReadyItem).join('')}</div>` : '';
     const card = (fixes || '') + powerCardHTML(m);
     const menu = menuHTML(m);
-    const usedTag = (machineState(m).paused ? notUsedTag(m) : '') + vmDiskTag(m);
+    const usedTag = outOfUseTag(m) + vmDiskTag(m);
     return `<div class="c-mrow" data-machine="${esc(m.name)}" data-group="${machineGroup(m)}" tabindex="0" aria-label="${esc(machineLabel(m))}: Alt+Up or Alt+Down moves it">
       <div class="c-id"><span class="dot ${dotClass}"></span><span class="c-name">${esc(machineLabel(m))}</span>${stateTag}${usedTag}${machineCtls(m)}</div>
       <div class="c-bar"><span class="alloc-lbl">CPU</span><div class="strip" aria-label="${stripLabel(a.cpuLive, 'cores')}">${a.coreSegs}</div>${a.cpuLive
@@ -2915,9 +2926,9 @@ function renderCompact(running, machines, nowMs) {
     const name = `<strong>${esc(machineLabel(m))}</strong>`;
     const attrs = `data-machine="${esc(m.name)}" data-group="${machineGroup(m)}" tabindex="0"`;
     if (asleep) {
-      return `<span class="c-away-item" ${attrs}><span class="dot asleep"></span>${name} asleep${m.lid_closed ? ' (lid closed)' : ''} ${machineCtls(m)}</span>`;
+      return `<span class="c-away-item" ${attrs}><span class="dot asleep"></span>${name} asleep${m.lid_closed ? ' (lid closed)' : ''} ${outOfUseTag(m)}${machineCtls(m)}</span>`;
     }
-    return `<span class="c-away-item" ${attrs}><span class="dot ${dotClass}"></span>${name} ${esc(offLabel)}${machineCtls(m)}</span>`;
+    return `<span class="c-away-item" ${attrs}><span class="dot ${dotClass}"></span>${name} ${esc(offLabel)}${outOfUseTag(m)}${machineCtls(m)}</span>`;
   }).join('');
 
   // The menu of an asleep machine opens under the line of away machines.
@@ -3039,13 +3050,13 @@ function setHTML(el, html) {
 }
 
 // Machine order. Machines come in groups, top to bottom: working or ready;
-// getting ready or needing setup; asleep; jobs off; offline or off. Within a group they keep the order someone dragged them into,
+// getting ready or needing setup; asleep; jobs off or draining; offline or off. Within a group they keep the order someone dragged them into,
 // which the coordinator keeps (status's order), so every browser shows the
 // same; machines never placed come after, the coordinator's own machine
 // first, then by name. takt status sorts the same way (model.SortMachines).
 function machineGroup(m) {
   const st = machineState(m).st;
-  return st === 'ready' ? 0 : (st === 'getting ready' || st === 'needs setup') ? 1 : st === 'asleep' ? 2 : st === 'jobs off' ? 3 : 4;
+  return st === 'ready' ? 0 : (st === 'getting ready' || st === 'needs setup') ? 1 : st === 'asleep' ? 2 : (st === 'jobs off' || st === 'draining') ? 3 : 4;
 }
 const isCoordinatorMachine = (m) => !!m.coordinator;
 function orderMachines(machines, order) {

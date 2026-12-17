@@ -250,6 +250,10 @@ func machineRoute(m model.Machine, j model.Job) (available *CapabilityMachine, r
 		state = "jobs off"
 		r.Command = joinCmd("takt machine set "+label+" --jobs on (or the dashboard's ⋯ menu → Run jobs here)", r.Command)
 		r.AskUser = true
+	case model.StateDraining:
+		state = "draining"
+		r.Command = joinCmd("takt machine drain "+label+" --cancel (or the dashboard's ⋯ menu → Run jobs here)", r.Command)
+		r.AskUser = true
 	case model.StateAsleep, model.StateOffline, model.StateOff:
 		off := m.Off() || m.WaitingForLogin()
 		if sched.WakeableForWork(m) {
@@ -288,6 +292,13 @@ func machineRoute(m model.Machine, j model.Job) (available *CapabilityMachine, r
 	case model.StateGettingReady:
 		state = "getting ready"
 		r.Soon = r.Reason == "" || r.Soon
+	}
+	// Asleep or offline wins its state, but woken it would still be draining.
+	// Jobs off needs no cancel of its own: turning jobs on ends the drain.
+	if m.Draining() && !m.Paused() && state != "" && state != "draining" {
+		state += ", draining"
+		r.Command = joinCmd("takt machine drain "+label+" --cancel", r.Command)
+		r.AskUser = true
 	}
 	if r.Reason == "" && state == "" {
 		return &CapabilityMachine{Machine: label, State: model.StateReady}, nil

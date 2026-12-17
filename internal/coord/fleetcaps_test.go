@@ -469,3 +469,16 @@ func TestMXCCapabilityUsesWorkersOwnOS(t *testing.T) {
 		}
 	}
 }
+
+// A drained machine that is asleep or offline shows as such, but waking it
+// is not enough: the route says to end its drain too.
+func TestADrainedMachineAsleepSaysToEndItsDrain(t *testing.T) {
+	now := time.Now()
+	m := model.Machine{Name: "gpubox", OS: "linux", Cores: 12, MemTotalMB: 31000, Features: []string{"linux"},
+		Power: ready(), AutoSleep: true, AsleepSince: now.Add(-time.Hour), DrainingSince: now.Add(-time.Hour)}
+	j := model.Job{ID: "j", Needs: model.Needs{Cores: 1, MemMB: 512, Features: []string{"linux"}}}
+	available, r := machineRoute(m, j)
+	if available != nil || r == nil || r.Reason != "asleep, draining" || !r.AskUser || !strings.Contains(r.Command, "takt machine drain gpubox --cancel") {
+		t.Fatalf("route %+v %+v", available, r)
+	}
+}

@@ -145,6 +145,11 @@ type Machine struct {
 	// sleeps it (a Windows laptop). It is asleep, Takt never wakes it, and
 	// it takes no jobs until the lid opens.
 	LidClosed bool `json:"lid_closed,omitempty"`
+	// DrainingSince is when someone drained it: it takes no new job while
+	// the ones running there finish, and with RemoveWhenDrained Takt
+	// removes it from the fleet once they have.
+	DrainingSince     time.Time `json:"draining_since,omitempty"`
+	RemoveWhenDrained bool      `json:"remove_when_drained,omitempty"`
 	// WakeFailures counts the wakes in a row it didn't come back from. At
 	// MaxWakeTries Takt stops sending it wake packets (see WontWake) until
 	// it connects again by itself.
@@ -560,14 +565,15 @@ const (
 	StateNeedsSetup     = "needs setup"
 	StateAsleep         = "asleep"
 	StateMachineStopped = "jobs off"
+	StateDraining       = "draining"
 	StateOff            = "off"
 	StateOffline        = "offline"
 )
 
 // MachineState is what m is doing: ready for jobs, getting ready (a
 // download), needing setup (someone runs a fix), asleep, waiting for a
-// login (FileVault), off (its system shut down), offline or stopped
-// (someone stopped using it).
+// login (FileVault), off (its system shut down), offline, stopped
+// (someone stopped using it) or draining (someone drained it).
 func (m Machine) MachineState() string {
 	switch {
 	case m.Asleep():
@@ -578,6 +584,8 @@ func (m Machine) MachineState() string {
 		return StateOffline
 	case m.Paused():
 		return StateMachineStopped
+	case m.Draining():
+		return StateDraining
 	}
 	setup, getting := false, false
 	for _, r := range m.Readiness {
@@ -622,6 +630,12 @@ func (m Machine) Asleep() bool {
 // (the jobs it ran went back to the queue) and neither sleeps nor wakes it.
 func (m Machine) Paused() bool {
 	return !m.PausedSince.IsZero()
+}
+
+// Draining says whether someone drained m: it takes no new job, and the
+// ones running there finish.
+func (m Machine) Draining() bool {
+	return !m.DrainingSince.IsZero()
 }
 
 // WaitingForLogin says whether m is a FileVault Mac that shut down and

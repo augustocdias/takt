@@ -752,7 +752,12 @@ func (c *Coordinator) RemoveMachine(name string) error {
 	if ok {
 		c.hub.Drop(name)
 	}
-	if err := c.store.DeleteMachine(name); err != nil {
+	// Under c.mu, as a probe's answer is written: one asked before it
+	// finds it gone, and doesn't add it back (probeRemoteSince).
+	c.mu.Lock()
+	err = c.store.DeleteMachine(name)
+	c.mu.Unlock()
+	if err != nil {
 		return err
 	}
 	// Its tunnel stays open a little: the worker dials in through it to

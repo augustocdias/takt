@@ -35,7 +35,7 @@ Machines:
   join-command  Print the line that adds a machine without SSH
   approve       Let a machine that asked join, or list those asking
   deny          Turn away a machine that asked to join
-  machine       Change a machine: jobs, auto-sleep, Interactive, VMs
+  machine       Change a machine: jobs, drain, auto-sleep, Interactive, VMs
   sleep         Put a machine to sleep now
   wake          Wake a machine now
   remove        Remove a machine from the fleet
@@ -426,10 +426,12 @@ A joined machine can change its own settings. The coordinator's machine can chan
 Usage:
   takt machine set MACHINE OPTION on|off...
   takt machine set MACHINE OPTION VALUE...
+  takt machine drain MACHINE [--remove | --cancel]
   takt machine check MACHINE
 
 Commands:
   takt machine set                Turn jobs, auto-sleep, Interactive or VMs on or off
+  takt machine drain              Let a machine's running jobs finish, and send it no new one
   takt machine check              Read a machine's power settings again
   takt machine setup-interactive  Let Interactive mode slow container jobs too (Linux, once, as root)
 
@@ -497,6 +499,31 @@ What it runs in VMs:
                       macOS jobs (off)
   --linux-vm on|off   Enable a Linux VM for containers on Mac or Windows
                       (off by default)
+
+Global options:
+  -h, --help          Print this help
+  -v, --verbose       Say more, the coordinator's own error details included
+```
+
+### takt machine drain
+
+Let a machine's running jobs finish, and send it no new one.
+
+Unlike takt machine set MACHINE --jobs off, which sends its running jobs back to the queue, a drain lets them finish. With --remove, Takt removes the machine from the fleet once they have, as takt remove does. takt machine drain MACHINE --cancel, or --jobs on, lets it take jobs again.
+
+```text
+Examples:
+  takt machine drain build-box
+  takt machine drain build-box --remove
+  takt machine drain build-box --cancel
+
+Usage:
+  takt machine drain MACHINE [--remove | --cancel]
+
+The drain:
+  --remove            Remove it from the fleet once its running jobs end, as
+                      takt remove does
+  --cancel            Stop draining it: it takes jobs again
 
 Global options:
   -h, --help          Print this help

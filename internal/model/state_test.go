@@ -27,6 +27,10 @@ func TestMachineStates(t *testing.T) {
 		{Machine{}, StateOffline},
 		{Machine{Online: true, PausedSince: now}, StateMachineStopped},
 		{Machine{PausedSince: now}, StateOffline}, // offline says more than paused
+		{Machine{Online: true, DrainingSince: now}, StateDraining},
+		{Machine{Online: true, PausedSince: now, DrainingSince: now}, StateMachineStopped}, // jobs off says more than draining
+		{Machine{DrainingSince: now}, StateOffline},
+		{Machine{AsleepSince: now, DrainingSince: now}, StateAsleep},
 	}
 	for i, c := range cases {
 		if got := c.m.MachineState(); got != c.want {

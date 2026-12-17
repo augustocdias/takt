@@ -185,7 +185,7 @@ func serverForSession(client *coord.Client, started *build, key string) *mcp.Ser
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "status",
-		Description: "Show a short summary of the Takt fleet: your own jobs first (running, queued and recently ended ones from this session's checkout) with why each waits, one line per machine (state, free cores and memory, running jobs), the running and queued counts, and the first other jobs by name and project (limit sets how many). Give machine or job_id for the full details of one. To wait for a job, use wait, never status in a loop. A machine whose state is \"jobs off\" had Run jobs here turned off by a person: it runs nothing, and jobs only it can run wait; never use it again yourself unless asked. " + queueNeverVetoes,
+		Description: "Show a short summary of the Takt fleet: your own jobs first (running, queued and recently ended ones from this session's checkout) with why each waits, one line per machine (state, free cores and memory, running jobs), the running and queued counts, and the first other jobs by name and project (limit sets how many). Give machine or job_id for the full details of one. To wait for a job, use wait, never status in a loop. A machine whose state is \"jobs off\" had Run jobs here turned off by a person: it runs nothing, and jobs only it can run wait; never use it again yourself unless asked. One whose state is \"draining\" was drained by a person: it finishes its running jobs and takes no new one; leave it so too. " + queueNeverVetoes,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in StatusInput) (*mcp.CallToolResult, any, error) {
 		st, err := client.Status(ctx)
 		if err != nil {
@@ -277,7 +277,7 @@ func serverForSession(client *coord.Client, started *build, key string) *mcp.Ser
 		Description: "What the fleet can run. Check it before submitting a job with special needs (darwin, xcode, windows, a GPU capability such as cuda, more cores or memory than usual). For each capability: available (machines that run it now; asleep ones Takt wakes), possible (machines that could after a change, with the reason and the command), unavailable (why no machine ever can), and the most cores, memory and GPU memory one job gets. " +
 			"If a capability is unavailable, tell the user plainly that the fleet can't run that job and why; don't submit it. " +
 			"For a route with setting, explain the download and get user approval before using machine_setting. " +
-			"For other routes with ask_user (a machine with jobs off, offline, waiting for login, or needing setup), only the person can change it: ask them, e.g. \"laptop could run this but has jobs off; can you turn them on?\" (takt machine set laptop --jobs on, or the dashboard's ⋯ menu → Run jobs here). Never use a machine again yourself.",
+			"For other routes with ask_user (a machine with jobs off, draining, offline, waiting for login, or needing setup), only the person can change it: ask them, e.g. \"laptop could run this but has jobs off; can you turn them on?\" (takt machine set laptop --jobs on, or the dashboard's ⋯ menu → Run jobs here). Never use a machine again yourself.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ EmptyInput) (*mcp.CallToolResult, any, error) {
 		caps, err := client.Capabilities(ctx)
 		if err != nil {

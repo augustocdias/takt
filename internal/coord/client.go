@@ -597,6 +597,14 @@ func (c *Client) JoinSelf(ctx context.Context, name string) (link.WorkerConfig, 
 	return cfg, err
 }
 
+// DrainMachine drains a machine (on): no new job, and the ones running
+// there finish; with remove, Takt removes it once they have. Off ends a drain.
+func (c *Client) DrainMachine(ctx context.Context, name string, on, remove bool) (DrainResult, error) {
+	var out DrainResult
+	err := c.doJSON(ctx, "POST", "/machines/"+url.PathEscape(name)+"/drain", map[string]bool{"cancel": !on, "remove": remove}, &out)
+	return out, err
+}
+
 // RemoveMachine forgets a machine and revokes its tokens.
 func (c *Client) RemoveMachine(ctx context.Context, name string) error {
 	return c.doJSON(ctx, "DELETE", "/machines/"+url.PathEscape(name), nil, nil)

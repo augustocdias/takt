@@ -190,6 +190,9 @@ func (e notFoundError) Error() string { return e.msg }
 // isNotFound says whether the coordinator's err says it has no such job,
 // machine or join code.
 func isNotFound(err error) bool {
+	if skew := (*coord.SkewError)(nil); errors.As(err, &skew) {
+		return false // an older coordinator without the route: it says to update
+	}
 	var refused *coord.RefusedError
 	msg := err.Error()
 	if errors.As(err, &refused) {

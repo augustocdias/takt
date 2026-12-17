@@ -2,6 +2,7 @@ package coord
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -17,6 +18,10 @@ import (
 // just submitted, so another machine with room takes them; jobs only it can
 // run wait until someone uses it again. In code and in the store the state
 // is still "paused" (PausedSince), so a stop outlasts upgrades.
+//
+// Draining a machine is the gentle stop: Takt sends it no new job, but the
+// ones running there finish. Someone drains a machine to take it out of
+// the fleet (drain --remove) or to work on it without killing anyone's job.
 
 // resolveMachine finds a machine by its name in Takt.
 func (c *Coordinator) resolveMachine(name string) (model.Machine, error) {
@@ -39,23 +44,31 @@ func (c *Coordinator) selfName() string {
 
 // StopUsing stops using a machine (on), or uses it again. Stopping sends
 // every job running there back to the queue; stopping a stopped machine
-// keeps the time it was first stopped.
+// keeps the time it was first stopped. Either ends a drain.
 func (c *Coordinator) StopUsing(name string, on bool) (PauseResult, error) {
+	// Under c.mu, as DrainMachine: a drained machine the tick removes
+	// meanwhile stays removed.
+	c.mu.Lock()
 	m, err := c.resolveMachine(name)
 	if err != nil {
+		c.mu.Unlock()
 		return PauseResult{}, err
 	}
 	switch {
 	case on && !m.Paused():
 		m.PausedSince = time.Now()
 		fmt.Fprintf(os.Stderr, "takt: jobs off on %s\n", m.Name)
-	case !on && m.Paused():
+	case !on && (m.Paused() || m.Draining()):
 		m.PausedSince = time.Time{}
 		fmt.Fprintf(os.Stderr, "takt: jobs on for %s again\n", m.Name)
 	default:
+		c.mu.Unlock()
 		return PauseResult{Machine: m}, nil
 	}
-	if err := c.store.UpsertMachine(m); err != nil {
+	m.DrainingSince, m.RemoveWhenDrained = time.Time{}, false
+	err = c.store.UpsertMachine(m)
+	c.mu.Unlock()
+	if err != nil {
 		return PauseResult{}, err
 	}
 	res := PauseResult{Machine: m}
@@ -199,9 +212,11 @@ func (c *Coordinator) trackRun(j model.Job) func() {
 
 // keepCoordinatorFields copies onto a freshly probed machine record what
 // the coordinator decides and a probe can't know: whether Takt put it to
-// sleep, its auto-sleep, Interactive and capability settings and whether someone stopped using it.
+// sleep, its auto-sleep, Interactive and capability settings and whether
+// someone stopped using it or drained it.
 func keepCoordinatorFields(updated *model.Machine, cur model.Machine) {
 	updated.AsleepSince, updated.AutoSleep, updated.PausedSince = cur.AsleepSince, cur.AutoSleep, cur.PausedSince
+	updated.DrainingSince, updated.RemoveWhenDrained = cur.DrainingSince, cur.RemoveWhenDrained
 	updated.Interactive, updated.InteractiveApplied = cur.Interactive, cur.InteractiveApplied
 	updated.AutoSleepAfterSec, updated.InteractiveKeepCores, updated.InteractiveKeepMemMB = cur.AutoSleepAfterSec, cur.InteractiveKeepCores, cur.InteractiveKeepMemMB
 	updated.WindowsVMs, updated.MacOSVMs, updated.LinuxVM = cur.WindowsVMs, cur.MacOSVMs, cur.LinuxVM
@@ -219,4 +234,88 @@ func keepCoordinatorFields(updated *model.Machine, cur model.Machine) {
 type PauseResult struct {
 	Machine  model.Machine `json:"machine"`
 	Requeued int           `json:"requeued"`
+}
+
+// DrainResult is what draining a machine answers: the machine, and how
+// many jobs still run there.
+type DrainResult struct {
+	Machine model.Machine `json:"machine"`
+	Running int           `json:"running"`
+}
+
+// DrainMachine drains a machine (on): Takt sends it no new job, and the
+// ones running there finish. With remove, Takt removes it from the fleet
+// once they have, as takt remove does (removeDrainedLocked). Off, it takes
+// jobs again. Under c.mu, where the scheduling tick removes drained
+// machines and a probe writes its answer.
+func (c *Coordinator) DrainMachine(name string, on, remove bool) (DrainResult, error) {
+	c.mu.Lock()
+	m, err := c.resolveMachine(name)
+	if err == nil && on && remove && m.Coordinator {
+		err = errors.New("the coordinator's own machine leaves with the fleet: drain it without --remove")
+	}
+	if err != nil {
+		c.mu.Unlock()
+		return DrainResult{}, err
+	}
+	if !on && !m.Draining() {
+		c.mu.Unlock()
+		return DrainResult{Machine: m}, nil // nothing to end
+	}
+	if on {
+		if !m.Draining() {
+			m.DrainingSince = time.Now()
+		}
+		m.RemoveWhenDrained = m.RemoveWhenDrained || remove
+	} else {
+		m.DrainingSince, m.RemoveWhenDrained = time.Time{}, false
+	}
+	err = c.store.UpsertMachine(m)
+	c.mu.Unlock()
+	if err != nil {
+		return DrainResult{}, err
+	}
+	switch {
+	case !on:
+		fmt.Fprintf(os.Stderr, "takt: %s is no longer draining\n", m.Name)
+	case m.RemoveWhenDrained:
+		fmt.Fprintf(os.Stderr, "takt: draining %s, to remove it once its jobs end\n", m.Name)
+	default:
+		fmt.Fprintf(os.Stderr, "takt: draining %s\n", m.Name)
+	}
+	res := DrainResult{Machine: m}
+	if running, err := c.store.ListJobsByStates(model.StateRunning); err == nil {
+		for _, j := range running {
+			if j.Machine == m.Name {
+				res.Running++
+			}
+		}
+	}
+	c.triggerTick()
+	return res, nil
+}
+
+// removeDrainedLocked removes from the fleet the machines drained with
+// --remove that run nothing any more, and returns their names: the caller
+// drops their links once it lets go of c.mu. Under c.mu, where jobs are
+// placed, so none lands on one in between.
+func (c *Coordinator) removeDrainedLocked(machines []model.Machine, running []model.Job) []string {
+	busy := map[string]bool{}
+	for _, j := range running {
+		busy[j.Machine] = true
+	}
+	var gone []string
+	for _, m := range machines {
+		if !m.Draining() || !m.RemoveWhenDrained || busy[m.Name] {
+			continue
+		}
+		c.tokens.revoke(m.Name)
+		if err := c.store.DeleteMachine(m.Name); err != nil {
+			fmt.Fprintf(os.Stderr, "takt: removing drained %s: %v\n", m.Name, err)
+			continue
+		}
+		fmt.Fprintf(os.Stderr, "takt: %s finished draining and left the fleet\n", m.Name)
+		gone = append(gone, m.Name)
+	}
+	return gone
 }

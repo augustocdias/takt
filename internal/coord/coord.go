@@ -613,9 +613,20 @@ func (c *Coordinator) probeRemoteSince(m model.Machine, fresh bool, linkUp time.
 		// answer would show a machine with no link online, and the jobs
 		// sent there would fail to start.
 		c.mu.Lock()
+		// Every caller probes a machine it has stored: one gone now was
+		// removed while it answered (takt remove, or a drain that ended
+		// in its removal), and written back it would be in the fleet
+		// again. Drain and Run jobs here are written under c.mu too: the
+		// ones there now win.
+		cur, ok, _ := c.store.GetMachine(m.Name)
+		if !ok {
+			c.mu.Unlock()
+			return nil
+		}
+		updated.PausedSince, updated.DrainingSince, updated.RemoveWhenDrained = cur.PausedSince, cur.DrainingSince, cur.RemoveWhenDrained
 		if c.linkDroppedAt[m.Name].After(linkUp) {
 			updated.Online, updated.OfflineSince = false, c.linkDroppedAt[m.Name]
-			if cur, ok, _ := c.store.GetMachine(m.Name); ok && !cur.Online && !cur.OfflineSince.IsZero() {
+			if !cur.Online && !cur.OfflineSince.IsZero() {
 				updated.OfflineSince = cur.OfflineSince
 			}
 		} else {
@@ -977,11 +988,18 @@ func (c *Coordinator) scheduleTick() {
 		}
 	}
 	c.powerTickLocked(machines, running, unplaced, history, now)
+	drained := c.removeDrainedLocked(machines, running)
 	shed := c.shedForMemoryLocked(machines, running, now)
 	c.mu.Unlock()
 
 	for _, item := range toLaunch {
 		go c.runJob(item.job, item.m)
+	}
+	for _, name := range drained {
+		// As takt remove: its tunnel stays open a little, for its worker
+		// to hear it was removed and uninstall itself.
+		c.hub.Drop(name)
+		c.RemoveTunnel(name, tunnelLinger)
 	}
 	for _, s := range shed {
 		go c.requeue(s.job.ID, s.m, s.note, RequeueStopWait)
@@ -2091,6 +2109,21 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 		cfg, err := c.joinSelf(r.URL.Query().Get("name"))
 		writeJSON(w, cfg, err)
 	})))
+	mux.HandleFunc("POST /machines/{name}/drain", withVersion(func(w http.ResponseWriter, r *http.Request) {
+		if !onlyItself(w, r, r.PathValue("name")) {
+			return
+		}
+		var in struct {
+			Cancel bool `json:"cancel"`
+			Remove bool `json:"remove"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		res, err := c.DrainMachine(r.PathValue("name"), !in.Cancel, in.Remove)
+		writeJSON(w, res, err)
+	}))
 	mux.HandleFunc("POST /machines/{name}/sleep", withVersion(func(w http.ResponseWriter, r *http.Request) {
 		if forbidden(w, c.refuseOtherMachine(clientMachine(r), r.PathValue("name"), "sleep")) {
 			return

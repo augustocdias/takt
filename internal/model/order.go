@@ -5,8 +5,9 @@ import "sort"
 // MachineGroup is where a machine in state sits in a list of machines, top
 // to bottom: the ones that take jobs (working or ready), the ones that will
 // soon (getting ready, needing setup), asleep ones Takt wakes for work, the
-// ones nobody wants used, and last the ones out of reach (off, offline or
-// waiting for a login). A machine moves in the list only when it changes group.
+// ones nobody wants used (jobs off or draining), and last the ones out of
+// reach (off, offline or waiting for a login). A machine moves in the list
+// only when it changes group.
 func MachineGroup(state string) int {
 	switch state {
 	case StateReady:
@@ -15,7 +16,7 @@ func MachineGroup(state string) int {
 		return 1
 	case StateAsleep:
 		return 2
-	case StateMachineStopped:
+	case StateMachineStopped, StateDraining:
 		return 3
 	}
 	return 4

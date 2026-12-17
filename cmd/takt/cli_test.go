@@ -356,3 +356,16 @@ func TestCLIReferenceIsCurrent(t *testing.T) {
 		}
 	}
 }
+
+// An older coordinator without a route answers 404: that says to update,
+// never that there's no such machine.
+func TestASkewIsNotAMissingMachine(t *testing.T) {
+	skew := &coord.SkewError{Client: "2", Coordinator: "1", What: "POST /machines/{name}/drain",
+		Refused: &coord.RefusedError{Method: "POST", Path: "/machines/gpubox/drain", Status: 404, Msg: "404 page not found"}}
+	if isNotFound(skew) {
+		t.Fatal("a version skew read as a missing machine")
+	}
+	if err := machineErr("gpubox", skew); err != skew {
+		t.Fatalf("machineErr replaced a skew with %v", err)
+	}
+}
