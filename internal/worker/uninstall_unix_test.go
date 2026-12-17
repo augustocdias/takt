@@ -20,6 +20,7 @@ import (
 func TestARemovedWorkerCleansWhatTaktMade(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	for _, k := range []string{"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "TAKT_STATE_DIR", "TAKT_CACHE_DIR"} {
 		t.Setenv(k, "")
 	}
@@ -53,6 +54,13 @@ func TestARemovedWorkerCleansWhatTaktMade(t *testing.T) {
 	for _, p := range made {
 		write(p)
 	}
+
+	dropIn := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "systemd/user.control/takt-jobs.slice.d/50-CPUWeight.conf")
+	write(dropIn)
+	if err := os.WriteFile(dropIn, []byte("# created via systemctl set-property\n[Slice]\nCPUWeight=50\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	made = append(made, dropIn)
 
 	notes := removeWorkerFiles(context.Background(), home, exe)
 	for _, p := range made {
