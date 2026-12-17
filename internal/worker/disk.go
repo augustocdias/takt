@@ -181,6 +181,7 @@ func (d *tidyDisk) over() bool {
 
 // tidyItem is one thing a pass may remove.
 type tidyItem struct {
+	path    string    // directory covered by the worker storage estimate, if any
 	what    string    // for the log: "takt/app:3f2a", "~/.cache/takt/cache/app/cargo-target"
 	kind    string    // one of tidyKinds
 	disk    *tidyDisk // the disk removing it frees

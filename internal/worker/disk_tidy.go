@@ -107,7 +107,7 @@ func (e *tidyEnv) checkoutItems(ctx context.Context) []tidyItem {
 		if e.now.Sub(used) < recentlyUsed {
 			return
 		}
-		out = append(out, tidyItem{what: what, kind: tidyCheckouts, disk: e.cacheDisk, used: used,
+		out = append(out, tidyItem{path: path, what: what, kind: tidyCheckouts, disk: e.cacheDisk, used: used,
 			expired: e.now.Sub(used) > maxAge,
 			remove:  func(ctx context.Context) error { return removeCache(ctx, path) }})
 	}
@@ -124,7 +124,7 @@ func (e *tidyEnv) checkoutItems(ctx context.Context) []tidyItem {
 		}
 		repo := filepath.Join(e.root, "worktrees", r.Name())
 		checkouts, _ := os.ReadDir(repo)
-		if len(checkouts) == 0 {
+		if len(checkouts) == 0 && !e.preview {
 			_ = os.Remove(repo)
 			continue
 		}
@@ -325,6 +325,7 @@ func isImageVolumeCache(v dVolume) (string, bool) {
 var cacheRoot = paths.CacheDir
 
 type tidyEnv struct {
+	sizes      map[string]uint64 // hourly worker storage measurement
 	now        time.Time
 	root       string    // Takt's cache directory
 	jobs       string    // the attempts' runtime directories (JobRuntimeDir)
@@ -443,7 +444,7 @@ func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
 					return removeCache(ctx, path)
 				}
 			}
-			out = append(out, tidyItem{what: path, kind: tidyCaches, disk: e.cacheDisk, used: used,
+			out = append(out, tidyItem{path: path, what: path, kind: tidyCaches, disk: e.cacheDisk, used: used,
 				expired: legacy || e.now.Sub(used) > projectCacheMaxAge || (spare && e.now.Sub(used) > cargoSpareMaxAge), remove: remove})
 		}
 	}
@@ -520,7 +521,8 @@ func SweepProjectCaches(ctx context.Context, log io.Writer, dry bool) (CacheSwee
 // maxTaktPercent.
 func (e *tidyEnv) measure(ctx context.Context) {
 	if e.cacheDisk != nil {
-		for _, dir := range append([]string{"cache", "worktrees", "mirrors", "canary"}, legacyDirs...) {
+		e.measureProjects()
+		for _, dir := range append([]string{"mirrors", "canary"}, legacyDirs...) {
 			e.cacheDisk.takt += dirBytes(filepath.Join(e.root, dir))
 		}
 	}
@@ -547,6 +549,11 @@ func tidyDisks(ctx context.Context, log io.Writer, measure bool) tidyReport {
 	defer unlock()
 	e := newTidyEnv(ctx, root, measure)
 	rep := runTidy(ctx, e.steps(), log)
+	if measure {
+		if snapshot := e.storage(ctx); snapshot != nil {
+			measuredStorage.Store(snapshot)
+		}
+	}
 	for _, d := range e.disks() {
 		if note := shortNote(d); note != "" {
 			rep.Short = append(rep.Short, note)

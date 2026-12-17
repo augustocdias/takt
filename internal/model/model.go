@@ -175,13 +175,14 @@ type Machine struct {
 	// sleep and wake other machines. Jobs stay on this machine automatically.
 	// Commands still read the fleet's status and wait on their own jobs. Off by
 	// default (see MaySubmit), and set only on the coordinator's machine.
-	SubmitOff    bool     `json:"submit_off,omitempty"`
-	Laptop       bool     `json:"laptop,omitempty"`         // it has a battery: Interactive mode is on unless someone turned it off
-	Headless     bool     `json:"headless,omitempty"`       // nobody sits at it (a cloud VM, a server with no display and nobody logged in at it): no desktop advice
-	VMDisks      []VMDisk `json:"vm_disks,omitempty"`       // the disks of the VMs Takt runs jobs in here, as last read
-	WorkDisk     *VMDisk  `json:"work_disk,omitempty"`      // the disk jobs write to here (its cache dir's or Docker's, whichever has less free), as last probed
-	WindowsVMs   *bool    `json:"windows_vms,omitempty"`    // it runs Windows jobs in VMs (nil: never set, off)
-	VMsByDefault bool     `json:"vms_by_default,omitempty"` // legacy Windows setup with automatic guests
+	SubmitOff    bool           `json:"submit_off,omitempty"`
+	Laptop       bool           `json:"laptop,omitempty"`   // it has a battery: Interactive mode is on unless someone turned it off
+	Headless     bool           `json:"headless,omitempty"` // nobody sits at it (a cloud VM, a server with no display and nobody logged in at it): no desktop advice
+	VMDisks      []VMDisk       `json:"vm_disks,omitempty"` // the disks of the VMs Takt runs jobs in here, as last read
+	Storage      *WorkerStorage `json:"storage,omitempty"`
+	WorkDisk     *VMDisk        `json:"work_disk,omitempty"`      // the disk jobs write to here (its cache dir's or Docker's, whichever has less free), as last probed
+	WindowsVMs   *bool          `json:"windows_vms,omitempty"`    // it runs Windows jobs in VMs (nil: never set, off)
+	VMsByDefault bool           `json:"vms_by_default,omitempty"` // legacy Windows setup with automatic guests
 	// WindowsVMHost is what a Windows machine lacks to run Windows VMs
 	// itself (QEMU on the Windows Hypervisor Platform): nil from a worker
 	// too old to say, or a machine that isn't Windows.

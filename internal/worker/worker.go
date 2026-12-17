@@ -167,6 +167,7 @@ func Probe(name string, freshPower bool) model.Machine {
 	m.InputIdleSec = inputIdleSec()
 	m.FreeDiskGB, _ = homeDiskGB()
 	m.WorkDisk = workDisk(context.Background())
+	m.Storage = measuredStorage.Load()
 	gpus := probeHostGPUs()
 	m.GPUs = publicGPUs(gpus)
 	if len(m.GPUs) > 0 {
