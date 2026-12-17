@@ -242,3 +242,84 @@ func TestArtifactsOfAWithJobAreFromItsOwnCheckout(t *testing.T) {
 		t.Fatalf("patterns %v", got)
 	}
 }
+
+// An app with a library checked out as a submodule, the library with an
+// uncommitted change: the job's checkout holds the library's files, not only
+// the commit the app points to.
+func TestShipProjectShipsCheckedOutSubmodulesInsideTheCheckout(t *testing.T) {
+	base := t.TempDir()
+	app, lib := filepath.Join(base, "app"), filepath.Join(base, "lib")
+	gitRepoAt(t, lib, map[string]string{"version": "committed\n"})
+	gitRepoAt(t, app, map[string]string{"Dockerfile": "FROM alpine\n"})
+	for _, args := range [][]string{
+		{"-c", "protocol.file.allow=always", "submodule", "add", "-q", lib, "plugins/lib"},
+		{"-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-qm", "lib"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", app}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	sub := filepath.Join(app, "plugins", "lib")
+	if out, err := exec.Command("git", "-C", sub, "-c", "protocol.file.allow=always", "submodule", "add", "-q", lib, "nested lib").CombinedOutput(); err != nil {
+		t.Fatalf("nested: %s %v", out, err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "nested lib", "new"), []byte("nested edit"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a private origin unavailable to every worker.
+	if err := exec.Command("git", "-C", sub, "remote", "set-url", "origin", "https://private.invalid/example.git").Run(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "version"), []byte("uncommitted\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	state := t.TempDir()
+	j := model.Job{Command: "cat plugins/lib/version", WorkDir: app}
+	if _, err := ShipProject(context.Background(), NewClient(state), nil, &j); err != nil {
+		t.Fatal(err)
+	}
+	if j.RepoPath != "" || len(j.With) != 2 {
+		t.Fatalf("repo path %q with %+v", j.RepoPath, j.With)
+	}
+	w := j.With[0]
+	nested := j.With[1]
+	if nested.Path != "plugins/lib/nested lib" {
+		t.Fatalf("nested: %+v", nested)
+	}
+	if data, err := exec.Command("git", "-C", filepath.Join(state, "repos", nested.RepoID+".git"), "show", nested.SnapshotRef+":new").Output(); err != nil || string(data) != "nested edit" {
+		t.Fatalf("nested snapshot %s %v", data, err)
+	}
+	if !w.Submodule || w.Path != "plugins/lib" || w.SnapshotRef != j.SnapshotRef+"-sub-1" || w.RepoID != gitship.RepoID(w.Dir) {
+		t.Fatalf("with %+v", w)
+	}
+	out, err := exec.Command("git", "-C", filepath.Join(state, "repos", w.RepoID+".git"), "show", w.SnapshotRef+":version").Output()
+	if err != nil || string(out) != "uncommitted\n" {
+		t.Fatalf("version in the shipped submodule: %q %v", out, err)
+	}
+	if err := checkWith(&j); err != nil {
+		t.Fatalf("the coordinator refuses what the client made: %v", err)
+	}
+}
+
+func TestCheckWithKeepsSubmodulesInsideTheCheckout(t *testing.T) {
+	ref := "refs/takt/snap-1"
+	sub := func(p string) model.WithRepo {
+		return model.WithRepo{Path: p, RepoID: "0123456789abcdef", SnapshotRef: ref + "-sub-1", Submodule: true}
+	}
+	lib := model.WithRepo{Path: "lib", RepoID: "fedcba9876543210", SnapshotRef: ref + "-with-1"}
+	for _, tc := range []struct {
+		name     string
+		repoPath string
+		with     []model.WithRepo
+		ok       bool
+	}{
+		{"only submodules: the checkout is the root", "app", []model.WithRepo{sub("plugins/a")}, true},
+		{"a submodule inside the checkout, a library beside it", "app", []model.WithRepo{lib, sub("app/plugins/a")}, true},
+		{"a submodule beside the checkout", "app", []model.WithRepo{lib, sub("plugins/a")}, false},
+	} {
+		j := model.Job{SnapshotRef: ref, RepoPath: tc.repoPath, With: tc.with}
+		if err := checkWith(&j); (err == nil) != tc.ok {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+	}
+}

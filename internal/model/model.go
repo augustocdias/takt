@@ -1014,6 +1014,9 @@ type WithRepo struct {
 	RepoID      string `json:"repo_id"`
 	SnapshotRef string `json:"snapshot_ref"`
 	Commit      string `json:"commit"` // the snapshot: its HEAD with uncommitted and untracked files
+	// Submodule says it is a submodule of the job's own checkout, placed
+	// inside it rather than beside it.
+	Submodule bool `json:"submodule,omitempty"`
 }
 
 // Name is what the job's TAKT_WITH_<NAME> variable calls it: its folder's

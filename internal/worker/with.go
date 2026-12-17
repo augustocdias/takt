@@ -49,7 +49,7 @@ func checkoutJob(cacheBase string, req ExecRequest, remote string, clone bool, o
 		fmt.Fprintf(out, "takt: no origin/%s in this checkout: %v\n", req.BaseBranch, err)
 	}
 	for _, w := range req.With {
-		if !gitship.ValidPlace(w.Path) {
+		if !gitship.ValidPlace(w.Path) || !emptyPlace(root, w.Path) {
 			return "", "", nil, fmt.Errorf("bad place %q for --with %s", w.Path, w.RepoID)
 		}
 		wremote := ""
@@ -62,10 +62,20 @@ func checkoutJob(cacheBase string, req ExecRequest, remote string, clone bool, o
 	}
 	if len(req.With) > 0 && out != nil {
 		var names []string
+		subs := 0
 		for _, w := range req.With {
-			names = append(names, w.Path)
+			if w.Submodule {
+				subs++
+			} else {
+				names = append(names, w.Path)
+			}
 		}
-		fmt.Fprintf(out, "takt: building against %s, beside %s\n", strings.Join(names, ", "), req.RepoPath)
+		if len(names) > 0 {
+			fmt.Fprintf(out, "takt: building against %s, beside %s\n", strings.Join(names, ", "), req.RepoPath)
+		}
+		if subs > 0 {
+			fmt.Fprintf(out, "takt: with %d submodules as they are on the submitting machine\n", subs)
+		}
 	}
 	return root, repoRoot, objects, nil
 }
@@ -97,7 +107,9 @@ func jobRootOf(repoRoot string, req ExecRequest) string {
 func withEnv(req ExecRequest, root string, join func(root, p string) string) []string {
 	var env []string
 	for _, w := range req.With {
-		env = append(env, w.Name()+"="+join(root, w.Path))
+		if !w.Submodule {
+			env = append(env, w.Name()+"="+join(root, w.Path))
+		}
 	}
 	return env
 }
@@ -114,4 +126,22 @@ func winJoin(root, p string) string {
 		return root
 	}
 	return strings.TrimRight(root, `\`) + `\` + strings.ReplaceAll(p, "/", `\`)
+}
+
+// A checkout can contain symlinks. Never let a secondary checkout follow
+// one, or clear a directory that already contains files from the parent.
+func emptyPlace(root, place string) bool {
+	dir := root
+	for _, part := range strings.Split(place, "/") {
+		dir = filepath.Join(dir, part)
+		info, err := os.Lstat(dir)
+		if os.IsNotExist(err) {
+			return true
+		}
+		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return false
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	return err == nil && len(entries) == 0
 }

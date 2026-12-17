@@ -2,6 +2,8 @@ package gitship
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
@@ -96,6 +98,46 @@ func commonDir(a, b string) string {
 // ValidPlace says whether p, a place under a job's root from a job
 // someone sent, stays inside that root: relative, slash-separated, clean.
 func ValidPlace(p string) bool {
-	return p != "" && p != "." && !strings.Contains(p, "\\") && !path.IsAbs(p) && path.Clean(p) == p &&
+	for _, part := range strings.Split(p, "/") {
+		if strings.EqualFold(strings.TrimRight(part, ". "), ".git") || strings.Contains(part, ":") {
+			return false
+		}
+	}
+	return filepath.IsLocal(filepath.FromSlash(p)) && p != "" && p != "." && !strings.Contains(p, "\\") && !path.IsAbs(p) && path.Clean(p) == p &&
 		p != ".." && !strings.HasPrefix(p, "../") && filepath.VolumeName(filepath.FromSlash(p)) == ""
+}
+
+// Submodules lists the submodules checked out in repoRoot, slash-separated
+// from its top level. One that isn't initialized has nothing to ship.
+func Submodules(repoRoot string) ([]string, error) {
+	if _, err := os.Stat(filepath.Join(repoRoot, ".gitmodules")); err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	out, err := exec.Command("git", "-C", repoRoot, "submodule", "foreach", "--quiet", "--recursive", `printf '%s\0' "$displaypath"`).Output()
+	if err != nil {
+		return nil, fmt.Errorf("git submodule foreach: %w", err)
+	}
+	var paths []string
+	for _, p := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
+		if p == "" {
+			continue
+		}
+		if !ValidPlace(p) {
+			return nil, fmt.Errorf("invalid submodule path %q", p)
+		}
+		dir := filepath.Join(repoRoot, filepath.FromSlash(p))
+		real, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			return nil, err
+		}
+		root, err := filepath.EvalSymlinks(repoRoot)
+		if err != nil || !within(real, root) {
+			return nil, fmt.Errorf("submodule %q leaves the checkout", p)
+		}
+		paths = append(paths, p)
+	}
+	return paths, nil
 }

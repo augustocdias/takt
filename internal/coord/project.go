@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -140,6 +141,9 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 	if err := shipWith(ctx, cl, repoRoot, snapRef, append(slices.Clone(withDirs), j.WithDirs...), j); err != nil {
 		return nil, err
 	}
+	if err := shipSubmodules(ctx, cl, repoRoot, snapRef, j); err != nil {
+		return nil, err
+	}
 
 	if spec != nil {
 		// spec.GPU means Docker's NVIDIA runtime (--gpus all): cuda and
@@ -264,6 +268,32 @@ func notAProject(dir string) bool {
 	}
 	home = filepath.Clean(home)
 	return dir == home || strings.HasPrefix(home, dir+string(filepath.Separator))
+}
+
+// shipSubmodules ships each submodule checked out in repoRoot as it is there,
+// like a --with repository, and records it on j at its place inside the job's
+// own checkout: the snapshot of the checkout holds only the commit each one
+// points to, not its files.
+func shipSubmodules(ctx context.Context, cl *Client, repoRoot, snapRef string, j *model.Job) error {
+	paths, err := gitship.Submodules(repoRoot)
+	if err != nil {
+		return err
+	}
+	for i, p := range paths {
+		dir := filepath.Join(repoRoot, filepath.FromSlash(p))
+		sha, err := gitship.SnapshotCommit(dir)
+		if err != nil {
+			return fmt.Errorf("snapshot submodule %s: %w", p, err)
+		}
+		id, ref := gitship.RepoID(dir), fmt.Sprintf("%s-sub-%d", snapRef, i+1)
+		if err := cl.PushSnapshot(ctx, dir, id, ref, sha); err != nil {
+			return fmt.Errorf("ship submodule %s: %w", p, err)
+		}
+		j.With = append(j.With, model.WithRepo{
+			Dir: dir, Path: path.Join(j.RepoPath, p), RepoID: id, SnapshotRef: ref, Commit: sha, Submodule: true,
+		})
+	}
+	return nil
 }
 
 // sealSecrets resolves the secrets the project's config gives j (its own

@@ -37,7 +37,11 @@ func RepoID(repoRoot string) string {
 		base = strings.TrimSuffix(base, ".git")
 	}
 	sum := sha256.Sum256([]byte(root))
-	return fmt.Sprintf("%s-%s", base, hex.EncodeToString(sum[:])[:8])
+	id := fmt.Sprintf("%s-%s", base, hex.EncodeToString(sum[:])[:8])
+	if !ValidRepoID.MatchString(id) {
+		return "repo-" + hex.EncodeToString(sum[:16])
+	}
+	return id
 }
 
 // sharedRoot is the path a linked worktree's RepoID comes from: its main

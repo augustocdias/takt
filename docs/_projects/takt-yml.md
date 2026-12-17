@@ -91,6 +91,8 @@ cd ~/src/app
 takt run --with ../fastlib -- cargo test
 ```
 
+Takt includes checked-out submodules, even nested ones, with their uncommitted edits and untracked files that Git does not ignore. This includes private code. Workers receive snapshots without needing access to the private origin. Uninitialized submodules stay empty. Run `git submodule update --init --recursive` locally first if your job needs them.
+
 ```yaml
 with: ../fastlib          # every job; relative to this file's folder
 jobs:

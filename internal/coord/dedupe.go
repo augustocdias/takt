@@ -72,16 +72,21 @@ func checkWith(j *model.Job) error {
 		}
 		return nil
 	}
-	if len(j.With) == 0 {
-		j.RepoPath = ""
-		return nil
+	beside := false
+	for _, w := range j.With {
+		beside = beside || !w.Submodule
 	}
-	if !gitship.ValidPlace(j.RepoPath) {
+	if !beside {
+		j.RepoPath = "" // no other repository, or only submodules: the checkout is the job's root
+	} else if !gitship.ValidPlace(j.RepoPath) {
 		return fmt.Errorf("bad place %q for the job's checkout", j.RepoPath)
 	}
 	places := map[string]bool{j.RepoPath: true}
 	for _, w := range j.With {
-		if !gitship.ValidRepoID.MatchString(w.RepoID) || !gitship.ValidSnapRef.MatchString(w.SnapshotRef) || !gitship.ValidPlace(w.Path) || places[w.Path] {
+		// a submodule sits inside the job's checkout, any other repository beside it
+		inside := !w.Submodule || j.RepoPath == "" || strings.HasPrefix(w.Path, j.RepoPath+"/")
+		if !gitship.ValidRepoID.MatchString(w.RepoID) || !gitship.ValidSnapRef.MatchString(w.SnapshotRef) ||
+			!gitship.ValidPlace(w.Path) || places[w.Path] || !inside {
 			return fmt.Errorf("bad --with repository %q at %q", w.RepoID, w.Path)
 		}
 		places[w.Path] = true

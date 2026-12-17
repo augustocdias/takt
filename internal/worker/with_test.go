@@ -115,3 +115,31 @@ func TestContainerMountsTheWithRepos(t *testing.T) {
 		t.Fatalf("exit %d infra=%q: %s", res.ExitCode, res.InfraError, out.String())
 	}
 }
+
+func TestCheckoutJobPutsSubmodulesInsideTheCheckout(t *testing.T) {
+	req, remote := withJob(t)
+	req.RepoPath = ""
+	req.With[0].Path, req.With[0].Submodule = "plugins/lib", true
+	cache := t.TempDir()
+	root, repoRoot, _, err := checkoutJob(cache, req, remote, true, nil)
+	if err != nil || root != repoRoot {
+		t.Fatalf("root %s checkout %s: %v", root, repoRoot, err)
+	}
+	data, err := os.ReadFile(filepath.Join(repoRoot, "plugins", "lib", "version"))
+	if err != nil || string(data) != "uncommitted\n" {
+		t.Fatalf("plugins/lib/version: %q %v", data, err)
+	}
+	if env := withEnv(req, root, hostJoin); len(env) != 0 {
+		t.Fatalf("env %v", env)
+	}
+}
+
+func TestRefuseSubmoduleSymlinkAndOccupiedPath(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Symlink(t.TempDir(), filepath.Join(root, "outside")); err != nil {
+		t.Fatal(err)
+	}
+	if emptyPlace(root, "outside/plugin") || emptyPlace(filepath.Dir(root), filepath.Base(root)) {
+		t.Fatal("unsafe checkout location")
+	}
+}
