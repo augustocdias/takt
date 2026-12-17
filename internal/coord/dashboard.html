@@ -2400,10 +2400,12 @@ function renderOmaDrawer(m, rows) {
   const gib = bytes => (Number(bytes || 0) / 1073741824).toFixed(1) + ' GiB';
   const storageCard = store ? `<div class="oma-card">
     <div class="oma-card-hdr"><span>Takt storage</span><span class="right">${esc(fmtHHMM(store.at))}</span></div>
-    <div class="oma-kv"><span class="k">Cache disk free</span><span class="v">${gib(store.free_bytes)}</span></div>
-    <div class="oma-kv"><span class="k">Reclaimable</span><span class="v">${gib(store.reclaimable_bytes)}</span></div>
-    <div class="oma-kv"><span class="k">Protected</span><span class="v">${gib(store.protected_bytes)}</span></div>
-    ${store.registry_bytes ? `<div class="oma-kv"><span class="k">Image registry</span><span class="v">${gib(store.registry_bytes)}</span></div>` : ''}
+    <div class="oma-kv-list">
+      <div class="oma-kv"><span class="k">Cache disk free</span><span class="v">${gib(store.free_bytes)}</span></div>
+      <div class="oma-kv"><span class="k">Reclaimable</span><span class="v">${gib(store.reclaimable_bytes)}</span></div>
+      <div class="oma-kv"><span class="k">Protected</span><span class="v">${gib(store.protected_bytes)}</span></div>
+      ${store.registry_bytes ? `<div class="oma-kv"><span class="k">Image registry</span><span class="v">${gib(store.registry_bytes)}</span></div>` : ''}
+    </div>
   </div>` : '';
 
   // Sensors + Top Processes card
