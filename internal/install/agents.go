@@ -66,6 +66,27 @@ var SkillTargets = func() map[string]string {
 	return m
 }()
 
+// The CLI, hooks, skill and status must agree on the active profile.
+// An explicit installation for another user never follows our environment.
+func agentPath(home, rel string) string {
+	dir, rest, _ := strings.Cut(rel, "/")
+	if samePath(home, mustHome()) {
+		var custom string
+		switch dir {
+		case ".claude":
+			custom = os.Getenv("CLAUDE_CONFIG_DIR")
+		case ".codex":
+			custom = os.Getenv("CODEX_HOME")
+		}
+		if custom != "" {
+			if abs, err := filepath.Abs(custom); err == nil {
+				return filepath.Join(abs, rest)
+			}
+		}
+	}
+	return filepath.Join(home, rel)
+}
+
 // agentRecord is what Takt added for the agents here.
 type agentRecord struct {
 	Skills      []string          `json:"skills,omitempty"`      // skill files written
@@ -111,7 +132,7 @@ func saveAgentRecord(home string, r agentRecord) error {
 
 func (a codingAgent) installed(home string) bool {
 	for _, d := range a.dirs {
-		if fi, err := os.Stat(filepath.Join(home, d)); err == nil && fi.IsDir() {
+		if fi, err := os.Stat(agentPath(home, d)); err == nil && fi.IsDir() {
 			return true
 		}
 	}
@@ -199,7 +220,7 @@ func InstallAgents(home, takt string, opts AgentInstall) (AgentSetup, error) {
 		if len(opts.Agents) == 0 && !installed || len(opts.Agents) > 0 && !slices.Contains(opts.Agents, a.key) {
 			continue
 		}
-		dst := filepath.Join(home, a.skill, "SKILL.md")
+		dst := filepath.Join(agentPath(home, a.skill), "SKILL.md")
 		if skillStatus(dst).State == StateForeign {
 			out.Notes = append(out.Notes, dst+" holds a skill that isn't Takt's, so Takt left it; move it, then run takt skill install again")
 		} else {
@@ -239,7 +260,7 @@ func InstallAgents(home, takt string, opts AgentInstall) (AgentSetup, error) {
 				out.Notes = append(out.Notes, a.name+": couldn't add Takt's hooks ("+err.Error()+")")
 			} else {
 				out.Hook = append(out.Hook, a.name)
-				out.HookFiles = append(out.HookFiles, filepath.Join(home, a.hooks))
+				out.HookFiles = append(out.HookFiles, agentPath(home, a.hooks))
 				if note != "" {
 					out.Notes = append(out.Notes, note)
 				}
@@ -253,7 +274,7 @@ func InstallAgents(home, takt string, opts AgentInstall) (AgentSetup, error) {
 // is what the person still has to do for the agent to run it ("" for
 // nothing): Codex runs it only once they trust it.
 func addAgentHook(home, takt string, a codingAgent, rec *agentRecord) (note string, err error) {
-	p := filepath.Join(home, a.hooks)
+	p := agentPath(home, a.hooks)
 	changed, err := AddHook(p, takt)
 	if err != nil {
 		return "", err
@@ -282,7 +303,7 @@ func InstallHooks(home, takt string, agents []string) (written, notes []string) 
 			notes = append(notes, a.name+": couldn't add Takt's hook ("+err.Error()+")")
 			continue
 		}
-		written = append(written, filepath.Join(home, a.hooks))
+		written = append(written, agentPath(home, a.hooks))
 		if note != "" {
 			notes = append(notes, note)
 		}
@@ -306,7 +327,7 @@ func (a codingAgent) addMCP(home, takt string) (added bool, err error) {
 		// The CLI honors CODEX_HOME and CLAUDE_CONFIG_DIR. Only inspect
 		// the default file when it actually belongs to the selected profile.
 		var server map[string]any
-		if a.mcpKey(home) == a.key {
+		if samePath(home, mustHome()) {
 			_, server, err = a.mcpEntry(home)
 			if err != nil {
 				return false, err
@@ -404,7 +425,8 @@ func (a codingAgent) staleMCP(home string, server map[string]any) string {
 		return ""
 	}
 	rec := loadAgentRecord(home)
-	if slices.Contains(rec.MCP, a.key) && matchesMCP(server, rec.MCPCommands[a.key]) {
+	key := a.mcpKey(home)
+	if slices.Contains(rec.MCP, key) && matchesMCP(server, rec.MCPCommands[key]) {
 		return cmd
 	}
 	return ""
@@ -589,13 +611,12 @@ func RemoveUserIntegrations(home string) (removed, notes []string) {
 // takt uninstall run it.
 func RemoveAgents(home string) (removed, notes []string) {
 	rec := loadAgentRecord(home)
-	hookFiles := slices.Clone(rec.Hooks)
-	skills := slices.Clone(rec.Skills)
+	var hookFiles, skills []string
 	for _, a := range codingAgents {
-		if a.hooks != "" && !slices.Contains(hookFiles, filepath.Join(home, a.hooks)) {
-			hookFiles = append(hookFiles, filepath.Join(home, a.hooks))
+		if a.hooks != "" && !slices.Contains(hookFiles, agentPath(home, a.hooks)) {
+			hookFiles = append(hookFiles, agentPath(home, a.hooks))
 		}
-		if p := filepath.Join(home, a.skill, "SKILL.md"); !slices.Contains(skills, p) {
+		if p := filepath.Join(agentPath(home, a.skill), "SKILL.md"); !slices.Contains(skills, p) {
 			skills = append(skills, p)
 		}
 	}
@@ -624,11 +645,14 @@ func RemoveAgents(home string) (removed, notes []string) {
 				notes = append(notes, a.name+" isn't here any more to remove Takt's MCP server from")
 				continue
 			}
-			if key == a.key {
-				_, server, err := a.mcpEntry(home)
+			if samePath(home, mustHome()) {
+				config, server, err := a.mcpEntry(home)
 				if err != nil {
 					notes = append(notes, a.name+": "+err.Error())
 					continue
+				}
+				if server == nil && fileExists(config) {
+					break
 				}
 				if server != nil && !matchesMCP(server, rec.MCPCommands[key]) {
 					notes = append(notes, changed)
@@ -684,11 +708,13 @@ func RemoveAgents(home string) (removed, notes []string) {
 		_ = os.Remove(filepath.Dir(f))               // .../skills/takt
 		_ = os.Remove(filepath.Dir(filepath.Dir(f))) // .../skills, if it held only Takt's
 	}
-	if len(rec.MCP) == 0 {
+	rec.Skills = slices.DeleteFunc(rec.Skills, func(p string) bool { return slices.Contains(skills, p) })
+	rec.Hooks = slices.DeleteFunc(rec.Hooks, func(p string) bool { return slices.Contains(hookFiles, p) })
+	if len(rec.MCP)+len(rec.Skills)+len(rec.Hooks) == 0 {
 		_ = os.Remove(agentRecordPath(home))
 	} else {
 		// Keep receipts for other profiles and for removals to retry.
-		rec.Skills, rec.Hooks = nil, nil
+
 		if err := saveAgentRecord(home, rec); err != nil {
 			notes = append(notes, err.Error())
 		}
@@ -711,7 +737,7 @@ func (a codingAgent) mcpRemoveHow(home string) string {
 func RefreshSkills(home string) int {
 	n := 0
 	for _, a := range codingAgents {
-		p := filepath.Join(home, a.skill, "SKILL.md")
+		p := filepath.Join(agentPath(home, a.skill), "SKILL.md")
 		if skillStatus(p).State != StateOutdated {
 			continue
 		}
@@ -734,7 +760,7 @@ func refreshHooks(home string) {
 		if a.hooks == "" {
 			continue
 		}
-		p := filepath.Join(home, a.hooks)
+		p := agentPath(home, a.hooks)
 		progs, err := taktHookPrograms(p)
 		if err != nil || progs[preToolHook] == "" {
 			continue

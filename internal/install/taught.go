@@ -10,7 +10,7 @@ func SkillInstalled(home string) bool {
 		if a.key == "agents" {
 			continue // the shared ~/.agents folder is no agent of its own
 		}
-		switch skillStatus(filepath.Join(home, a.skill, "SKILL.md")).State {
+		switch skillStatus(filepath.Join(agentPath(home, a.skill), "SKILL.md")).State {
 		case StateCurrent, StateOutdated:
 			return true
 		}

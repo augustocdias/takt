@@ -141,7 +141,7 @@ func InstallSkill(homeDir string, agents []string) ([]string, error) {
 	var written []string
 	for _, agent := range chosen {
 		rel := SkillTargets[agent]
-		dir := filepath.Join(homeDir, rel)
+		dir := agentPath(homeDir, rel)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return written, err
 		}

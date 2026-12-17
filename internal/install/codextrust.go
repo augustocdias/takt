@@ -54,7 +54,7 @@ var codexEvent = map[string]string{"PreToolUse": "pre_tool_use", "SessionStart":
 // for an older form of the hook (Takt moved, so its command changed)
 // still reads as trusted: telling the two apart needs Codex's own hash.
 func codexHookTrustFor(home string, th taktHook) CodexTrust {
-	hooksPath := filepath.Join(home, ".codex", "hooks.json")
+	hooksPath := agentPath(home, ".codex/hooks.json")
 	b, err := os.ReadFile(hooksPath)
 	if os.IsNotExist(err) {
 		return CodexNoHook
@@ -91,7 +91,7 @@ func codexHookTrustFor(home string, th taktHook) CodexTrust {
 			} `toml:"state"`
 		} `toml:"hooks"`
 	}
-	if _, err := toml.DecodeFile(filepath.Join(home, ".codex", "config.toml"), &conf); err != nil {
+	if _, err := toml.DecodeFile(agentPath(home, ".codex/config.toml"), &conf); err != nil {
 		if os.IsNotExist(err) {
 			return CodexUntrusted
 		}

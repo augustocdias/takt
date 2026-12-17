@@ -134,9 +134,9 @@ It repairs the command Takt recorded for that agent. If the server shows
 `broken`, update its command in the listed file to point to a working
 `takt` executable. Keep your arguments and environment settings.
 
-With `CODEX_HOME` or `CLAUDE_CONFIG_DIR` set to another profile, installation
-asks the CLI to add a missing server there and leaves existing entries alone.
-Status and doctor check the default user files.
+Set `CODEX_HOME` or `CLAUDE_CONFIG_DIR` to select a profile before running
+`takt skill install`. The skill, hooks, MCP registration, status, doctor and
+removal follow that profile. Repeat for each profile you use.
 
 If `takt skill remove` can't remove an MCP server, Takt keeps its installation
 record. Fix the reported problem and run the command again in the same profile.

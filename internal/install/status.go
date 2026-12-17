@@ -91,7 +91,7 @@ func CheckAgents(home, project string) AgentReport {
 	for _, a := range codingAgents {
 		st := AgentStatus{Key: a.key, Name: a.statusName(), Found: a.installed(home)}
 		if st.Found {
-			st.Items = append(st.Items, skillStatus(filepath.Join(home, a.skill, "SKILL.md")))
+			st.Items = append(st.Items, skillStatus(filepath.Join(agentPath(home, a.skill), "SKILL.md")))
 			if a.key != "agents" {
 				st.Items = append(st.Items, a.mcpStatus(home))
 				st.Items = append(st.Items, a.hookStatus(home))
@@ -147,9 +147,12 @@ func (a codingAgent) mcpEntry(home string) (path string, server map[string]any, 
 	switch a.key {
 	case "claude":
 		path = filepath.Join(home, ".claude.json")
+		if samePath(home, mustHome()) && os.Getenv("CLAUDE_CONFIG_DIR") != "" {
+			path = agentPath(home, ".claude/.claude.json")
+		}
 		server, err = jsonMCPServer(path)
 	case "codex":
-		path = filepath.Join(home, ".codex", "config.toml")
+		path = agentPath(home, ".codex/config.toml")
 		server, err = codexMCPServer(path)
 	default:
 		if a.mcpJSON != "" {
@@ -173,7 +176,7 @@ func (a codingAgent) mcpStatus(home string) StatusItem {
 	case server == nil:
 		it.State = StateMissing
 	case missingMCPCommand(server) != "":
-		if a.mcpKey(home) == a.key && a.staleMCP(home, server) != "" {
+		if a.staleMCP(home, server) != "" {
 			it.State, it.Detail = StateOutdated, "the executable it runs is gone"
 		} else {
 			it.State, it.Detail = StateBroken, "executable missing; update the MCP command manually"
@@ -246,7 +249,7 @@ func (a codingAgent) hookStatus(home string) StatusItem {
 		it.State, it.Detail = StateUnsupported, a.name+" runs no hook before a shell command"
 		return it
 	}
-	it.Path = filepath.Join(home, a.hooks)
+	it.Path = agentPath(home, a.hooks)
 	progs, err := taktHookPrograms(it.Path)
 	switch {
 	case err != nil:

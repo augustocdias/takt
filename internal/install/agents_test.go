@@ -520,3 +520,46 @@ func TestSetupAgentsFindsNone(t *testing.T) {
 		t.Error("made a .claude for an agent that isn't here")
 	}
 }
+
+func TestProfileFilesAreIndependent(t *testing.T) {
+	home, _ := agentsHome(t, "claude", "codex")
+	for _, name := range []string{"work", "personal"} {
+		dir := filepath.Join(home, name)
+		t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(dir, "claude"))
+		t.Setenv("CODEX_HOME", filepath.Join(dir, "codex"))
+		if _, err := InstallAgents(home, "takt", AgentInstall{Agents: []string{"claude", "codex"}, NoMCP: true}); err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(dir, "claude", ".claude.json"), `{"mcpServers":{"takt":{"command":"takt","args":["mcp"]}}}`)
+		write(t, filepath.Join(dir, "codex", "config.toml"), "[mcp_servers.takt]\ncommand = 'takt'\nargs = ['mcp']\n")
+		for _, a := range CheckAgents(home, "").Agents[:2] {
+			if !a.Found || a.Items[1].State != StateRegistered {
+				t.Fatal(a)
+			}
+			for _, it := range a.Items {
+				if !strings.HasPrefix(it.Path, dir+string(filepath.Separator)) || !fileExists(it.Path) {
+					t.Fatal(it)
+				}
+			}
+		}
+	}
+	RemoveAgents(home)
+	for _, agent := range []string{"claude", "codex"} {
+		for _, name := range []string{"work", "personal"} {
+			if fileExists(filepath.Join(home, name, agent, "skills/takt/SKILL.md")) != (name == "work") {
+				t.Fatal(name, agent)
+			}
+		}
+	}
+}
+
+func TestRemoveAlreadyAbsentMCP(t *testing.T) {
+	home, state := agentsHome(t, "claude")
+	write(t, filepath.Join(home, ".claude.json"), "{}")
+	if err := saveAgentRecord(home, agentRecord{MCP: []string{"claude"}, Takt: "takt"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, notes := RemoveAgents(home); len(notes) != 0 || len(loadAgentRecord(home).MCP) != 0 || fileExists(filepath.Join(state, "claude", "log")) {
+		t.Fatal(notes)
+	}
+}
