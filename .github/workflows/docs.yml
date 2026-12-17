@@ -3,15 +3,17 @@ name: Docs
 on:
   push:
     branches: [main]
-    tags: ['v*', '!v*-*'] # a prerelease (v0.1.0-rc.1) changes no site
     paths:
       - docs/**
       - .github/scripts/indexnow.rb
       - install.sh
       - install.ps1
       - .github/workflows/docs.yml
-  release:
-    types: [published]
+  # Pages permits deployments from main only. A workflow_run uses the
+  # default branch even when Release itself ran on a tag.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_call:
   workflow_dispatch:
 
@@ -26,5 +28,9 @@ concurrency:
 
 jobs:
   docs:
-    if: ${{ !github.event.release.prerelease }}
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       startsWith(github.event.workflow_run.head_branch, 'v') &&
+       !contains(github.event.workflow_run.head_branch, '-'))
     uses: crmne/jekyll-vitepress-theme/.github/workflows/publish-docs.yml@v1
