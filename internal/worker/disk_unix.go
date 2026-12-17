@@ -80,21 +80,11 @@ func statDisk(path string) (free, size uint64, dev string, ok bool) {
 	return free, size, strconv.FormatUint(uint64(s.Dev), 10), ok
 }
 
-// dirBytes is the disk space the files under dir take.
-func dirBytes(dir string) uint64 {
-	var total uint64
-	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if info, err := d.Info(); err == nil {
-			if st, ok := info.Sys().(*syscall.Stat_t); ok {
-				total += uint64(st.Blocks) * 512
-			}
-		}
-		return nil
-	})
-	return total
+func entryBytes(info fs.FileInfo) uint64 {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		return uint64(st.Blocks) * 512
+	}
+	return 0
 }
 
 // --- Docker ---------------------------------------------------------------

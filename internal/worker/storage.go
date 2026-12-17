@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -9,6 +10,19 @@ import (
 
 	"takt.now/takt/internal/model"
 )
+
+func dirBytes(dir string) uint64 {
+	var total uint64
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil {
+			if info, err := d.Info(); err == nil {
+				total += entryBytes(info)
+			}
+		}
+		return nil
+	})
+	return total
+}
 
 // Probe only reads the last completed hourly measurement. This is
 // independent of the home disk and Docker's potentially separate disk.
@@ -21,8 +35,21 @@ func (e *tidyEnv) measureProjects() {
 	e.sizes = make(map[string]uint64)
 	for _, kind := range []string{"worktrees", "cache"} {
 		dir := filepath.Join(e.root, kind)
+		// Count the parent directories themselves as well. On filesystems
+		// such as ext4 they consume blocks outside the per-job totals.
+		info, err := os.Lstat(dir)
+		if err != nil {
+			continue
+		}
+		e.cacheDisk.takt += entryBytes(info)
+		if !info.IsDir() {
+			continue
+		}
 		repos, _ := os.ReadDir(dir)
 		for _, repo := range repos {
+			if info, err := repo.Info(); err == nil {
+				e.cacheDisk.takt += entryBytes(info)
+			}
 			if !repo.IsDir() {
 				continue
 			}

@@ -54,19 +54,11 @@ func statDisk(path string) (free, size uint64, dev string, ok bool) {
 	return free, size, strings.ToLower(filepath.VolumeName(path)), ok
 }
 
-// dirBytes is what the files under dir take.
-func dirBytes(dir string) uint64 {
-	var total uint64
-	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if info, err := d.Info(); err == nil && info.Mode().IsRegular() {
-			total += uint64(info.Size())
-		}
-		return nil
-	})
-	return total
+func entryBytes(info fs.FileInfo) uint64 {
+	if info.Mode().IsRegular() {
+		return uint64(info.Size())
+	}
+	return 0
 }
 
 // removeCache deletes a checkout or a cache. Git writes its objects

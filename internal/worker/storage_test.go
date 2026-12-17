@@ -39,3 +39,18 @@ func TestStorageReportsRemainingWorkerDirectories(t *testing.T) {
 		t.Fatalf("unexpected breakdown: %+v", got)
 	}
 }
+
+func TestProjectBudgetIncludesParentEntries(t *testing.T) {
+	e := &tidyEnv{root: t.TempDir(), cacheDisk: fakeDisk(30*gb, 100*gb, 0)}
+	root := filepath.Join(e.root, "cache")
+	if err := os.MkdirAll(filepath.Join(root, "project", "job"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "index"), make([]byte, 8192), 0600); err != nil {
+		t.Fatal(err)
+	}
+	e.measureProjects()
+	if want := dirBytes(root); e.cacheDisk.takt != want {
+		t.Fatalf("budget counted %d, want %d", e.cacheDisk.takt, want)
+	}
+}
