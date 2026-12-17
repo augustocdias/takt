@@ -79,6 +79,15 @@ func LoadYAML(path string) (*Config, error) {
 			if cfg.Prepare.Command, err = p.str(v, "prepare"); err != nil {
 				return nil, err
 			}
+		case "build_secrets":
+			if cfg.BuildSecrets, err = p.list(v, "build_secrets"); err != nil {
+				return nil, err
+			}
+			for _, name := range cfg.BuildSecrets {
+				if !envNameRe.MatchString(name) {
+					return nil, p.errf(v, "build_secrets", "expected environment variable names")
+				}
+			}
 		case "secrets":
 			if cfg.Secrets, err = p.secrets(v, "secrets"); err != nil {
 				return nil, err

@@ -10,15 +10,16 @@ import (
 // command, secrets, and named jobs. Every key is optional; most projects
 // have no config at all.
 type Config struct {
-	Image      string                  // run jobs in this image instead of a detected one
-	Dockerfile string                  // build jobs' image from this Dockerfile
-	Prepare    PrepareConfig           // runs before each job, in its container or macOS VM
-	Secrets    map[string]SecretSource // resolved by the submitter, sealed to the worker
-	Jobs       map[string]Job          // named jobs, run with `takt run <name>`
-	Windows    WindowsConfig           // what the project's Windows jobs need
-	With       []string                // other local repositories every job builds against, absolute
-	Local      []string                // commands the agents' hook lets run in the session (takt hook pre-tool)
-	Hook       string                  // what the agents' hook does with heavy work: "" or "rewrite" (move it into a Takt job), "deny" (refuse it)
+	Image        string        // run jobs in this image instead of a detected one
+	Dockerfile   string        // build jobs' image from this Dockerfile
+	Prepare      PrepareConfig // runs before each job, in its container or macOS VM
+	BuildSecrets []string
+	Secrets      map[string]SecretSource // resolved by the submitter, sealed to the worker
+	Jobs         map[string]Job          // named jobs, run with `takt run <name>`
+	Windows      WindowsConfig           // what the project's Windows jobs need
+	With         []string                // other local repositories every job builds against, absolute
+	Local        []string                // commands the agents' hook lets run in the session (takt hook pre-tool)
+	Hook         string                  // what the agents' hook does with heavy work: "" or "rewrite" (move it into a Takt job), "deny" (refuse it)
 
 	// Warnings are one-line notes for the submitter (keys Takt doesn't
 	// read), never errors.

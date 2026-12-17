@@ -72,7 +72,7 @@ Shipped jobs run a clean snapshot of your checkout, uncommitted changes and untr
 
 ## Secrets and environment
 
-Secrets go in `takt.yml`'s `secrets:` (`RAILS_MASTER_KEY: { from_file: config/master.key }`, or `API_KEY: $(pass show api/key)`, any command that prints it): read when you submit, sealed to the worker, never on disk or in logs. Never write a secret's value into it. Plain values go on `--env NAME=VALUE`. Every job gets `TAKT_JOB_ID`, `TAKT_CORES` and `TAKT_MEM_MB`; size test parallelism from them.
+Secrets go in `takt.yml`'s `secrets:` (`RAILS_MASTER_KEY: { from_file: config/master.key }`, or `API_KEY: $(pass show api/key)`, any command that prints it): read when you submit, sealed to the worker, never on disk or in logs. Never write a secret's value into it. Only names listed in `build_secrets: [NAME]` are available to Dockerfile steps via `RUN --mount=type=secret,id=NAME`. Plain values go on `--env NAME=VALUE`. Every job gets `TAKT_JOB_ID`, `TAKT_CORES` and `TAKT_MEM_MB`; size test parallelism from them.
 
 ## Never poll
 
