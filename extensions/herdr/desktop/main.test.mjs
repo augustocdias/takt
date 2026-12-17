@@ -292,6 +292,9 @@ test("both tabs have a connection indicator while loading and after refresh", as
     assert.equal(h.liveState(panel,t)[0],"warning");
   }
   assert.equal(h.queueLabel({wait_short:"Waits for the CPU on chalk"}),"CPU on chalk");
+  assert.equal(h.queueLabel({wait_short:"Waits for room on a machine with browser"}),"capacity");
+  assert.equal(h.queueLabel({wait_short:"Waits for CPU or RAM"}),"CPU or RAM");
+  assert.equal(h.queueLabel({wait_short:"Waits for a machine with browser"}),"a machine with browser");
   assert.equal(h.queueLabel({warning:"Waiting for GPU memory"}),"GPU memory");
 });
 

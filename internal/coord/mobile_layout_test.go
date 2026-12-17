@@ -787,6 +787,10 @@ document.getElementById('f').addEventListener('load', () => {
         const figures = [...lane.querySelectorAll('.fleet-figures .oma-graph')].filter(shown);
         if (!figures.length || (fw.innerWidth >= 1200 && figures.length !== 5)) outside.push('missing history graphs');
         const why = q.querySelector('.q-why');
+        const heading = fd.querySelector('.q-columns span');
+        if (busy && (!shown(heading) || Math.abs(rect(heading).left - rect(why).left) > 2))
+          outside.push('Waiting for heading misaligned at '+fw.innerWidth);
+        if (!busy && shown(heading)) outside.push('empty queue has column labels');
         if (busy && why?.innerText.trim() !== 'CPU on chalk') outside.push('unexpected wait label: '+why?.innerText);
         return JSON.stringify([rect(lane).width,rect(fd.getElementById('log-panel')).top,...figures.map(el=>rect(el).left)]);
       };

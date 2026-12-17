@@ -138,7 +138,13 @@ function expandedJob(j, width, t) {
 }
 
 function queueLabel(j) {
-  return (j.wait_short || j.warning || "").replace(/^(waits for|waiting for) (the )?/i,"");
+  return (j.wait_short || j.warning || "").replace(/^(waits for|waiting for) (the )?/i,"")
+    .replace(/^room on a machine with .+$/i,"capacity")
+    .replace(/ on a machine with .+$/i,"");
+}
+
+function reasonWidth(width) {
+  return Math.min(155,width*.32);
 }
 
 function liveState(panel, t) {
@@ -170,7 +176,7 @@ function jobCard(j, width, t) {
   if (recent) line.child(label(j.badge).text_size(11).text_color(j.badge === "done" ? t.green : t.amber));
   if (j.kind === "queue") {
     const why = queueLabel(j);
-    if (why) line.child(label(why).max_w(Math.min(190,width*.32)).text_size(11).text_color(t.muted));
+    line.child(label(why).w(reasonWidth(width)).flex_none().text_size(11).text_color(t.muted));
   } else if (j.warning) line.child(label(width >= 560 ? j.warning : "!").max_w(160).text_color(t.amber));
   else if (columns.size) {
     line.child(mono(j.memory ? +(j.cpu || 0).toFixed(1) + (j.cpu === 1 ? " core" : " cores") : "shared").w(65).text_right().text_color(t.muted))
@@ -881,11 +887,15 @@ export default class Takt extends View {
     for (const m of hosts) lanes.child(lane(this, m, running.filter(j => j.machine === m.title), width, t));
     for (const j of running) if (!hosts.some(m => m.title === j.machine)) lanes.child(this.job(j,t,width));
     // Keep a slot for the first job so neither the lanes nor the log jumps.
+    const rowWidth = wide ? queueWidth - 15 : width;
     const waiting = v_flex().gap(4).py(9)
       .child(h_flex().h(28).items_center().text_color(t.muted).text_size(12)
-        .child(label("QUEUE").flex_1().font_semibold()).child(label(String(queue.length))));
+        .px(10).gap(10)
+        .child(label("QUEUE  "+queue.length).flex_1().font_semibold())
+        .child(label(queue.length ? "Waiting for" : "").w(reasonWidth(rowWidth)).text_size(11))
+        .child(label(queue.length ? "Waited" : "").w(51).text_right().text_size(11)));
     if (!queue.length) waiting.child(h_flex().h(32).items_center().text_color(t.muted).text_size(12).child("No jobs waiting"));
-    for (const j of queue) waiting.child(this.job(j,t,wide ? queueWidth - 15 : width));
+    for (const j of queue) waiting.child(this.job(j,t,rowWidth));
     if (wide) content.child(h_flex().flex_none().gap(28).items_start()
       .child(lanes.flex_1()).child(waiting.w(queueWidth).pl(14).border_l(1).border_color(t.border)));
     else content.child(lanes.flex_none()).child(waiting.flex_none());

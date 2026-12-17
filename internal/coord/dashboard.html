@@ -694,6 +694,12 @@ header {
   height: 28px;
   margin: 0 0 4px;
 }
+.q-head { padding-inline: 10px; gap: 10px; }
+.q-head .q-columns { display: flex; gap: 10px; font: 11px Inter, sans-serif; text-transform: none; letter-spacing: normal; }
+.q-head .q-columns span:last-child { width: 51px; text-align: right; }
+.q-head .q-columns span:first-child, .fleet-line.q-item:not(.expanded) .q-why { width: min(155px,32cqi); }
+.queue-col:has(.queue-empty) .q-columns, [data-view="compact"] .q-columns { display: none; }
+@container (max-width: 659px) { .q-head .q-columns { gap: 6px; } }
 .queue-empty { height: 32px; display: flex; align-items: center; color: var(--muted); font-size: 12px; }
 .q-list { display: flex; flex-direction: column; gap: 4px; }
 .q-item.q-line {
@@ -1218,7 +1224,7 @@ html.m-dragging, html.m-dragging * { cursor: grabbing !important; }
     <div class="lanes" id="lanes"></div>
     <div class="compact" id="compact"></div>
     <aside class="queue-col">
-      <h2 class="q-head"><span>Queue</span><span id="q-count">0</span></h2>
+      <h2 class="q-head"><span>Queue <span id="q-count">0</span></span><span class="q-columns"><span>Waiting for</span><span>Waited</span></span></h2>
       <div class="q-list" id="q-list"><div class="queue-empty">No jobs waiting</div></div>
     </aside>
   </div>
@@ -2972,7 +2978,9 @@ function renderQueue(queued, nowMs) {
     const waited = j.created_at ? Math.max(0, (nowMs - Date.parse(j.created_at)) / 1000) : 0;
     const why = j.wait_short || j.wait_reason || 'Waits';
     const terse = why.replace(/^(waits for|waiting for) (the )?/i,'');
-    const whyHTML = `<span class="q-why" title="${esc(j.wait_reason || why)}">${!compact && terse !== why ? '<span class="wait-prefix">'+esc(why.slice(0,why.length-terse.length))+'</span>' : ''}${esc(compact ? why : terse)}</span>`;
+    const brief = terse.replace(/^room on a machine with .+$/i,'capacity').replace(/ on a machine with .+$/i,'');
+    const prefix = terse === why ? '' : '<span class="wait-prefix">'+esc(why.slice(0,why.length-terse.length))+'</span>';
+    const whyHTML = `<span class="q-why" title="${esc(j.wait_reason || why)}">${compact ? esc(why) : prefix + esc(expandedJobs.has(j.id) ? terse : brief)}</span>`;
     if (compact) {
       const exp = expandedJobs.has(j.id);
       return `<div class="q-item q-line ${pcls}${exp ? ' expanded' : ''}" data-job-id="${esc(j.id)}" tabindex="0" role="button" aria-expanded="${exp}">

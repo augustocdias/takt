@@ -78,7 +78,7 @@ func lackOf(r sched.Refusal) lack {
 		return lackVMMemory
 	case strings.Contains(s, "GPU VRAM") || strings.Contains(s, "GPU memory free"):
 		return lackGPU
-	case strings.Contains(s, "memory unreserved") || strings.Contains(s, "memory free"):
+	case strings.Contains(s, "memory unreserved") || strings.Contains(s, "memory free"), strings.Contains(s, "memory for jobs free"):
 		return lackMemory
 	case strings.HasPrefix(s, "memory pressure"):
 		return lackPressure
@@ -224,7 +224,8 @@ func severalSentence(could []model.MachineStatus, refusals []sched.Refusal, n mo
 	case len(kinds) == 1 && kinds[lackCPU], len(kinds) == 2 && kinds[lackCPU] && kinds[lackCores]:
 		return "Waits for the CPU" + where
 	case len(kinds) == 2 && kinds[lackCPU] && kinds[lackMemory]:
-		return "Waits for the CPU and " + memWords(n.MemMB) + " of memory" + where
+		// Different workers have different bottlenecks. Either can admit the job.
+		return "Waits for CPU or RAM"
 	case len(kinds) == 1 && kinds[lackMemory]:
 		return "Waits for " + memWords(n.MemMB) + " of memory" + where
 	case len(kinds) == 2 && kinds[lackCores] && kinds[lackMemory]:
@@ -238,7 +239,7 @@ func severalSentence(could []model.MachineStatus, refusals []sched.Refusal, n mo
 	case len(kinds) == 1 && kinds[lackGPU]:
 		return "Waits for GPU memory" + where
 	}
-	return "Waits for room" + where
+	return "Waits for capacity"
 }
 
 func plural(n int, one, many string) string {

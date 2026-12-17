@@ -111,3 +111,13 @@ func TestWaitWordsCarryTheSizeTheJobWillReserve(t *testing.T) {
 		t.Errorf("held: reserves %d MB, want %d MB", held.n.MemMB, w.n.MemMB)
 	}
 }
+
+func TestWaitShortMixedBrowserCapacity(t *testing.T) {
+	refusals := []sched.Refusal{
+		{State: "CPU 88% busy, 2 cores kept for interactive use", Busy: true},
+		{State: "10 GB of 24 GB of the memory for jobs free", Busy: true},
+	}
+	if got := severalSentence(make([]model.MachineStatus, 2), refusals, model.Needs{MemMB: 9216}, []string{"browser"}); got != "Waits for CPU or RAM" {
+		t.Fatal(got)
+	}
+}
