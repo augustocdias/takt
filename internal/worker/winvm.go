@@ -612,9 +612,9 @@ func runInWindowsVM(ctx context.Context, img winImage, jobsDir string, req ExecR
 	if own := jobRepoRoot(checkout, req); own != checkout {
 		repos[0] = winRepo{dir: own, place: req.RepoPath, baseBranch: req.BaseBranch}
 		sub = path.Join(req.RepoPath, sub)
-		for _, w := range req.With {
-			repos = append(repos, winRepo{dir: hostJoin(checkout, w.Path), place: w.Path})
-		}
+	}
+	for _, w := range req.With {
+		repos = append(repos, winRepo{dir: hostJoin(checkout, w.Path), place: w.Path})
 	}
 	places := make([]string, 0, len(repos))
 	for _, r := range repos {

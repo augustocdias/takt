@@ -183,9 +183,15 @@ func powershellCommand(script string) string {
 // the same way, at its place under C:\w beside its own checkout.
 func shipToWindows(ctx context.Context, cl *ssh.Client, repos []winRepo, script string) error {
 	var parts []jobTarPart
-	for _, r := range repos {
-		gitDir := r.dir + ".wingit" // beside the checkout, never in a folder the tar walks
-		defer os.RemoveAll(gitDir)
+	// A submodule's sibling directory is inside the parent checkout.
+	// Keep every temporary Git directory outside the trees being archived.
+	tmp, err := os.MkdirTemp(filepath.Dir(repos[0].dir), ".wingit-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	for i, r := range repos {
+		gitDir := filepath.Join(tmp, fmt.Sprint(i))
 		if err := shallowGitDir(r.dir, gitDir, r.baseBranch); err != nil {
 			return fmt.Errorf("shallow git of %s: %w", path.Join("w", r.place), err)
 		}
@@ -193,7 +199,7 @@ func shipToWindows(ctx context.Context, cl *ssh.Client, repos []winRepo, script 
 	}
 	pr, pw := io.Pipe()
 	go func() { pw.CloseWithError(writeJobTar(pw, parts, script)) }()
-	_, err := winRunOutput(ctx, cl, `tar -xf - -C C:/`, pr)
+	_, err = winRunOutput(ctx, cl, `tar -xf - -C C:/`, pr)
 	pr.Close()
 	return err
 }
@@ -253,6 +259,11 @@ type jobTarPart struct{ dir, gitDir, prefix string }
 func writeJobTar(w io.Writer, parts []jobTarPart, script string) error {
 	tw := tar.NewWriter(w)
 	now := time.Now()
+	// Each nested checkout has a separate part with its own shallow Git directory.
+	checkouts := make(map[string]bool, len(parts))
+	for _, part := range parts {
+		checkouts[part.dir] = true
+	}
 	add := func(root, prefix string, skipGit bool) error {
 		return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
@@ -262,8 +273,11 @@ func writeJobTar(w io.Writer, parts []jobTarPart, script string) error {
 			if err != nil {
 				return err
 			}
-			if skipGit && rel == ".git" {
-				return filepath.SkipDir
+			if skipGit && (rel == ".git" || p != root && checkouts[p]) {
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
 			}
 			name := prefix
 			if rel != "." {
@@ -354,8 +368,8 @@ func winJobScript(env, repos []string, sub, prepare, cmdline string) string {
 		fmt.Fprintf(&b, "Set-Location -LiteralPath %s\n", psQuote(winJoin(`C:\w`, r)))
 		b.WriteString("if (Test-Path -LiteralPath '.git') { git reset -q }\n")
 	}
-	if sub != "" {
-		fmt.Fprintf(&b, "Set-Location -LiteralPath %s\n", psQuote(`C:\w\`+strings.ReplaceAll(sub, "/", `\`)))
+	if sub != "" || len(repos) > 1 {
+		fmt.Fprintf(&b, "Set-Location -LiteralPath %s\n", psQuote(winJoin(`C:\w`, sub)))
 	}
 	if prepare != "" {
 		fmt.Fprintf(&b, "$env:TAKT_PREPARE = %s\n", psQuote(prepare))

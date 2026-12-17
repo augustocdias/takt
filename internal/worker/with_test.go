@@ -143,3 +143,39 @@ func TestRefuseSubmoduleSymlinkAndOccupiedPath(t *testing.T) {
 		t.Fatal("unsafe checkout location")
 	}
 }
+
+func TestWindowsTarGivesSubmodulesIndependentGitDirectories(t *testing.T) {
+	root := t.TempDir()
+	nested := filepath.Join(root, "plugins", "lib")
+	if err := os.MkdirAll(filepath.Join(nested, ".git"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"version", ".git/private"} {
+		if err := os.WriteFile(filepath.Join(nested, name), []byte("synthetic"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var buf bytes.Buffer
+	if err := writeJobTar(&buf, []jobTarPart{{dir: root, prefix: "w"}, {dir: nested, prefix: "w/plugins/lib"}}, ""); err != nil {
+		t.Fatal(err)
+	}
+	tr := tar.NewReader(&buf)
+	seen := map[string]int{}
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen[h.Name]++
+	}
+	if seen["w/plugins/lib/version"] != 1 || seen["w/plugins/lib/.git/private"] != 0 {
+		t.Fatal(seen)
+	}
+	script := winJobScript(nil, []string{"", "plugins/lib"}, "", "", "echo ok")
+	if strings.LastIndex(script, `Set-Location -LiteralPath 'C:\w'`) < strings.Index(script, `Set-Location -LiteralPath 'C:\w\plugins\lib'`) {
+		t.Fatal("did not return to job root")
+	}
+}
