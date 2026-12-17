@@ -34,6 +34,11 @@ func TestAShortJobGoesWhereItsImageIsReady(t *testing.T) {
 		return acts[0]
 	}
 
+	box.CommandPower = true
+	if a := plan(job(now), nil, hist); a.Kind != ActionStart || a.Machine != "vm" {
+		t.Fatalf("warm overflow displaced regular worker: %+v", a)
+	}
+	box.CommandPower = false
 	// Both have room, the cold one more of it: the image wins for a short job.
 	half := []model.Job{{ID: "r", Machine: "box", State: model.StateRunning, Needs: model.Needs{Cores: 4, MemMB: 8192}}}
 	if a := plan(job(now), half, hist); a.Kind != ActionStart || a.Machine != "box" {

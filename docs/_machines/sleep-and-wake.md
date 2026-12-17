@@ -91,3 +91,52 @@ takt machine set laptop --jobs on
 Or turn **Run jobs here** off in its ⋯ menu on the dashboard. Its running jobs go back to the queue under the same id, uncounted as failures, and run elsewhere. `takt status` and the dashboard say **jobs off**: Takt runs nothing there and never wakes it until someone turns Run jobs here on again.
 
 Jobs off means someone may be using the machine, so auto-sleep, if on, waits for them: a Mac sleeps once nobody has touched it, or been logged in remotely, for its auto-sleep time. Linux and Windows workers can't tell yet, so such a machine stays awake.
+
+## Finish running jobs before maintenance
+
+```sh
+takt machine drain build-box
+takt machine drain build-box --cancel
+```
+
+A draining worker finishes its current jobs. It takes no new jobs and Takt leaves its power alone. The Fleet dashboard shows **draining**. Use **Run jobs here** to resume, or use `--cancel` to end the drain while preserving a separate jobs-off setting.
+
+To retire a worker, run `takt machine drain build-box --remove`. Once the last job finishes, Takt revokes the worker credentials and removes it from the fleet. If the machine is idle this can happen immediately. Removal leaves the cloud instance and its billing in your hands.
+
+## Use a cloud machine for overflow
+
+Join a worker once and let it connect so Takt knows which jobs it can run. Install the provider CLI on the coordinator. Give the coordinator account permission to start and stop just that instance. Test both commands as that account first. Keep credentials in the CLI's own profile or use a workload identity. The commands themselves are saved in the coordinator database.
+
+On the coordinator, set both commands together. A shared Windows coordinator cannot verify the caller’s administrator identity for this operation. Use a per-user coordinator there. On a shared Unix installation, use `sudo takt machine set` or run as the service account.
+
+```sh
+takt machine set burst-1 \
+  --wake-command 'gcloud compute instances start burst-1 --zone europe-west4-a' \
+  --sleep-command 'gcloud compute instances stop burst-1 --zone europe-west4-a'
+```
+
+This enables auto-sleep. Takt tries your regular workers first, including waking a sleeping machine that fits. If they cannot take the job, the scheduler can select an overflow worker. A successful start still has to bring the worker online. Takt runs a stop command after the idle period, which defaults to ten minutes. Use `takt machine set burst-1 --auto-sleep-after 5m` to change it.
+
+The coordinator runs each command through its shell with a two-minute timeout. Use repeatable commands that return promptly. A failed command appears in the event log without the command text or provider output. Check your provider console after a failed stop or a start that never reconnects. Takt cannot safely stop a disconnected machine. Stopping compute may leave storage, addresses and other resources billable. A spot worker must retain its identity and reconnect after interruption.
+
+### Provider examples
+
+Replace the example IDs, names, zones and app names. Check the provider's rules for your instance type and plan.
+
+| Provider | Wake command | Sleep command |
+|---|---|---|
+| [AWS EC2](https://docs.aws.amazon.com/cli/latest/reference/ec2/stop-instances.html) | `aws ec2 start-instances --instance-ids i-EXAMPLE` | `aws ec2 stop-instances --instance-ids i-EXAMPLE` |
+| [Google Cloud](https://cloud.google.com/compute/docs/instances/stop-start-instance) | `gcloud compute instances start burst-1 --zone europe-west4-a` | `gcloud compute instances stop burst-1 --zone europe-west4-a` |
+| [Azure](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/cli-manage) | `az vm start -g GROUP -n burst-1` | `az vm deallocate -g GROUP -n burst-1` |
+| [Scaleway](https://www.scaleway.com/en/docs/instances/api-cli/creating-managing-instances-with-cliv2/) | `scw instance server start ID` | `scw instance server stop ID` |
+| [Exoscale](https://community.exoscale.com/reference/cli/exo/compute/instance/stop/) | `exo compute instance start burst-1` | `exo compute instance stop burst-1` |
+| [OVHcloud with OpenStack](https://docs.openstack.org/python-openstackclient/latest/cli/command-objects/server.html) | `openstack server unshelve ID` | `openstack server shelve ID` |
+| [Fly.io](https://fly.io/docs/flyctl/machine-start/) | `fly machine start ID -a APP` | `fly machine stop ID -a APP` |
+
+For [Hetzner](https://docs.hetzner.com/cloud/billing/faq/) and [DigitalOcean](https://docs.digitalocean.com/products/snapshots/how-to/snapshot-droplets/), powering off leaves the server allocated. If you need to release it, configure your own start and stop scripts, for example `--wake-command /opt/burst/restore --sleep-command /opt/burst/archive`. The archive script must verify a complete snapshot before deleting anything. Restore exactly one worker with the same identity and protect the snapshot like a credential. Takt never creates or deletes instances on its own.
+
+To disable command power and auto-sleep, clear both settings together.
+
+```sh
+takt machine set burst-1 --wake-command '' --sleep-command ''
+```

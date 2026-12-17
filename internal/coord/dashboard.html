@@ -1641,6 +1641,9 @@ function machineCtls(m, settings = false) {
     } else if ((asleep || off) && (m.wake_failures || 0) >= 3) {
       // Takt gave up waking it: a Wake button that can't work only misleads.
       sleep = auto;
+    } else if (m.command_power && !m.online && (m.wake_failures || 0) < 3) {
+      sleep = auto;
+      wake = `<button class="wake-btn" type="button" data-wake="${esc(m.name)}" title="Start overflow worker using its wake command">Wake</button>`;
     } else if (asleep) {
       sleep = auto;
       wake = `<button class="wake-btn" type="button" data-wake="${esc(m.name)}" title="Wake it now with a magic packet">Wake</button>`;
@@ -2196,7 +2199,7 @@ function gpuCapTags(g) {
 // belongs to GPU 0, so never draw it against a different GPU's load.
 function fleetFigures(m) {
   const {st, off, asleep, paused, offLabel} = machineState(m);
-  const title = [machineLabel(m), osLabel(m)];
+  const title = [machineLabel(m), osLabel(m), m.command_power ? 'Overflow worker' : ''];
   if (offLabel) title.push(offLabel);
   if (asleep) title.push('asleep since ' + fmtHHMM(m.asleep_since) + (m.lid_closed ? ' (lid closed)' : m.wake_failures >= 3 ? " · won't wake" : ''));
   const status = off ? 'Off' : asleep || st === 'asleep' ? 'Asleep' : paused ? 'jobs off' : st !== 'ready' ? st : '';

@@ -133,11 +133,12 @@ type DockerEngine struct {
 // Machine is a worker host: every machine, the coordinator's own too,
 // runs a worker that dialed in on its link.
 type Machine struct {
-	Name        string `json:"name"`
-	Hostname    string `json:"hostname,omitempty"`
-	Coordinator bool   `json:"coordinator,omitempty"` // the coordinator runs here: its worker dialed in over loopback
-	Version     string `json:"version,omitempty"`     // the takt build its worker runs
-	FileVault   bool   `json:"filevault,omitempty"`   // macOS disk encryption on: after a reboot, nothing runs until someone logs in
+	CommandPower bool   `json:"command_power,omitempty"` // coordinator manages power via local commands
+	Name         string `json:"name"`
+	Hostname     string `json:"hostname,omitempty"`
+	Coordinator  bool   `json:"coordinator,omitempty"` // the coordinator runs here: its worker dialed in over loopback
+	Version      string `json:"version,omitempty"`     // the takt build its worker runs
+	FileVault    bool   `json:"filevault,omitempty"`   // macOS disk encryption on: after a reboot, nothing runs until someone logs in
 	// SystemService: Takt runs here for the whole machine (a LaunchDaemon,
 	// a system unit, a Windows service), from boot with no one logged in. A
 	// FileVault Mac then needs only its disk unlocked, not a login.
@@ -622,6 +623,9 @@ func (m Machine) WontWake() bool { return m.WakeFailures >= MaxWakeTries }
 
 // WontWakeWhy says so in words, for logs and wait reasons.
 func (m Machine) WontWakeWhy() string {
+	if m.CommandPower {
+		return fmt.Sprintf("did not reconnect after %d wake attempts", m.WakeFailures)
+	}
 	return fmt.Sprintf("can't be woken by Wake-on-LAN (it didn't come back after %d tries)", m.WakeFailures)
 }
 

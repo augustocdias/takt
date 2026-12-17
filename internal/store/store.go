@@ -145,6 +145,9 @@ func (s *Store) writeMachine(m model.Machine, rename, existing bool) error {
 		   WHEN ?3 THEN excluded.data
 		   ELSE json_patch(excluded.data,json_object(
              'submit_off', machines.data -> 'submit_off',
+             'command_power', machines.data -> 'command_power',
+             '_wake', machines.data -> '_wake',
+             '_sleep', machines.data -> '_sleep',
              'draining_since', machines.data -> 'draining_since',
              'remove_when_drained', machines.data -> 'remove_when_drained'))
 		 END`,

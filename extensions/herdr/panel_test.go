@@ -403,3 +403,20 @@ func TestStorageCardIncludesMeasuredZero(t *testing.T) {
 	}
 	t.Fatal("missing storage card")
 }
+
+func TestMachinePanelDrainingAndCommandWake(t *testing.T) {
+	m := model.MachineStatus{Machine: model.Machine{CommandPower: true}}
+	if p := machinePanelFor(m); !p.CanWake || !p.Overflow {
+		t.Fatal("offline overflow worker needs no MAC to wake")
+	}
+	m.WakeFailures = model.MaxWakeTries
+	if machinePanelFor(m).CanWake {
+		t.Fatal("worker exceeded wake attempts")
+	}
+	m.WakeFailures = 0
+	m.Online = true
+	m.DrainingSince = time.Now()
+	if p := machinePanelFor(m); p.CanWake || !p.Paused {
+		t.Fatal("draining worker takes no new jobs")
+	}
+}

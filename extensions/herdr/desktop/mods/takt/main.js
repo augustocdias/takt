@@ -376,19 +376,21 @@ function lane(panel, machine, jobs, width, t) {
   const block = v_flex().id("lane-"+machine.title).gap(4).flex_none().py(9).border_b(1).border_color(t.border);
   const h = machine.host;
   const open = panel.drawers.has(machine.title);
+  const draining = machine.badge === "draining";
+  const dot = draining || h?.paused ? (t.dark ? "#86aee0" : "#3b6ea8") : machine.highlight ? t.green : h?.readiness?.length ? t.amber : t.muted;
   const header = h_flex().items_center().gap(6).h(28)
     .on_hover((over,cx) => { panel.hovered = over ? machine.title : null; cx.notify(); });
   const title = h_flex().flex_1().min_w(0).items_center().gap(6).id("stats-"+machine.title).cursor_pointer()
-    .tooltip([machine.title, h?.os, h?.coordinator && "Coordinator", open ? "Hide details" : "Show details"].filter(Boolean).join(" · "))
+    .tooltip([machine.title, h?.os, h?.coordinator && "Coordinator", h?.overflow && "Overflow worker", open ? "Hide details" : "Show details"].filter(Boolean).join(" · "))
     .on_click((_,cx) => {
       if (open) panel.drawers.delete(machine.title);
       else panel.drawers.add(machine.title);
       cx.notify();
     })
-    .child(div().flex_none().size(8).rounded(4).bg(machine.highlight ? t.green : h?.readiness?.length ? t.amber : t.muted))
+    .child(div().flex_none().size(8).rounded(4).bg(dot))
     .child(label(machine.title).flex_1().font_semibold().text_size(14));
   if (open && h?.online) {
-    title.child(label([h.os,h.coordinator && "Coordinator"].filter(Boolean).join(" · ")).text_size(12).text_color(t.muted));
+    title.child(label([h.os,h.coordinator && "Coordinator", draining && "draining"].filter(Boolean).join(" · ")).text_size(12).text_color(t.muted));
   } else if (!open && machine.highlight && machine.stats?.length) {
     const room = statSpace(width, machine.title);
     const stats = summaryStats(machine.stats, room);

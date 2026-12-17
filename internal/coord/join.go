@@ -1019,6 +1019,24 @@ func (c *Coordinator) workerLeave(w http.ResponseWriter, r *http.Request) {
 
 // linkConnected registers a worker that dialed in and probes it at once.
 func (c *Coordinator) linkConnected(name string, hello link.Hello) {
+	// Authorization can finish just before a retirement revokes this link.
+	c.membershipMu.Lock()
+	c.tokens.mu.Lock()
+	revoked := false
+	for _, token := range c.tokens.load() {
+		if token.Machine == name {
+			revoked = token.Revoked
+			if !revoked {
+				break
+			}
+		}
+	}
+	c.tokens.mu.Unlock()
+	if revoked {
+		c.membershipMu.Unlock()
+		c.hub.Drop(name)
+		return
+	}
 	linkUp := time.Now() // the hub holds the link by now; a drop after this wins over its probe
 	self := c.tokens.coordinatorMachine(name)
 	if self {
@@ -1055,6 +1073,7 @@ func (c *Coordinator) linkConnected(name string, hello link.Hello) {
 	}
 	m.WakeFailures = 0 // it reconnected: wake packets get their chance again
 	_ = c.store.UpsertMachine(m)
+	c.membershipMu.Unlock()
 	fmt.Fprintf(os.Stderr, "takt: %s connected (takt %s, %s/%s)\n", name, hello.Version, hello.OS, hello.Arch)
 	go c.probeRemoteSince(m, false, linkUp) // it is online once it answers
 	// Its worker may have restarted or rebooted: send its Interactive mode again.
@@ -1092,7 +1111,7 @@ func (c *Coordinator) linkDisconnected(name string) {
 	// One whose worker said its system was shutting down is off, not
 	// asleep: the goodbye can come just after the link drops, so look again
 	// after the wait.
-	if m.AutoSleep && m.Power.Ready() && !m.Asleep() && m.ShutDownAt.IsZero() && !c.hasRunningJobs(name) {
+	if m.AutoSleep && (m.CommandPower || m.Power.Ready()) && !m.Asleep() && m.ShutDownAt.IsZero() && !c.hasRunningJobs(name) {
 		go func() {
 			time.Sleep(DozedAfter)
 			if c.hub.Connected(name) {
@@ -1105,7 +1124,7 @@ func (c *Coordinator) linkDisconnected(name string) {
 				m.AsleepSince = time.Now()
 				m.Online = false
 				_ = c.store.UpsertMachine(m)
-				if m.Power.SleepsItself {
+				if !m.CommandPower && m.Power.SleepsItself {
 					fmt.Fprintf(os.Stderr, "takt: %s is asleep (by its own idle timer)\n", name)
 				} else {
 					fmt.Fprintf(os.Stderr, "takt: %s went back to sleep\n", name)

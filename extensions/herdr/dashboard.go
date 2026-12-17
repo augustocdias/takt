@@ -39,6 +39,7 @@ type machinePanel struct {
 	Online      bool               `json:"online"`
 	Coordinator bool               `json:"coordinator"`
 	Paused      bool               `json:"paused"`
+	Overflow    bool               `json:"overflow,omitempty"`
 	Interactive bool               `json:"interactive"`
 	AutoSleep   bool               `json:"auto_sleep"`
 	Submit      bool               `json:"submit"`
@@ -55,10 +56,10 @@ type machinePanel struct {
 func machinePanelFor(m model.MachineStatus) *machinePanel {
 	off := !m.Online && !m.ShutDownAt.IsZero() && m.Power != nil && m.Power.Wakeable && m.Power.MAC != ""
 	p := &machinePanel{
-		Online: m.Online, Coordinator: m.Coordinator, Paused: m.Paused(),
+		Online: m.Online, Coordinator: m.Coordinator, Paused: m.Paused() || m.Draining(), Overflow: m.CommandPower,
 		Interactive: m.InteractiveOn, AutoSleep: m.AutoSleep, Submit: !m.SubmitOff,
 		SleepBlock: clean(m.SleepWhyNot), CanWake: !m.Coordinator && !m.Online &&
-			(m.MachineState() == model.StateAsleep || off) && !m.LidClosed && m.WakeFailures < 3,
+			(m.CommandPower || m.MachineState() == model.StateAsleep || off) && !m.LidClosed && !m.WontWake(),
 		KeepCores: m.KeepCores, KeepMem: m.KeepMemMB, SleepAfter: m.SleepAfterSec, Runs: m.Runs,
 	}
 	p.OS = map[string]string{"darwin": "macOS", "linux": "Linux", "windows": "Windows"}[m.OS]

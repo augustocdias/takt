@@ -104,9 +104,10 @@ type Coordinator struct {
 	linkPin             string
 	linkPort            string
 	registry            *registry.Server
-	wokeAt              map[string]time.Time    // when Takt last sent a machine a wake packet
-	lidReportAt         map[string]time.Time    // when a machine's worker last reported its lid (lid.go)
-	lastBusy            map[string]time.Time    // when a machine last ran a job, for auto-sleep
+	wokeAt              map[string]time.Time // when Takt last sent a machine a wake packet
+	lidReportAt         map[string]time.Time // when a machine's worker last reported its lid (lid.go)
+	lastBusy            map[string]time.Time // when a machine last ran a job, for auto-sleep
+	powerBusy           map[string]bool
 	sleepFn             func(name string) error // tests replace Sleep and Wake in the power tick
 	wakeFn              func(ctx context.Context, name string) (time.Duration, error)
 	mu                  sync.Mutex
@@ -623,6 +624,10 @@ func (c *Coordinator) probeRemoteSince(m model.Machine, fresh bool, linkUp time.
 			c.mu.Unlock()
 			return nil
 		}
+		updated.AutoSleep, updated.CommandPower = cur.AutoSleep, cur.CommandPower
+		if !cur.AsleepSince.Equal(m.AsleepSince) && !lidChanged {
+			updated.AsleepSince = cur.AsleepSince
+		}
 		updated.PausedSince, updated.DrainingSince, updated.RemoveWhenDrained = cur.PausedSince, cur.DrainingSince, cur.RemoveWhenDrained
 		if c.linkDroppedAt[m.Name].After(linkUp) {
 			updated.Online, updated.OfflineSince = false, c.linkDroppedAt[m.Name]
@@ -937,6 +942,7 @@ func (c *Coordinator) scheduleTick() {
 		job model.Job
 		m   model.Machine
 	}
+	wakeTargets := map[string]string{}
 	c.held = map[string]string{}
 	for id, why := range c.requeueing {
 		c.held[id] = why
@@ -945,6 +951,7 @@ func (c *Coordinator) scheduleTick() {
 		switch act.Kind {
 		case sched.ActionWait:
 			c.held[act.JobID] = act.Reason
+			wakeTargets[act.JobID] = act.Machine
 		case sched.ActionStart:
 			j, ok, _ := c.store.GetJob(act.JobID)
 			if !ok || j.State != model.StateQueued {
@@ -991,7 +998,7 @@ func (c *Coordinator) scheduleTick() {
 			unplaced = append(unplaced, j)
 		}
 	}
-	c.powerTickLocked(machines, running, unplaced, history, now)
+	c.powerTickForLocked(machines, running, unplaced, history, now, wakeTargets)
 	drained := c.removeDrainedLocked(machines, running)
 	shed := c.shedForMemoryLocked(machines, running, now)
 	c.mu.Unlock()
@@ -1847,7 +1854,7 @@ func (c *Coordinator) Status() (model.StatusSummary, error) {
 		item.Runs = m.Capabilities()
 		item.InteractiveOn, item.InteractiveCores, item.InteractiveMemMB = m.InteractiveMode(), sched.InteractiveCores(m), sched.InteractiveMem(m)
 		item.KeepCores, item.KeepMemMB, item.SleepAfterSec = sched.KeepCores(m), sched.KeepMemMB(m), int(m.SleepsAfter()/time.Second)
-		if !m.Coordinator {
+		if !m.Coordinator && !m.CommandPower {
 			item.SleepWhyNot = m.Power.WhyNot()
 		}
 		u := usageByMachine[m.Name]
@@ -1924,6 +1931,7 @@ func (c *Coordinator) Status() (model.StatusSummary, error) {
 
 // ServeUnix starts the coordinator HTTP/JSON API on a Unix domain socket.
 func (c *Coordinator) ServeUnix(ctx context.Context) error {
+	systemWindows := false
 	sock := SocketPath(c.stateDir)
 	_ = os.Remove(sock)
 	_ = os.MkdirAll(filepath.Dir(sock), 0o700)
@@ -1932,6 +1940,8 @@ func (c *Coordinator) ServeUnix(ctx context.Context) error {
 		return err
 	}
 	if sys, ok := paths.SystemInstall(); ok && runtime.GOOS == "windows" && filepath.Clean(c.stateDir) == filepath.Clean(sys.State) {
+		// The Windows socket does not provide a verified admin UID.
+		systemWindows = true
 		// Windows: the run folder's ACL, which the installer sets, says who
 		// gets in (peer.go's check is for Unix).
 	} else if ok && filepath.Clean(c.stateDir) == filepath.Clean(sys.State) {
@@ -1945,6 +1955,9 @@ func (c *Coordinator) ServeUnix(ctx context.Context) error {
 
 	c.StartLoops()
 	srv := &http.Server{Handler: c.routes()}
+	if _, shared := ln.(*peerListener); shared || systemWindows {
+		srv.ConnContext = powerPeer
+	}
 	go func() {
 		<-ctx.Done()
 		c.mu.Lock()
@@ -2113,6 +2126,7 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 		cfg, err := c.joinSelf(r.URL.Query().Get("name"))
 		writeJSON(w, cfg, err)
 	})))
+	mux.HandleFunc("POST /machines/{name}/power-commands", withVersion(admin(c.configurePower)))
 	mux.HandleFunc("POST /machines/{name}/drain", withVersion(func(w http.ResponseWriter, r *http.Request) {
 		if !onlyItself(w, r, r.PathValue("name")) {
 			return

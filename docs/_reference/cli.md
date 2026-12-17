@@ -98,8 +98,9 @@ Usage:
 What the job needs:
   --name NAME         Name the job, for its history, sizing and the
                       dashboard
-  --mem SIZE          Memory to reserve and cap the job at, such as 512M or
-                      4G. Learned from its past runs; 2G for a new name
+  --mem SIZE          Memory estimate such as 512M or 4G. Takt learns
+                      reservations from past runs and starts at 2G for a new
+                      name. The enforced limit can be higher
   --cores N           Cores to reserve: a share, not a cap. Learned from its
                       past runs; 1 for a new name
   --gpu-mem MB        GPU memory it needs, in MB (without it: what its past
@@ -121,8 +122,9 @@ Where it runs:
   --here              Run on this machine, in your checkout as it is. Only
                       for this machine's running services (a dev server, the
                       local database, a browser against the local app) or
-                      attached devices. It gets this session's display and
-                      bus, so it can open windows here
+                      attached devices. Uses the worker environment and a
+                      rebuilt PATH, plus this session's display and bus.
+                      Pass shell variables with --env
   --machine NAME      Run on this machine only, to test it. Jobs otherwise
                       say what they need, never a machine
   --cwd DIR           Run from this directory instead of the current one
@@ -454,10 +456,18 @@ Examples:
   takt machine set build-box --windows on --auto-sleep on
   takt machine set build-box --auto-sleep-after 30m
   takt machine set guest-laptop --submit off
+  takt machine set burst-1 --wake-command 'gcloud compute instances start burst-1 --zone europe-west4-a' --sleep-command 'gcloud compute instances stop burst-1 --zone europe-west4-a'
 
 Usage:
   takt machine set MACHINE OPTION on|off...
   takt machine set MACHINE OPTION VALUE...
+
+Overflow workers:
+  --wake-command COMMAND
+                      Coordinator command to start an overflow worker (set
+                      both commands, or clear both with empty strings)
+  --sleep-command COMMAND
+                      Coordinator command to stop the worker when idle
 
 How Takt uses it:
   --jobs on|off       Run jobs there, or nothing (its running jobs go back

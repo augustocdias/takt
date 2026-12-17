@@ -1414,6 +1414,15 @@ func runMachineSet(stateDir string, args []string) {
 	o := defineMachineSetFlags(fs)
 	parseFlags("machine set", fs, rest)
 	noArgs("machine set", fs.Args())
+	powerFlags := 0
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "wake-command" || f.Name == "sleep-command" {
+			powerFlags++
+		}
+	})
+	if powerFlags > 0 && (powerFlags != 2 || name == "" || (*o.wakeCommand == "") != (*o.sleepCommand == "")) {
+		fatal(usageErr("machine set", "name a worker and set both --wake-command and --sleep-command, or clear both"))
+	}
 	auto, jobs, interactive, windows, macos, linuxVM := o.auto, o.jobs, o.interactive, o.windows, o.macos, o.linuxVM
 	caps := []struct{ flag, key, label, v string }{
 		{"--windows", "windows_vms", "Windows VMs", *windows},
@@ -1440,13 +1449,23 @@ func runMachineSet(stateDir string, args []string) {
 	if err != nil {
 		fatal(usageErr("machine set", err.Error()))
 	}
-	if !set && !values.any() {
+	if !set && !values.any() && powerFlags == 0 {
 		fatal(usageErr("machine set", "say what to turn on or off"))
 	}
 	if name == "" && (values.any() || *auto != "" || *interactive != "" || *windows != "" || *macos != "" || *linuxVM != "" || *submit != "") {
 		fatal(usageErr("machine set", "name the machine: takt machine set MACHINE ..."))
 	}
 	client := coord.NewClient(stateDir)
+	if powerFlags == 2 {
+		if err := client.SetPowerCommands(context.Background(), name, *o.wakeCommand, *o.sleepCommand); err != nil {
+			fatal(machineErr(name, err))
+		}
+		if *o.wakeCommand == "" {
+			fmt.Printf("takt: cleared power commands and disabled auto-sleep for %s\n", name)
+		} else {
+			fmt.Printf("takt: configured overflow and enabled auto-sleep for %s\n", name)
+		}
+	}
 	// machine reads it again, for what it keeps and when it sleeps now.
 	machine := func() model.Machine {
 		ms, _ := client.Machines(context.Background())

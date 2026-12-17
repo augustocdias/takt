@@ -571,7 +571,7 @@ func isLocal(m model.Machine) bool { return m.Coordinator }
 // hasn't missed model.MaxWakeTries wakes in a row.
 func WakeableForWork(m model.Machine) bool {
 	asleep := m.Asleep() || (!m.Online && !m.WaitingForLogin())
-	return asleep && m.AutoSleep && m.Power.Ready() && !m.Paused() && !m.Draining() && !m.WontWake() && !m.LidClosed
+	return asleep && m.AutoSleep && (m.CommandPower || m.Power.Ready()) && !m.Paused() && !m.Draining() && !m.WontWake() && !m.LidClosed
 }
 
 // LidClosedState words a machine whose lid was closed: "asleep since
@@ -603,9 +603,15 @@ func Plan(snap Snapshot) []Action {
 		now = time.Now()
 	}
 
+	var regular, overflow []model.Machine
 	machines := make(map[string]model.Machine, len(snap.Machines))
 	for _, m := range snap.Machines {
 		machines[m.Name] = m
+		if m.CommandPower {
+			overflow = append(overflow, m)
+		} else {
+			regular = append(regular, m)
+		}
 	}
 	used := UsageOf(snap.Machines, snap.Running, snap.History, now)
 	// What jobs held this round for a machine being woken will take on it.
@@ -640,24 +646,33 @@ func Plan(snap Snapshot) []Action {
 		}
 		var candidates []cand
 		takesGPU := func(m model.Machine) bool { return gpuHeld[m.Name] && gpuAskMB(m, n) > 0 }
-		for _, m := range snap.Machines {
-			if !takesGPU(m) && MachineFitsNow(m, used[m.Name], j, n, now) {
-				candidates = append(candidates, cand{m: m, grantedCores: n.Cores})
-			}
-		}
-		if len(candidates) == 0 && n.Cores > 1 {
-			minCores := (n.Cores + 1) / 2
-			for _, m := range snap.Machines {
-				freeCores := bookableCores(m) - used[m.Name].Cores
-				if freeCores < minCores || takesGPU(m) {
-					continue
-				}
-				elastic := n
-				elastic.Cores = min(freeCores, n.Cores)
-				if MachineFitsNow(m, used[m.Name], j, elastic, now) {
-					candidates = append(candidates, cand{m: m, grantedCores: elastic.Cores})
+		// Try a regular worker even at an elastic grant before paying for
+		// overflow. Image locality only breaks ties inside the chosen pool.
+		pool := regular
+		for pass := 0; pass < 2; pass++ {
+			for _, m := range pool {
+				if !takesGPU(m) && MachineFitsNow(m, used[m.Name], j, n, now) {
+					candidates = append(candidates, cand{m: m, grantedCores: n.Cores})
 				}
 			}
+			if len(candidates) == 0 && n.Cores > 1 {
+				minCores := (n.Cores + 1) / 2
+				for _, m := range pool {
+					freeCores := bookableCores(m) - used[m.Name].Cores
+					if freeCores < minCores || takesGPU(m) {
+						continue
+					}
+					elastic := n
+					elastic.Cores = min(freeCores, n.Cores)
+					if MachineFitsNow(m, used[m.Name], j, elastic, now) {
+						candidates = append(candidates, cand{m: m, grantedCores: elastic.Cores})
+					}
+				}
+			}
+			if len(candidates) > 0 || len(overflow) == 0 {
+				break
+			}
+			pool = overflow
 		}
 		if len(candidates) == 0 {
 			// A job that has waited GPUHoldAfter for GPU memory alone holds
@@ -739,7 +754,7 @@ func Plan(snap Snapshot) []Action {
 			}
 		}
 		if short && !j.Here && !warm[best.m.Name] && now.Sub(j.CreatedAt) < ImageBuildWait {
-			if w := warmBusyMachine(snap.Machines, j, n, warm, now); w != "" {
+			if w := warmBusyMachine(pool, j, n, warm, now); w != "" {
 				actions = append(actions, Action{Kind: ActionWait, JobID: j.ID,
 					Reason: fmt.Sprintf("waits up to %s for %s, which has its image ready: building it on %s would take longer than the job runs", fmtWait(ImageBuildWait), w, best.m.Name)})
 				continue
@@ -749,8 +764,8 @@ func Plan(snap Snapshot) []Action {
 		// 4. Overcommitting an awake machine while one that fits outright
 		// sleeps: wake that one and hold the job for it, until the wake
 		// deadline passes. A --here job runs here and never waits for it.
-		if !j.Here && overcommits(best.m, used[best.m.Name], best.grantedCores) {
-			if w := wakeFor(snap, j, n, waking, now); w != "" {
+		if !j.Here && (best.m.CommandPower || overcommits(best.m, used[best.m.Name], best.grantedCores)) {
+			if w := wakeFor(snap, j, n, waking, now); w != "" && !machines[w].CommandPower {
 				waking[w] = waking[w].add(machines[w], j, n, n.Cores)
 				actions = append(actions, Action{
 					Kind:    ActionWait,
@@ -810,16 +825,23 @@ func queuePriority(j model.Job, now time.Time) model.Priority {
 // Ties go to the one with the most room left.
 func wakeFor(snap Snapshot, j model.Job, n model.Needs, waking map[string]Usage, now time.Time) string {
 	pick, pickScore := "", 0.0
+	var burst bool
 	for _, m := range snap.Machines {
 		if !WakeableForWork(m) || snap.WakeGaveUp[m.Name] {
 			continue
 		}
 		awake, u := awakeAs(m), waking[m.Name]
-		if overcommits(awake, u, n.Cores) || !MachineFitsNow(awake, u, j, n, now) {
+		grant := n
+		// An idle sleeper can take the same elastic grant as an awake
+		// worker. Do not book a second job against the same spare cores.
+		if u.Cores == 0 && awake.Cores > 0 && bookableCores(awake) >= (n.Cores+1)/2 {
+			grant.Cores = min(n.Cores, bookableCores(awake))
+		}
+		if overcommits(awake, u, grant.Cores) || !MachineFitsNow(awake, u, j, grant, now) {
 			continue
 		}
-		if sc := spreadScore(awake, u, n.Cores, n.MemMB); pick == "" || sc > pickScore {
-			pick, pickScore = m.Name, sc
+		if sc := spreadScore(awake, u, grant.Cores, n.MemMB); pick == "" || burst && !m.CommandPower || burst == m.CommandPower && sc > pickScore {
+			pick, pickScore, burst = m.Name, sc, m.CommandPower
 		}
 	}
 	return pick
