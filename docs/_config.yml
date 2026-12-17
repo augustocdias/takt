@@ -177,6 +177,7 @@ jekyll_vitepress:
       - _agents/herdr-panels.md
       - _machines/safety.md
       - assets/images/workspace
+      - releases/0.3.0.md
       - releases/0.2.0.md
 
 plugins:

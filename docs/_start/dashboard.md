@@ -40,6 +40,14 @@ Select the machine name to replace its compact charts with detailed histories an
 
 Select the history strip to collapse it. See [GPU memory scheduling]({{ '/scheduling/#gpu-memory' | relative_url }}) for how Takt estimates a job’s needs.
 
+## How much disk space can Takt free?
+
+Open **Hardware details** in Fleet on the web or in Herdr. The worker measures its storage during hourly cleanup. **Reclaimable** estimates the size of job checkouts and caches eligible for cleanup. **Protected** covers those Takt needs to keep. Shared files and locks can make the space you get back smaller. The registry is counted separately.
+
+![Fleet showing worker storage, a draining Mac mini and the resources blocking four queued jobs]({{ '/assets/images/workspace/storage.png' | relative_url }})
+
+The free space reading covers the worker’s disk. Your own build caches can live elsewhere. See [optional Rust cache cleanup]({{ '/add-machines/' | relative_url }}) if you use mbx.
+
 ## Which agent started this job?
 
 Select a running job under its machine. The colored edge shows its priority. **Asked by** identifies the requester and session when available. **Project**, **Machine** and **Times** help you distinguish similar jobs.
