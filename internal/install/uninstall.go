@@ -125,12 +125,24 @@ func RemoveOwnDirs() (notes []string) {
 }
 
 // SliceUnits are the systemd user slices Takt writes on Linux (takt.slice,
-// takt-agents.slice, takt-jobs.slice), in the user's unit directory.
+// takt-agents.slice, takt-jobs.slice) and the runtime properties Takt sets.
+// Avoid systemctl revert: it would also erase custom overrides.
 func SliceUnits(home string) []string {
 	dir, _ := userUnitDir(home)
 	var out []string
 	for _, u := range []string{"takt.slice", "takt-agents.slice", "takt-jobs.slice"} {
 		out = append(out, filepath.Join(dir, u))
+	}
+	if dir := os.Getenv("XDG_RUNTIME_DIR"); filepath.IsAbs(dir) && home == mustHome() {
+		for _, key := range []string{"CPUWeight", "IOWeight", "MemoryHigh"} {
+			p := filepath.Join(dir, "systemd/user.control/takt-jobs.slice.d", "50-"+key+".conf")
+			if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() {
+				b, err := os.ReadFile(p)
+				if err == nil && strings.Contains(string(b), "systemctl set-property") && strings.Contains(string(b), "\n[Slice]\n"+key+"=") {
+					out = append(out, p)
+				}
+			}
+		}
 	}
 	return out
 }

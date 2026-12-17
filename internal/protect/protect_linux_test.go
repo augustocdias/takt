@@ -147,3 +147,41 @@ func TestSelfProtectedSessionIsCapped(t *testing.T) {
 		}
 	}
 }
+
+func TestActivateSlicesChecksManager(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	for _, fail := range []string{"daemon-reload", "start", "show"} {
+		if err := os.WriteFile(filepath.Join(dir, "systemctl"), []byte("#!/bin/sh\nif [ \"$2\" = "+fail+" ]; then exit 1; fi\n"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := activateSlices(true, "4G", "28G"); err == nil || !strings.Contains(err.Error(), fail) {
+			t.Fatalf("%s: %v", fail, err)
+		}
+	}
+}
+
+func TestVerifyLoadedSlices(t *testing.T) {
+	const active = `Id=takt.slice
+ActiveState=active
+MemoryLow=4294967296
+MemoryMax=30064771072
+
+Id=takt-agents.slice
+ActiveState=active
+MemoryLow=4294967296
+ManagedOOMPreference=avoid
+
+Id=takt-jobs.slice
+ActiveState=active
+ManagedOOMMemoryPressure=kill
+`
+	if err := verifySlices(active, "4G", "28G"); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"", strings.ReplaceAll(active, "30064771072", "infinity"), strings.ReplaceAll(active, "active", "inactive"), strings.ReplaceAll(active, "kill", "auto")} {
+		if err := verifySlices(bad, "4G", "28G"); err == nil {
+			t.Fatal("accepted incorrect systemd settings")
+		}
+	}
+}

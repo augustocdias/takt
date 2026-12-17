@@ -71,12 +71,9 @@ func EnsureSlices() (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	changed := len(res.SlicesWritten) > 0
-
-	if changed {
-		_ = exec.Command("systemctl", "--user", "daemon-reload").Run()
+	if err := activateSlices(len(res.SlicesWritten) > 0, memoryLow, memoryMax); err != nil {
+		return res, err
 	}
-	_ = exec.Command("systemctl", "--user", "start", "takt.slice", "takt-agents.slice", "takt-jobs.slice").Run()
 
 	res.Protected = true
 	res.Message = fmt.Sprintf("systemd user slices active: takt-agents.slice (MemoryLow=%s, oomd avoid) and takt-jobs.slice (oomd kill) under takt.slice (MemoryMax=%s)", memoryLow, memoryMax)
@@ -86,6 +83,61 @@ func EnsureSlices() (Result, error) {
 		res.Message += "\nnote: " + n
 	}
 	return res, nil
+}
+
+// A successful start alone doesn't prove systemd loaded our unit files.
+// The manager may search a different XDG_CONFIG_HOME than this shell.
+func activateSlices(changed bool, low, max string) error {
+	run := func(args ...string) (string, error) {
+		out, err := exec.Command("systemctl", append([]string{"--user"}, args...)...).Output()
+		if err != nil {
+			return "", fmt.Errorf("systemctl --user %s: %w", args[0], err)
+		}
+		return string(out), nil
+	}
+	if changed {
+		if _, err := run("daemon-reload"); err != nil {
+			return err
+		}
+	}
+	if _, err := run("start", "takt.slice", "takt-agents.slice", "takt-jobs.slice"); err != nil {
+		return err
+	}
+	out, err := run("show", "takt.slice", "takt-agents.slice", "takt-jobs.slice", "-p", "Id,ActiveState,MemoryMax,MemoryLow,ManagedOOMPreference,ManagedOOMMemoryPressure")
+	if err != nil {
+		return err
+	}
+	return verifySlices(out, low, max)
+}
+
+func verifySlices(out, low, max string) error {
+	bytes := func(g string) string {
+		n, _ := strconv.ParseUint(strings.TrimSuffix(g, "G"), 10, 64)
+		return strconv.FormatUint(n<<30, 10)
+	}
+	expected := map[string]map[string]string{
+		"takt.slice":        {"ActiveState": "active", "MemoryMax": bytes(max), "MemoryLow": bytes(low)},
+		"takt-agents.slice": {"ActiveState": "active", "MemoryLow": bytes(low), "ManagedOOMPreference": "avoid"},
+		"takt-jobs.slice":   {"ActiveState": "active", "ManagedOOMMemoryPressure": "kill"},
+	}
+	for _, block := range strings.Split(strings.TrimSpace(out), "\n\n") {
+		props := map[string]string{}
+		for _, line := range strings.Split(block, "\n") {
+			k, v, _ := strings.Cut(line, "=")
+			props[k] = v
+		}
+		id := props["Id"]
+		for k, v := range expected[id] {
+			if props[k] != v {
+				return fmt.Errorf("systemd reports %s %s=%q, expected %s. Check the user manager's unit search path and overrides", id, k, props[k], v)
+			}
+		}
+		delete(expected, id)
+	}
+	for id := range expected {
+		return fmt.Errorf("systemd did not report %s", id)
+	}
+	return nil
 }
 
 // userUnitDir is where systemd looks for this user's own units.

@@ -80,3 +80,17 @@ func TestWindowsUninstallLine(t *testing.T) {
 		t.Errorf("not one plain line: %q", line)
 	}
 }
+
+func TestSliceUnitsKeepCustomDropIns(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", dir)
+	root := filepath.Join(dir, "systemd/user.control/takt-jobs.slice.d")
+	for _, key := range []string{"CPUWeight", "IOWeight", "MemoryHigh", "TasksMax"} {
+		write(t, filepath.Join(root, "50-"+key+".conf"), "# created via systemctl set-property\n[Slice]\n"+key+"=50\n")
+	}
+	write(t, filepath.Join(root, "50-IOWeight.conf"), "[Slice]\nIOWeight=20\n")
+	paths := SliceUnits(mustHome())
+	if len(paths) != 5 || filepath.Base(paths[3]) != "50-CPUWeight.conf" || filepath.Base(paths[4]) != "50-MemoryHigh.conf" {
+		t.Fatal(paths)
+	}
+}
