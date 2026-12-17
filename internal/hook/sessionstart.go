@@ -49,6 +49,9 @@ func SessionStart(r io.Reader, w io.Writer, getenv func(string) string, s Sessio
 	var in input
 	b, _ := io.ReadAll(io.LimitReader(r, 4<<20))
 	_ = json.Unmarshal(b, &in)
+	if getenv("TAKT_AGENTS") == "off" {
+		s.Protect = nil // leave command routing, scratch and fleet context enabled
+	}
 	text := SessionContext(s, in.Cwd)
 	agent, pid := "", 0
 	if s.Agent != nil {
@@ -78,6 +81,8 @@ func SessionContext(s Session, cwd string) string {
 				break
 			}
 			first = append(first, "this session is protected: when memory runs short, Takt's jobs stop before it.")
+		case !supported && note != "":
+			first = append(first, strings.TrimSuffix(note, ".")+".")
 		case supported:
 			why := ""
 			if note != "" {

@@ -15,3 +15,20 @@ func TestFromHookLine(t *testing.T) {
 		}
 	}
 }
+
+func TestDedicatedScope(t *testing.T) {
+	parent := "0::/user.slice/app-terminal.scope"
+	for _, tc := range []struct {
+		group string
+		keep  bool
+	}{
+		{"0::/user.slice/my-agents.slice/agent.scope", true},
+		{parent, false},
+		{"0::/user.slice/session-3.scope", false},
+		{"0::/user.slice/takt.slice/takt-agents.slice/takt-agent.scope", false},
+	} {
+		if dedicatedScope(tc.group, parent) != tc.keep {
+			t.Fatal(tc.group)
+		}
+	}
+}

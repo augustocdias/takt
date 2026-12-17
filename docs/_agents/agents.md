@@ -90,7 +90,10 @@ PowerShell and WindowsPowerShell profiles. Profile loading must be enabled.
 Takt keeps its launchers in `~/.local/share/takt/launchers`. Existing aliases
 and functions take precedence. After changing login shells, run
 `takt herdr setup` in the new shell. Set `TAKT_AGENTS=off` before starting
-a shell to skip automatic wrapping. For the separate agent-specific
+a shell to skip automatic wrapping and session-start protection. The command hook,
+scratch and fleet information stay enabled. On Linux the session hook also
+leaves an agent in a dedicated systemd scope started by another supervisor.
+Use `takt protect --self` to explicitly request a move. For the separate agent-specific
 integrations below, use `takt skill remove`.
 
 ## Send jobs to Takt

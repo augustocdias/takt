@@ -77,6 +77,11 @@ func (s *hookSession) protect() (protected, supported bool, note string) {
 	if runtime.GOOS == "linux" && !protect.HasSystemdUser() {
 		return false, false, ""
 	}
+	if runtime.GOOS == "linux" {
+		if _, pid := agentAncestor(); pid > 1 && externallyManaged(pid) {
+			return false, false, "the agent already has its own systemd scope, so Takt left it there"
+		}
+	}
 	res, err := protect.ProtectSelf(os.Getppid())
 	s.result = res
 	if err != nil {
@@ -141,4 +146,23 @@ func runHookCheck(asJSON bool) {
 	if !ok {
 		os.Exit(1)
 	}
+}
+
+// A dedicated scope begins at the agent. Ordinary terminals share their
+// scope with the shell, so their agents still get individual protection.
+func externallyManaged(pid int) bool {
+	read := func(p int) string {
+		data, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", p))
+		return strings.TrimSpace(string(data))
+	}
+	return dedicatedScope(read(pid), read(parentPID(pid)))
+}
+
+func dedicatedScope(agent, parent string) bool {
+	path, unified := strings.CutPrefix(agent, "0::")
+	if !unified || parent == "" || agent == parent || strings.Contains(path, "/takt-agents.slice/") {
+		return false
+	}
+	name := path[strings.LastIndex(path, "/")+1:]
+	return strings.HasSuffix(name, ".scope") && !strings.HasPrefix(name, "session-")
 }

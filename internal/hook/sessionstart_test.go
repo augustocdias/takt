@@ -116,3 +116,19 @@ func TestSessionStartInsideAJob(t *testing.T) {
 		t.Fatalf("inside a job: %q, protected %v", out.String(), called)
 	}
 }
+
+func TestSessionProtectionOptOutKeepsFleet(t *testing.T) {
+	var out bytes.Buffer
+	SessionStart(strings.NewReader(sessionEvent("")), &out, func(k string) string {
+		if k == "TAKT_AGENTS" || k == "TAKT_SCRATCH" {
+			return "off"
+		}
+		return ""
+	}, Session{
+		Protect: func() (bool, bool, string) { t.Fatal("moved despite opt out"); return false, false, "" },
+		Fleet:   func() (Fleet, error) { return Fleet{Ready: 1, Total: 2}, nil },
+	})
+	if out.Len() == 0 || strings.Contains(out.String(), "protected") {
+		t.Fatal(out.String())
+	}
+}
