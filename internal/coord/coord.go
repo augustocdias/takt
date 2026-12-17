@@ -843,7 +843,11 @@ func (c *Coordinator) scheduleTick() {
 		c.mu.Unlock()
 		return
 	}
-	running, _ := c.store.ListJobsByStates(model.StateRunning)
+	running, err := c.store.ListJobsByStates(model.StateRunning)
+	if err != nil {
+		c.mu.Unlock()
+		return
+	}
 	queued, _ := c.store.ListJobsByStates(model.StateQueued)
 	history, _ := c.store.LoadHistoryStats()
 	warm, _ := c.store.WarmImages()

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -535,5 +536,43 @@ func TestADrainedMachineFinishesItsJobThenLeaves(t *testing.T) {
 	})
 	if j, _, _ := c.store.GetJob(next.ID); j.State != model.StateQueued {
 		t.Fatalf("a job submitted after the drain ran: %+v", j)
+	}
+}
+
+func TestDrainSurvivesStaleWritesAndFailedRevocation(t *testing.T) {
+	c, err := New(Config{StateDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	m := model.Machine{Name: "test", AutoSleep: true, Online: true}
+	if err := c.store.UpsertMachine(m); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.DrainMachine(m.Name, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.store.UpdateMachine(m); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.beginSleep(m.Name, true); err == nil {
+		t.Fatal("automatic sleep raced drain")
+	}
+	if err := os.WriteFile(c.tokens.path, []byte("invalid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c.scheduleTick()
+	if cur, ok, err := c.store.GetMachine(m.Name); err != nil || !ok || !cur.Draining() || !cur.RemoveWhenDrained {
+		t.Fatalf("lost drain on failed revocation: %+v %v", cur, err)
+	}
+	if err := os.WriteFile(c.tokens.path, []byte("[]"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c.scheduleTick()
+	if err := c.store.UpdateMachine(m); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := c.store.GetMachine(m.Name); ok {
+		t.Fatal("stale update resurrected retired machine")
 	}
 }

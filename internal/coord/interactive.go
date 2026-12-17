@@ -40,7 +40,7 @@ func (c *Coordinator) SetInteractive(name string, on bool, from string) error {
 		fmt.Fprintf(os.Stderr, "takt: Interactive mode %s for %s, from %s\n", state, name, from)
 	}
 	m.Interactive = &on
-	if err := c.store.UpsertMachine(m); err != nil {
+	if err := c.store.UpdateMachine(m); err != nil {
 		return err
 	}
 	c.triggerTick()
@@ -96,7 +96,7 @@ func (c *Coordinator) SetInteractiveKeep(name string, cores, memMB *int, from st
 		fmt.Fprintf(os.Stderr, "takt: Interactive mode keeps %d cores and %s on %s (%d and %s before), from %s\n",
 			sched.KeepCores(m), sched.GB(sched.KeepMemMB(m)), name, sched.KeepCores(was), sched.GB(sched.KeepMemMB(was)), from)
 	}
-	if err := c.store.UpsertMachine(m); err != nil {
+	if err := c.store.UpdateMachine(m); err != nil {
 		return err
 	}
 	c.triggerTick()
@@ -146,7 +146,7 @@ func (c *Coordinator) applyInteractive(name string) {
 		return
 	}
 	cur.InteractiveApplied = &on
-	_ = c.store.UpsertMachine(cur)
+	_ = c.store.UpdateMachine(cur)
 }
 
 var errNotConnected = errors.New("not connected")

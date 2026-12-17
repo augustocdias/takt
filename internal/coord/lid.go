@@ -55,7 +55,7 @@ func (c *Coordinator) setLid(name string, closed bool, now time.Time) {
 	}
 	changed := applyLid(&m, closed, now)
 	if changed || closed {
-		_ = c.store.UpsertMachine(m)
+		_ = c.store.UpdateMachine(m)
 	}
 	c.mu.Unlock()
 	if changed {
@@ -139,10 +139,10 @@ func (c *Coordinator) setAsleep(name string, asleep bool, now time.Time) {
 	switch {
 	case asleep && !m.Asleep():
 		m.AsleepSince = now
-		_ = c.store.UpsertMachine(m)
+		_ = c.store.UpdateMachine(m)
 	case !asleep && m.Asleep() && !m.LidClosed:
 		m.AsleepSince = time.Time{}
-		_ = c.store.UpsertMachine(m)
+		_ = c.store.UpdateMachine(m)
 	}
 	c.mu.Unlock()
 	if !asleep {

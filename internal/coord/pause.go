@@ -66,7 +66,7 @@ func (c *Coordinator) StopUsing(name string, on bool) (PauseResult, error) {
 		return PauseResult{Machine: m}, nil
 	}
 	m.DrainingSince, m.RemoveWhenDrained = time.Time{}, false
-	err = c.store.UpsertMachine(m)
+	err = c.store.SetAdmission(m)
 	c.mu.Unlock()
 	if err != nil {
 		return PauseResult{}, err
@@ -270,7 +270,7 @@ func (c *Coordinator) DrainMachine(name string, on, remove bool) (DrainResult, e
 	} else {
 		m.DrainingSince, m.RemoveWhenDrained = time.Time{}, false
 	}
-	err = c.store.UpsertMachine(m)
+	err = c.store.SetAdmission(m)
 	c.mu.Unlock()
 	if err != nil {
 		return DrainResult{}, err
@@ -305,11 +305,20 @@ func (c *Coordinator) removeDrainedLocked(machines []model.Machine, running []mo
 		busy[j.Machine] = true
 	}
 	var gone []string
+	// Removal takes membershipMu before c.mu. If a replacement or removal
+	// is in flight, retry on the next tick instead of reversing that order.
+	if !c.membershipMu.TryLock() {
+		return nil
+	}
+	defer c.membershipMu.Unlock()
 	for _, m := range machines {
 		if !m.Draining() || !m.RemoveWhenDrained || busy[m.Name] {
 			continue
 		}
-		c.tokens.revoke(m.Name)
+		if _, err := c.tokens.revokeDurable(m.Name); err != nil {
+			fmt.Fprintf(os.Stderr, "takt: cannot revoke credentials for %s: %v\n", m.Name, err)
+			continue
+		}
 		if err := c.store.DeleteMachine(m.Name); err != nil {
 			fmt.Fprintf(os.Stderr, "takt: removing drained %s: %v\n", m.Name, err)
 			continue

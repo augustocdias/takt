@@ -116,22 +116,39 @@ CREATE TABLE IF NOT EXISTS machine_order (
 // Probes and link changes can be holding a snapshot from before the
 // administrator changed it. Only a rename transfers an existing policy.
 func (s *Store) UpsertMachine(m model.Machine) error {
-	return s.writeMachine(m, false)
+	return s.writeMachine(m, false, false)
 }
 
-func (s *Store) writeMachine(m model.Machine, rename bool) error {
+// UpdateMachine never resurrects a retired worker from a stale callback.
+func (s *Store) UpdateMachine(m model.Machine) error {
+	return s.writeMachine(m, false, true)
+}
+
+// SetAdmission changes only the admission fields, never stale probe data.
+func (s *Store) SetAdmission(m model.Machine) error {
+	patch, err := json.Marshal(map[string]any{"paused_since": m.PausedSince, "draining_since": m.DrainingSince, "remove_when_drained": m.RemoveWhenDrained})
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec("UPDATE machines SET data=json_patch(data,?) WHERE name=?", string(patch), m.Name)
+	return err
+}
+
+func (s *Store) writeMachine(m model.Machine, rename, existing bool) error {
 	raw, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}
 	_, err = s.db.Exec(
-		`INSERT INTO machines(name, data) VALUES(?, ?)
+		`INSERT INTO machines(name, data) SELECT ?1,?2 WHERE NOT ?4 OR EXISTS (SELECT 1 FROM machines WHERE name=?1)
 		 ON CONFLICT(name) DO UPDATE SET data=CASE
 		   WHEN ?3 THEN excluded.data
-		   WHEN json_extract(machines.data,'$.submit_off') THEN json_set(excluded.data,'$.submit_off',json('true'))
-		   ELSE json_remove(excluded.data,'$.submit_off')
+		   ELSE json_patch(excluded.data,json_object(
+             'submit_off', machines.data -> 'submit_off',
+             'draining_since', machines.data -> 'draining_since',
+             'remove_when_drained', machines.data -> 'remove_when_drained'))
 		 END`,
-		m.Name, string(raw), rename,
+		m.Name, string(raw), rename, existing,
 	)
 	return err
 }
@@ -185,7 +202,7 @@ func (s *Store) RenameMachine(from, to string) error {
 	cur.WindowsVMs, cur.MacOSVMs, cur.LinuxVM = old.WindowsVMs, old.MacOSVMs, old.LinuxVM
 	cur.MacNative = old.MacNative
 	cur.SubmitOff = old.SubmitOff
-	return s.writeMachine(cur, true)
+	return s.writeMachine(cur, true, false)
 }
 
 // SetSubmitOff changes just the permission, without writing back stale

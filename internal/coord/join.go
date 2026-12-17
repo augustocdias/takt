@@ -366,9 +366,24 @@ func (t *tokenStore) pending(tok string) bool {
 
 // revoke revokes every token of a machine.
 func (t *tokenStore) revoke(name string) bool {
+	found, err := t.revokeDurable(name)
+	return err == nil && found
+}
+
+func (t *tokenStore) revokeDurable(name string) (bool, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	toks := t.load()
+	raw, err := os.ReadFile(t.path)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var toks []joinToken
+	if err := json.Unmarshal(raw, &toks); err != nil {
+		return false, err
+	}
 	found := false
 	for i := range toks {
 		if toks[i].Machine == name && !toks[i].Revoked {
@@ -376,8 +391,10 @@ func (t *tokenStore) revoke(name string) bool {
 			found = true
 		}
 	}
-	_ = t.save(toks)
-	return found
+	if !found {
+		return false, nil
+	}
+	return true, t.save(toks)
 }
 
 // linkHosts are every name and address workers can reach the coordinator
@@ -738,7 +755,10 @@ func (c *Coordinator) RemoveMachine(name string) error {
 	if err != nil {
 		return err
 	}
-	revoked := c.tokens.revoke(name)
+	revoked, err := c.tokens.revokeDurable(name)
+	if err != nil {
+		return err
+	}
 	if !ok && !revoked {
 		return fmt.Errorf("no machine named %q", name)
 	}

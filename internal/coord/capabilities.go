@@ -97,7 +97,7 @@ func (c *Coordinator) SetCapabilityFrom(name, key string, on bool, from string) 
 	}
 	setCapability(&m, key, on)
 	maskCapabilities(&m)
-	if err := c.store.UpsertMachine(m); err != nil {
+	if err := c.store.UpdateMachine(m); err != nil {
 		return err
 	}
 	if key == "windows_vms" && !on {
@@ -221,7 +221,7 @@ func (c *Coordinator) migrateCapabilities() {
 			keepMac = true
 		}
 		if m.WindowsVMs != nil && maskCapabilities(&m) || keepMac {
-			_ = c.store.UpsertMachine(m)
+			_ = c.store.UpdateMachine(m)
 		}
 	}
 }

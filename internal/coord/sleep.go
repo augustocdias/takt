@@ -69,7 +69,7 @@ func (c *Coordinator) noteWakeFailed(name string) {
 		return
 	}
 	m.WakeFailures++
-	err := c.store.UpsertMachine(m)
+	err := c.store.UpdateMachine(m)
 	c.mu.Unlock()
 	if err == nil && m.WontWake() {
 		_, _ = c.addEvent(name, WorkerEvent{Kind: "sleep", Text: fmt.Sprintf("%s %s; Takt sends it no more wake packets until it connects again", name, m.WontWakeWhy())})
@@ -120,6 +120,10 @@ func (c *Coordinator) wakeGaveUpLocked(now time.Time) map[string]bool {
 
 // Sleep puts a machine to sleep now.
 func (c *Coordinator) Sleep(name string) error {
+	return c.sleepMachine(name, false)
+}
+
+func (c *Coordinator) sleepMachine(name string, automatic bool) error {
 	m, ok, err := c.store.GetMachine(name)
 	if err != nil {
 		return err
@@ -145,7 +149,7 @@ func (c *Coordinator) Sleep(name string) error {
 	if n := c.runningOn(name); n > 0 {
 		return fmt.Errorf("%s is running %d job(s); it sleeps once they finish", name, n)
 	}
-	if err := c.setAsleepSince(name, time.Now()); err != nil {
+	if err := c.beginSleep(name, automatic); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -157,6 +161,29 @@ func (c *Coordinator) Sleep(name string) error {
 	fmt.Fprintf(os.Stderr, "takt: put %s to sleep\n", name)
 	c.triggerTick()
 	return nil
+}
+
+func (c *Coordinator) beginSleep(name string, automatic bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	m, ok, err := c.store.GetMachine(name)
+	if err != nil {
+		return err
+	}
+	if !ok || m.Coordinator || m.Asleep() || !m.Online || automatic && (m.Draining() || !m.AutoSleep) {
+		return fmt.Errorf("%s is no longer eligible for sleep", name)
+	}
+	jobs, err := c.store.ListJobsByStates(model.StateRunning)
+	if err != nil {
+		return err
+	}
+	for _, j := range jobs {
+		if j.Machine == name {
+			return fmt.Errorf("%s is running jobs", name)
+		}
+	}
+	m.AsleepSince = time.Now()
+	return c.store.UpdateMachine(m)
 }
 
 // setAsleepSince writes when a machine went to sleep (zero: it didn't),
@@ -174,7 +201,7 @@ func (c *Coordinator) setAsleepSince(name string, since time.Time) error {
 		return fmt.Errorf("no machine named %q", name)
 	}
 	m.AsleepSince = since
-	return c.store.UpsertMachine(m)
+	return c.store.UpdateMachine(m)
 }
 
 // NotAsleepAfter is how long a machine Takt put to sleep may go on
@@ -330,7 +357,7 @@ func (c *Coordinator) SetAutoSleep(name string, on bool, from string) error {
 		fmt.Fprintf(os.Stderr, "takt: auto-sleep %s for %s, from %s\n", state, name, from)
 	}
 	m.AutoSleep = on
-	return c.store.UpsertMachine(m)
+	return c.store.UpdateMachine(m)
 }
 
 // SetAutoSleepAfter sets how long a machine stays idle before auto-sleep
@@ -366,7 +393,7 @@ func (c *Coordinator) SetAutoSleepAfter(name string, after time.Duration, from s
 		m.AutoSleepAfterSec = sec
 		fmt.Fprintf(os.Stderr, "takt: %s sleeps after %s idle (%s before), from %s\n", name, model.IdleWords(m.SleepsAfter()), model.IdleWords(was), from)
 	}
-	return c.store.UpsertMachine(m)
+	return c.store.UpdateMachine(m)
 }
 
 func (c *Coordinator) runningOn(name string) int {
@@ -485,7 +512,7 @@ func (c *Coordinator) powerTickLocked(machines []model.Machine, running, unplace
 		}
 		name := m.Name
 		c.lastBusy[name] = now // one attempt per idle period
-		sleep := c.Sleep
+		sleep := func(name string) error { return c.sleepMachine(name, true) }
 		if c.sleepFn != nil {
 			sleep = c.sleepFn
 		}
