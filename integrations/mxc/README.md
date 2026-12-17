@@ -19,6 +19,11 @@ to the adapter. Restart the worker after changing the setting.
 
 ## Development
 
+Keep `mxc-sdk` upgrades separate from routine dependency updates. Version
+1.2.0 requires `native-tls` even with default features disabled. Both Linux
+musl release targets fail to build without a compatible OpenSSL toolchain.
+Keep 1.0.0 until both static Linux adapters build and pass isolation checks.
+
 Ordinary Go builds omit the adapter. To build and test a bundled Linux
 amd64 worker from the repository root, use the following commands.
 

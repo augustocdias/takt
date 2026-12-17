@@ -1,4 +1,13 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>crmne/github-automation//renovate/default"]
+  "extends": ["github>crmne/github-automation//renovate/default"],
+  "packageRules": [
+    {
+      "description": "Check MXC's static musl builds independently of the weekly updates",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["mxc-sdk"],
+      "groupName": "MXC SDK",
+      "groupSlug": "mxc-sdk"
+    }
+  ]
 }
