@@ -110,6 +110,9 @@ type Container struct {
 	// the image built from Dockerfile to have (container.ImageHash): the
 	// coordinator's registry keeps that tag while the job waits or runs.
 	ImageHash string `json:"image_hash,omitempty"`
+	// BuildSecrets maps a build secret's id to the takt.yml secret it reads,
+	// including aliases for the compose service. Never contains values.
+	BuildSecrets map[string]string `json:"build_secrets,omitempty"`
 }
 
 // DockerEngine is what a machine's Docker daemon offers. On a Mac it is the

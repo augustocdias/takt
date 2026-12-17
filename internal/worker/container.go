@@ -5,16 +5,19 @@ package worker
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,6 +30,7 @@ import (
 	"takt.now/takt/internal/model"
 	"takt.now/takt/internal/paths"
 	"takt.now/takt/internal/registry"
+	"takt.now/takt/internal/secrets"
 )
 
 // dockerBin finds the docker CLI; workers run with a minimal PATH over SSH.
@@ -149,6 +153,10 @@ type composeService struct {
 		Dockerfile string            `json:"dockerfile"`
 		Target     string            `json:"target"`
 		Args       map[string]string `json:"args"`
+		Secrets    []struct {
+			Source string `json:"source"`
+			Target string `json:"target"`
+		} `json:"secrets"`
 	} `json:"build"`
 	Environment map[string]*string `json:"environment"`
 	container.ComposeService
@@ -195,6 +203,9 @@ func resolveCompose(ctx context.Context, repoRoot string, c *model.Container) (s
 	}
 	var cfg struct {
 		Services map[string]composeService `json:"services"`
+		Secrets  map[string]struct {
+			Environment string `json:"environment"`
+		} `json:"secrets"`
 	}
 	if err := json.Unmarshal([]byte(out), &cfg); err != nil {
 		return nil, nil, nil, nil, fmt.Errorf("read compose config: %w", err)
@@ -227,6 +238,18 @@ func resolveCompose(ctx context.Context, repoRoot string, c *model.Container) (s
 			return nil, nil, nil, nil, fmt.Errorf("compose service %s builds outside the repository", c.Service)
 		}
 		c.Context, c.Dockerfile, c.Target, c.BuildArgs = relCtx, relDF, svc.Build.Target, svc.Build.Args
+		allowed := c.BuildSecrets
+		c.BuildSecrets = maps.Clone(allowed)
+		for _, s := range svc.Build.Secrets {
+			// Compose mounts a build secret under its target, else its source.
+			if name := cfg.Secrets[s.Source].Environment; name != "" && allowed[name] == name {
+				id := cmp.Or(s.Target, s.Source)
+				if other := c.BuildSecrets[id]; other != "" && other != name {
+					return nil, nil, nil, nil, fmt.Errorf("compose build secret %q conflicts with %s", id, other)
+				}
+				c.BuildSecrets[id] = name
+			}
+		}
 	} else {
 		c.Image = svc.Image
 	}
@@ -257,7 +280,8 @@ func imageTag(repoRoot, repoID string, c *model.Container) string {
 // ensureImage returns an image for c on this machine, pulling it, or
 // building it once (or pulling that build from the coordinator's registry
 // when another machine pushed it); later jobs with the same inputs reuse it.
-func ensureImage(ctx context.Context, repoRoot, repoID string, c *model.Container, acc *registry.Access, out io.Writer) (string, error) {
+// secrets are the job's takt.yml secrets, by name, for a build to mount.
+func ensureImage(ctx context.Context, repoRoot, repoID string, c *model.Container, secrets map[string]string, acc *registry.Access, out io.Writer) (string, error) {
 	if c.Dockerfile == "" {
 		if c.Image == "" {
 			return "", fmt.Errorf("no image to run")
@@ -284,7 +308,7 @@ func ensureImage(ctx context.Context, repoRoot, repoID string, c *model.Containe
 	unlock := lockFile(filepath.Join(paths.CacheDir(), "locks", lowerName(tag)+".lock"))
 	defer unlock()
 	err := builtImage(ctx, dockerImages{}, acc, tag, model.ImageRepo(repoID), func() error {
-		return buildImage(ctx, repoRoot, repoID, c, tag, out)
+		return buildImage(ctx, repoRoot, repoID, c, tag, secrets, out)
 	}, out)
 	if err != nil {
 		return "", err
@@ -294,7 +318,7 @@ func ensureImage(ctx context.Context, repoRoot, repoID string, c *model.Containe
 }
 
 // buildImage builds c's Dockerfile on this machine as tag.
-func buildImage(ctx context.Context, repoRoot, repoID string, c *model.Container, tag string, out io.Writer) error {
+func buildImage(ctx context.Context, repoRoot, repoID string, c *model.Container, tag string, secrets map[string]string, out io.Writer) error {
 	fmt.Fprintf(out, "takt: building %s from %s\n", tag, c.Dockerfile)
 	args := []string{"build", "--progress=plain", "-f", filepath.Join(repoRoot, c.Dockerfile), "-t", tag,
 		"--label", "takt.repo=" + lowerName(repoID)}
@@ -309,14 +333,22 @@ func buildImage(ctx context.Context, repoRoot, repoID string, c *model.Container
 	for _, k := range keys {
 		args = append(args, "--build-arg", k+"="+c.BuildArgs[k])
 	}
+	secretArgs, secretEnv, err := buildSecrets(c, secrets)
+	if err != nil {
+		return err
+	}
+	args = append(args, secretArgs...)
 	args = append(args, filepath.Join(repoRoot, c.Context))
 	// The build's progress is kept back: an agent reading the job's
 	// output through `| tail` saw only BuildKit's last lines, even when
 	// every step came from the cache. One line says the image is ready;
 	// a failed build prints everything.
-	log := &buildLog{}
+	log := &buildLog{values: slices.Collect(maps.Values(secrets))}
 	start := time.Now()
-	if err := dockerStream(ctx, log, args...); err != nil {
+	cmd := exec.CommandContext(ctx, dockerBin(), args...)
+	cmd.Env = append(dockerEnv(), secretEnv...)
+	cmd.Stdout, cmd.Stderr = log, log
+	if err := cmd.Run(); err != nil {
 		_, _ = out.Write(log.Bytes())
 		return fmt.Errorf("build %s: %w", c.Dockerfile, err)
 	}
@@ -324,24 +356,49 @@ func buildImage(ctx context.Context, repoRoot, repoID string, c *model.Container
 	return nil
 }
 
+// Only explicitly allowed names reach Docker. Keep values out of argv and
+// avoid letting a project set Docker's own environment variables.
+func buildSecrets(c *model.Container, secrets map[string]string) (args, env []string, err error) {
+	for _, id := range slices.Sorted(maps.Keys(c.BuildSecrets)) {
+		name := c.BuildSecrets[id]
+		if id == "" || name == "" || strings.ContainsAny(id+name, ",=\r\n\x00\"") {
+			return nil, nil, fmt.Errorf("invalid build secret name or id")
+		}
+		value, ok := secrets[name]
+		if !ok {
+			return nil, nil, fmt.Errorf("build secret %s is unavailable", name)
+		}
+		key := fmt.Sprintf("TAKT_BUILD_SECRET_%d", len(env))
+		env = append(env, key+"="+value)
+		args = append(args, "--secret", "id="+id+",env="+key)
+	}
+	return args, env, nil
+}
+
 // buildLogMax bounds how much of a build's output is kept for a failure:
 // its end, where the error is.
 const buildLogMax = 1 << 20
 
 // buildLog holds a build's plain progress output, its last buildLogMax
-// bytes, and counts its steps.
+// bytes, and counts its steps. Keep one extra secret length before the
+// tail so masking covers values split by writes, newlines or the cut.
 type buildLog struct {
 	buf     []byte
 	cut     bool
 	partial []byte
+	values  []string
 	steps   map[string]bool
 	cached  map[string]bool
 }
 
 func (b *buildLog) Write(p []byte) (int, error) {
 	b.buf = append(b.buf, p...)
-	if len(b.buf) > buildLogMax {
-		b.buf = append([]byte(nil), b.buf[len(b.buf)-buildLogMax:]...)
+	limit := buildLogMax
+	for _, v := range b.values {
+		limit = max(limit, buildLogMax+len(v))
+	}
+	if len(b.buf) > limit {
+		b.buf = b.buf[len(b.buf)-limit:]
 		b.cut = true
 	}
 	b.partial = append(b.partial, p...)
@@ -351,7 +408,11 @@ func (b *buildLog) Write(p []byte) (int, error) {
 			break
 		}
 		b.line(string(b.partial[:i]))
+
 		b.partial = b.partial[i+1:]
+	}
+	if len(b.partial) > buildLogMax {
+		b.partial = nil
 	}
 	return len(p), nil
 }
@@ -376,10 +437,16 @@ func (b *buildLog) line(l string) {
 
 // Bytes is the output kept for a failed build.
 func (b *buildLog) Bytes() []byte {
-	if b.cut {
-		return append([]byte("takt: (the build's output is cut to its last 1 MB)\n"), b.buf...)
+	out := []byte(secrets.RedactTail(string(b.buf), b.values, buildLogMax))
+	b.cut = b.cut || len(b.buf) > buildLogMax
+	if len(out) > buildLogMax {
+		out = out[len(out)-buildLogMax:]
+		b.cut = true
 	}
-	return b.buf
+	if b.cut {
+		return append([]byte("takt: (the build's output is cut to its last 1 MB)\n"), out...)
+	}
+	return out
 }
 
 // summary says how many of the Dockerfile's steps ran or came from the cache.
@@ -790,7 +857,7 @@ func runInContainer(ctx context.Context, req ExecRequest, repoRoot string, out i
 	if why := tidyBeforeJob(out); why != "" { // before a build or a pull fills the disk further
 		return ExecResult{ExitCode: 1, InfraError: why}
 	}
-	image, err := ensureImage(ctx, repoRoot, project, &c, registryFor(req), out)
+	image, err := ensureImage(ctx, repoRoot, project, &c, req.openedSecrets, registryFor(req), out)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ExecResult{ExitCode: 124, InfraError: "timeout"}

@@ -7,7 +7,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"syscall"
 	"testing"
@@ -251,5 +253,77 @@ func TestASidecarKilledAtItsCapIsNamedInTheLog(t *testing.T) {
 		Container: &model.Container{Compose: []string{".devcontainer/compose.yaml"}, Service: "app"}}, dir, &out)
 	if !strings.Contains(out.String(), "side was killed at its") || !strings.Contains(res.FailReason, "side was killed") {
 		t.Fatalf("exit %d %q:\n%s", res.ExitCode, res.FailReason, out.String())
+	}
+}
+
+func TestBuildSecretArgs(t *testing.T) {
+	c := &model.Container{BuildSecrets: map[string]string{"gh": "TOKEN", "empty": "EMPTY"}}
+	args, env, err := buildSecrets(c, map[string]string{"TOKEN": "hunter22", "EMPTY": "", "RUNTIME_ONLY": "excluded"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := buildSecrets(c, nil); err == nil {
+		t.Fatal("missing secret accepted")
+	}
+	if _, _, err := buildSecrets(&model.Container{BuildSecrets: map[string]string{"bad,src=x": "TOKEN"}}, map[string]string{"TOKEN": "safe"}); err == nil {
+		t.Fatal("unsafe id accepted")
+	}
+	want := []string{"--secret", "id=empty,env=TAKT_BUILD_SECRET_0", "--secret", "id=gh,env=TAKT_BUILD_SECRET_1"}
+	if !reflect.DeepEqual(args, want) || strings.Contains(strings.Join(args, " "), "hunter22") {
+		t.Fatalf("args %q, want %q", args, want)
+	}
+	if want := []string{"TAKT_BUILD_SECRET_0=", "TAKT_BUILD_SECRET_1=hunter22"}; !reflect.DeepEqual(env, want) {
+		t.Fatalf("env %q, want %q", env, want)
+	}
+}
+
+// secretBuild runs a job whose image builds from dockerfile, with the
+// secret TOKEN as RunExec hands it on. The Dockerfile gets a step of its own
+// after FROM, so no earlier run's cached steps answer for it: a secret isn't
+// in a step's cache key.
+func secretBuild(t *testing.T, dockerfile, command string) (ExecResult, string, string) {
+	dir := dockerTest(t)
+	t.Setenv("TAKT_CACHE_DIR", t.TempDir())
+	defer func(p uint64) { keepFreePercent = p }(keepFreePercent)
+	keepFreePercent = 0
+	from, rest, _ := strings.Cut(dockerfile, "\n")
+	dockerfile = fmt.Sprintf("%s\nRUN echo %d > /test-run\n%s", from, time.Now().UnixNano(), rest)
+	compose := "services:\n  app:\n    build:\n      context: .\n      secrets: [{source: gh, target: renamed}]\nsecrets:\n  gh:\n    environment: TOKEN\n"
+	for name, body := range map[string]string{"Dockerfile": dockerfile, "compose.yaml": compose} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := &model.Container{Compose: []string{"compose.yaml"}, Service: "app", BuildSecrets: map[string]string{"TOKEN": "TOKEN"}}
+	req := ExecRequest{JobID: "secrets-" + time.Now().Format("150405.000"), Command: command, WorkDir: dir, MemMB: 256,
+		RepoID: "takt-test", Env: []string{"TOKEN=hunter22-build", "PLAIN=1"}, openedSecrets: map[string]string{"TOKEN": "hunter22-build"}, Container: c}
+	var out bytes.Buffer
+	res := runInContainer(context.Background(), req, dir, &redactingWriter{dst: &out, values: []string{"hunter22-build"}})
+	if _, _, _, _, err := resolveCompose(context.Background(), dir, c); err != nil {
+		t.Fatal(err)
+	}
+	tag := imageTag(dir, req.RepoID, c)
+	t.Cleanup(func() { _ = exec.Command(dockerBin(), "image", "rm", "-f", tag).Run() })
+	return res, out.String(), tag
+}
+
+func TestBuildMountsSecrets(t *testing.T) {
+	res, out, tag := secretBuild(t, `FROM alpine:3.20
+RUN --mount=type=secret,id=TOKEN,env=T --mount=type=secret,id=renamed,env=R --mount=type=secret,id=PLAIN,env=P \
+    echo "name=${#T} compose=${#R} plain=${#P}" > /lens
+`, "cat /lens")
+	if res.ExitCode != 0 || !strings.Contains(out, "name=14 compose=14 plain=0") {
+		t.Fatalf("exit %d %q %q: %s", res.ExitCode, res.FailReason, res.InfraError, out)
+	}
+	image, err := exec.Command(dockerBin(), "save", tag).Output()
+	if err != nil || bytes.Contains(image, []byte("hunter22-build")) {
+		t.Fatalf("the secret is in the image (save: %v)", err)
+	}
+}
+
+func TestFailedBuildRedactsSecrets(t *testing.T) {
+	res, out, _ := secretBuild(t, "FROM alpine:3.20\nRUN --mount=type=secret,id=TOKEN,env=T echo \"leak=$T\"; exit 1\n", "true")
+	if res.ExitCode == 0 || strings.Contains(out, "hunter22-build") || !strings.Contains(out, "leak=[REDACTED]") {
+		t.Fatalf("exit %d: %s", res.ExitCode, out)
 	}
 }

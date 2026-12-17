@@ -160,6 +160,16 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 		if spec.GPU && !hasAny(j.Needs.Features, "gpu", "cuda", "nvenc") {
 			j.Needs.Features = append(j.Needs.Features, "cuda")
 		}
+		if cfg != nil && len(cfg.BuildSecrets) > 0 {
+			declared := cfg.SecretsFor(j.NamedJob)
+			spec.BuildSecrets = map[string]string{}
+			for _, name := range cfg.BuildSecrets {
+				if _, ok := declared[name]; !ok {
+					return nil, fmt.Errorf("build_secrets: %s is not declared in secrets", name)
+				}
+				spec.BuildSecrets[name] = name
+			}
+		}
 		spec.Project = gitship.ProjectKey(repoRoot)
 		container.MeasureSidecars(repoRoot, spec)
 		spec.ImageHash = container.ImageHash(repoRoot, spec)

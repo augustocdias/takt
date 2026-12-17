@@ -54,6 +54,8 @@ type ExecRequest struct {
 	BaseRef       string   `json:"base_ref,omitempty"`
 	BaseBranch    string   `json:"base_branch,omitempty"`
 	RemoteGitURL  string   `json:"remote_git_url,omitempty"`
+	// Filled in memory after decryption. Never forward a plain --env value.
+	openedSecrets map[string]string
 	// With are the repositories the job builds against (takt run --with),
 	// checked out beside its own, which then sits at RepoPath under the
 	// job's root (gitship.Layout).
@@ -261,6 +263,7 @@ func RunExec(ctx context.Context, req ExecRequest, out io.Writer) ExecResult {
 		if err != nil {
 			return ExecResult{ExitCode: 1, InfraError: "decrypt secrets: " + err.Error()}
 		}
+		req.openedSecrets = envMap
 		for k, v := range envMap {
 			req.Env = append(req.Env, k+"="+v)
 			if len(v) >= 4 {

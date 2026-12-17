@@ -62,3 +62,25 @@ func TestBuildLogKeepsTheEndOfALongBuild(t *testing.T) {
 		t.Errorf("kept %d bytes, starting %q", len(out), out[:60])
 	}
 }
+
+func TestBuildLogMasksASecretSplitAcrossWritesAndTheCut(t *testing.T) {
+	b := &buildLog{values: []string{"hunter22"}}
+	_, _ = b.Write([]byte("#5 token=hun"))
+	_, _ = b.Write([]byte("ter22\n"))
+	// Unmasked, the cut would fall at byte 12 of the first line, inside the secret.
+	_, _ = b.Write([]byte(strings.Repeat("x", buildLogMax-20) + "\n"))
+	_, _ = b.Write([]byte("tail hunter22"))
+	out := string(b.Bytes())
+	if !b.cut || strings.Contains(out, "ter22") || !strings.HasSuffix(out, "tail [REDACTED]") {
+		t.Errorf("cut %v, leaked: start %q, end %q", b.cut, out[:80], out[len(out)-40:])
+	}
+}
+
+func TestBuildLogFinalPartialLineAndOverlappingSecrets(t *testing.T) {
+	b := &buildLog{values: []string{"abcd", "abcdef", "defghi", "multi\nline"}}
+	_, _ = b.Write([]byte(strings.Repeat("x", buildLogMax) + "abcdefghi multi\nline"))
+	out := string(b.Bytes())
+	if !strings.HasSuffix(out, "[REDACTED] [REDACTED]") || len(out) > buildLogMax+100 || !b.cut {
+		t.Fatalf("bad tail %q", out[len(out)-32:])
+	}
+}

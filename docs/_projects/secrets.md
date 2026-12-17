@@ -41,4 +41,6 @@ Commit only references, never values. A secret that can't be read is named in on
 4. **Environment only.** The worker opens the box in memory, right before the job starts, and passes the values to the job's environment: in its container, native process or VM. Nothing is written to disk.
 5. **Masked.** A secret that shows up in the job's output is replaced with `[REDACTED]`. Values never reach the database, the dashboard, `takt status` or MCP output.
 
+To allow specific secrets during an image build, see [Secrets in the build](/images/#secrets-in-the-build).
+
 A job never receives a secret its project doesn't declare, and a worker only receives secrets for the job it runs. Only join machines you trust: see [Run Takt safely](/safety/).

@@ -4,8 +4,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"takt.now/takt/internal/model"
@@ -30,6 +32,9 @@ func ImageHash(repoRoot string, c *model.Container) string {
 	sort.Strings(keys)
 	for _, k := range keys {
 		fmt.Fprintf(h, "arg %s=%s\n", k, c.BuildArgs[k])
+	}
+	for _, id := range slices.Sorted(maps.Keys(c.BuildSecrets)) {
+		fmt.Fprintf(h, "secret %s=%s\n", id, c.BuildSecrets[id])
 	}
 	for _, rel := range HashInputs(repoRoot, c) {
 		data, _ := os.ReadFile(filepath.Join(repoRoot, rel))

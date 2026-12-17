@@ -122,13 +122,48 @@ func Open(keyPath, sealedB64 string) (map[string]string, error) {
 	return env, nil
 }
 
-// Redact replaces any non-empty secret values in text with [REDACTED].
+// Redact matches against the original text so overlapping values cannot
+// expose one another's suffixes. Avoid allocating for ordinary log lines.
 func Redact(text string, values []string) string {
-	out := text
+	return RedactTail(text, values, len(text))
+}
+
+// RedactTail masks before cutting the tail, even when a value straddles the cut.
+func RedactTail(text string, values []string, limit int) string {
+	var masked []bool
 	for _, v := range values {
-		if len(v) >= 4 {
-			out = strings.ReplaceAll(out, v, "[REDACTED]")
+		if len(v) < 4 {
+			continue
+		}
+		for off, end := 0, 0; off < len(text); {
+			i := strings.Index(text[off:], v)
+			if i < 0 {
+				break
+			}
+			if masked == nil {
+				masked = make([]bool, len(text))
+			}
+			start := off + i
+			for i := max(start, end); i < start+len(v); i++ {
+				masked[i] = true
+			}
+			end = start + len(v)
+			off = start + 1
 		}
 	}
-	return out
+	cut := max(0, len(text)-limit)
+	text = text[cut:]
+	if masked == nil {
+		return text
+	}
+	masked = masked[cut:]
+	var b strings.Builder
+	for i, hide := range masked {
+		if !hide {
+			b.WriteByte(text[i])
+		} else if i == 0 || !masked[i-1] {
+			b.WriteString("[REDACTED]")
+		}
+	}
+	return b.String()
 }
