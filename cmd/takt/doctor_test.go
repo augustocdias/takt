@@ -141,6 +141,10 @@ func TestAgentChecks(t *testing.T) {
 	if got := agentChecks(home, ""); !strings.Contains(got[0].Message, "skill current") {
 		t.Errorf("%+v", got[0])
 	}
+	item := install.StatusItem{Kind: "mcp", State: install.StateBroken, Path: "mcp.json"}
+	if part, level, installable := agentItemCheck(item); level != checkWarning || installable || !strings.Contains(part, item.Path) {
+		t.Errorf("missing custom MCP executable: %q, %s, install=%t", part, level, installable)
+	}
 }
 
 // Outside a git repository, the project section says so and nothing more.

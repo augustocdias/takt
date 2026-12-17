@@ -267,6 +267,8 @@ func machineChecks(stateDir string) []check {
 		out = append(out, localNetworkChecks()...)
 	case me.Paused():
 		out = append(out, mk("worker", checkInfo, "Worker connected. Run jobs here is off, so the fleet sends it no jobs.", "takt machine set "+me.Name+" --jobs on"))
+	case me.Draining():
+		out = append(out, mk("worker", checkInfo, "Worker connected and draining: the fleet sends it no new job while the ones running here finish.", "takt machine drain "+me.Name+" --cancel"))
 	default:
 		state := me.MachineState()
 		if state == model.StateReady || state == "" {
@@ -415,6 +417,10 @@ func agentItemCheck(it install.StatusItem) (part, status string, needsInstall bo
 		switch it.State {
 		case install.StateRegistered:
 			return "MCP server", checkOK, false
+		case install.StateOutdated:
+			return "outdated MCP server", checkWarning, true
+		case install.StateBroken:
+			return "MCP executable missing (update the command in " + it.Path + ")", checkWarning, false
 		case install.StateMissing:
 			return "no MCP server", checkWarning, true
 		case install.StateForeign:

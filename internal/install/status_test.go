@@ -115,7 +115,7 @@ func TestSkillStatusAllSet(t *testing.T) {
 	if _, err := InstallAgents(home, takt, AgentInstall{}); err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{"takt":{"command":"/usr/bin/takt","args":["mcp"]}}}`)
+	write(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{"takt":{"command":"`+takt+`","args":["mcp"]}}}`)
 	r := CheckAgents(home, "")
 	if !r.OK || len(r.Fixes) != 0 || !strings.HasSuffix(r.Format(home), "Takt is set up for every agent found here.\n") {
 		t.Fatalf("%+v\n%s", r, r.Format(home))

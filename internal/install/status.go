@@ -24,6 +24,7 @@ const (
 	StateCurrent     = "current"     // the skill or hooks this Takt installs
 	StateRegistered  = "registered"  // Takt's MCP server is registered
 	StateOutdated    = "outdated"    // Takt's, from another Takt: takt skill install updates it
+	StateBroken      = "broken"      // missing MCP executable that needs a manual fix
 	StateMissing     = "missing"     // not there: takt skill install adds it
 	StateForeign     = "foreign"     // something that isn't Takt's is in its place; Takt leaves it alone
 	StateUntrusted   = "untrusted"   // Codex has the hooks but runs them only once the person trusts them
@@ -46,7 +47,7 @@ type StatusItem struct {
 // agent: missing, outdated, untrusted, turned off, or unreadable.
 func (i StatusItem) NeedsFix() bool {
 	switch i.State {
-	case StateMissing, StateOutdated, StateUntrusted, StateDisabled, StateUnreadable:
+	case StateMissing, StateOutdated, StateBroken, StateUntrusted, StateDisabled, StateUnreadable:
 		return true
 	}
 	return false
@@ -142,32 +143,41 @@ func skillStatus(p string) StatusItem {
 	return it
 }
 
+func (a codingAgent) mcpEntry(home string) (path string, server map[string]any, err error) {
+	switch a.key {
+	case "claude":
+		path = filepath.Join(home, ".claude.json")
+		server, err = jsonMCPServer(path)
+	case "codex":
+		path = filepath.Join(home, ".codex", "config.toml")
+		server, err = codexMCPServer(path)
+	default:
+		if a.mcpJSON != "" {
+			path = filepath.Join(home, a.mcpJSON)
+			server, err = jsonMCPServer(path)
+		}
+	}
+	return path, server, err
+}
+
 // mcpStatus is the state of Takt's MCP server in a's user-wide MCP
 // configuration.
 func (a codingAgent) mcpStatus(home string) StatusItem {
-	it := StatusItem{Kind: "mcp"}
-	var server map[string]any
-	var err error
-	switch a.key {
-	case "claude":
-		it.Path = filepath.Join(home, ".claude.json")
-		server, err = jsonMCPServer(it.Path)
-	case "codex":
-		it.Path = filepath.Join(home, ".codex", "config.toml")
-		server, err = codexMCPServer(it.Path)
-	default:
-		if a.mcpJSON == "" {
-			it.State, it.Detail = StateUnsupported, "Takt can't register its MCP server with "+a.name+"; the skill works without it"
-			return it
-		}
-		it.Path = filepath.Join(home, a.mcpJSON)
-		server, err = jsonMCPServer(it.Path)
-	}
+	path, server, err := a.mcpEntry(home)
+	it := StatusItem{Kind: "mcp", Path: path}
 	switch {
+	case path == "":
+		it.State, it.Detail = StateUnsupported, "Takt can't register its MCP server with "+a.name+"; the skill works without it"
 	case err != nil:
 		it.State, it.Detail = StateUnreadable, err.Error()
 	case server == nil:
 		it.State = StateMissing
+	case missingMCPCommand(server) != "":
+		if a.mcpKey(home) == a.key && a.staleMCP(home, server) != "" {
+			it.State, it.Detail = StateOutdated, "the executable it runs is gone"
+		} else {
+			it.State, it.Detail = StateBroken, "executable missing; update the MCP command manually"
+		}
 	case isTaktMCP(server):
 		it.State = StateRegistered
 	default:
@@ -295,6 +305,8 @@ func fixes(r AgentReport) (ok bool, out []string) {
 			switch it.State {
 			case StateMissing, StateOutdated:
 				install = true
+			case StateBroken:
+				out = append(out, "Set the takt MCP command in "+it.Path+" to a working Takt executable.")
 			case StateUntrusted:
 				codexTrust = true
 			case StateDisabled:
