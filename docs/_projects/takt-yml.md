@@ -57,6 +57,7 @@ Over MCP, `run` takes `job` instead of `command`: `{"job": "test", "work_dir": "
 | `secrets` | Secrets every job gets. See [Secrets](#secrets). |
 | `windows` | What the project's Windows jobs need. See [Windows jobs](#windows-jobs). |
 | `with` | Other local git repositories every job builds against, one or a list, relative to `takt.yml`'s folder or absolute. See [Build against another local repository](#build-against-another-local-repository). |
+| `move` | Project commands the hook should move into a Takt job. Uses the same patterns as `local`. |
 | `local` | Commands the agents' hook lets run in the agent's session, one or a list. See [Commands that stay local](#commands-that-stay-local). |
 | `hook` | What the agents' hook does with heavy work started in an agent's session: `rewrite` (the default) runs it as a Takt job in place, `deny` refuses it with the `takt run` line to use. `TAKT_HOOK=deny` in the environment does the same for every project. See [the hook](/hook/). |
 | `jobs` | Named jobs: a command (`lint: bin/rubocop`) or the keys below. |
@@ -138,6 +139,17 @@ local:
 A pattern is the command's first words, then optionally globs. Without globs it allows the command with any arguments (`go vet` allows `go vet ./...`). With globs, every other argument the command is given must match one of them, and it must name at least one: `bin/rails test test/models/user_test.rb:12` runs in the session, while `bin/rails test`, `bin/rails test test/system/upload_test.rb`, and a run that mixes the two still go to Takt. `*` stays within a folder, `**` doesn't; options (`--verbose`) are skipped, so an option's value has to match too (`-n=/name/` is one word). `local` covers the session only, never the same command over `ssh`.
 
 Keep it to tests that start nothing else: no browser, app server, database or parallel workers.
+
+## Project commands that need a job
+
+Use `move` for wrappers Takt cannot inspect, including compiled programs and scripts larger than 64 KB. The same matching rules apply. A specific `local` exemption still wins, and `hook: deny` gives the agent a command to run instead of rewriting it.
+
+```yaml
+move:
+  - bin/ci
+  - bash scripts/integration.sh
+local: bin/ci --help
+```
 
 ## Windows jobs
 

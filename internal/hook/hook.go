@@ -170,7 +170,22 @@ func deniedCommand(command, cwd string) (*Finding, string, string, bool) {
 	// Heavy at all? Then whose: cd ~/Code/other && go test is the other
 	// project's job, named after it, and its takt.yml local: decides what
 	// stays here.
-	heavy := CheckIn(command, nil, cwd)
+	// Project wrappers may be opaque to the built-in classifier. Look up
+	// move rules after cd, once per directory across both passes.
+	rules := map[string][]string{}
+	check := func(local []string) *Finding {
+		k := checker{dir: cwd, local: local, vars: map[string]string{}, written: map[string]string{}, move: func(dir string) []string {
+			if _, ok := rules[dir]; !ok && dir != "" {
+				rules[dir] = nil
+				if cfg, _, err := config.FindAndLoad(dir); err == nil && cfg != nil {
+					rules[dir] = cfg.Move
+				}
+			}
+			return rules[dir]
+		}}
+		return k.check(command, "", 0)
+	}
+	heavy := check(nil)
 	if heavy == nil {
 		return nil, "", "", false
 	}
@@ -179,7 +194,7 @@ func deniedCommand(command, cwd string) (*Finding, string, string, bool) {
 		dir = heavy.At
 	}
 	project, local, mode, noImage := projectAt(dir)
-	return CheckIn(command, local, cwd), project, mode, noImage
+	return check(local), project, mode, noImage
 }
 
 // commandText takes the command as a string, or as Codex's argv list.

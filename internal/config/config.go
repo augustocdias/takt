@@ -18,6 +18,7 @@ type Config struct {
 	Jobs         map[string]Job          // named jobs, run with `takt run <name>`
 	Windows      WindowsConfig           // what the project's Windows jobs need
 	With         []string                // other local repositories every job builds against, absolute
+	Move         []string                // project commands that always start a job unless exempted by local
 	Local        []string                // commands the agents' hook lets run in the session (takt hook pre-tool)
 	Hook         string                  // what the agents' hook does with heavy work: "" or "rewrite" (move it into a Takt job), "deny" (refuse it)
 

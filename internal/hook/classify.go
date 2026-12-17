@@ -70,6 +70,7 @@ func CheckIn(src string, local []string, dir string) *Finding {
 // runs later is read as the script it will be.
 type checker struct {
 	local    []string
+	move     func(string) []string
 	dir      string            // where relative paths are, "" when unknown
 	vars     map[string]string // NAME=value set earlier in the line
 	written  map[string]string // files written from a heredoc earlier in the line
@@ -164,6 +165,15 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 				return nil
 			}
 			return k.gitHooks(c, i, start, env, depth)
+		case k.move != nil && start >= 0 && prog != "ssh" && prog != "autossh" && allowedLocally(w[i:], k.move(k.dir)):
+			if over == "" && (allowedLocally(w[i:], k.local) || allowedLocally(w[start:], k.local)) {
+				return nil
+			}
+			f := &Finding{Kind: "a project command", Run: c.raw(start), Env: env, What: prog, Over: over}
+			if over == "" {
+				k.placed(f, c, start, depth)
+			}
+			return f
 		case hasKey(wrappers, prog):
 			leading = false
 			i = skipOptions(w, i+1, wrappers[prog])

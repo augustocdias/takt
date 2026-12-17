@@ -321,3 +321,18 @@ func TestSyntaxChecksStayInTheSession(t *testing.T) {
 		}
 	}
 }
+
+func TestMoveProjectCommands(t *testing.T) {
+	dir := gitRepo(t, "wrapper", map[string]string{"takt.yml": "move: [bin/ci, bash big.sh]\nlocal: bin/ci --help\nhook: deny\n", "big.sh": strings.Repeat("#", 70000)})
+	for _, cmd := range []string{"./bin/ci --all", "bash big.sh", "env MODE=x bin/ci"} {
+		f, project, mode, _ := deniedCommand("cd wrapper && "+cmd, filepath.Dir(dir))
+		if f == nil || f.Run != cmd || project != "wrapper" || mode != "deny" {
+			t.Errorf("%s: %+v %s %s", cmd, f, project, mode)
+		}
+	}
+	for _, cmd := range []string{"bin/ci --help", "takt run -- bin/ci", "bin/city"} {
+		if f, _, _, _ := deniedCommand(cmd, dir); f != nil {
+			t.Errorf("%s: %+v", cmd, f)
+		}
+	}
+}
