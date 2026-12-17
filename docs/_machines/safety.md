@@ -65,7 +65,7 @@ Takt does not install missing host tools or enable a VM to satisfy a request.
 
 By default on Linux and Windows (and on a Mac with `--whole-machine`), Takt runs for the whole machine, as an unprivileged account of its own, `takt`: it runs the services and the jobs, and owns Takt's state, caches and programs. Jobs don't run as you, so a job can't read your home. The person who installed Takt is in the group `takt`, which lets them reach the coordinator's socket, deploy builds and restart Takt's services; `sudo takt system add-user <name>` adds someone else.
 
-A `--here` job does run as you, in your checkout: on Linux and macOS the installer adds a sudo rule for exactly that. On a Windows system install a `--here` job is refused, since a service account can't act as you. `--user` installs Takt for you alone instead.
+A `--here` job does run as you, in your checkout: on Linux and macOS the installer adds a sudo rule for exactly that. On a Windows system install a `--here` job is refused, since a service account can't act as you. Use the standalone binary with `takt setup --user` for a per-user service.
 
 ## How jobs are bounded
 

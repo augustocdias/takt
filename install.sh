@@ -440,7 +440,7 @@ while [ $# -gt 0 ]; do
     --no-wizard) NO_WIZARD=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     coordinator) WIZARD_ARGS="$WIZARD_ARGS --coordinator"; ANSWERED=1; shift ;; # an older spelling
-    --user) echo "takt install: Takt installs for the whole machine now, so --user is gone; leave it out" >&2; exit 2 ;;
+    --user) echo "takt install: this installer does not accept --user. For per-user setup, download the binary and run takt setup --user" >&2; exit 2 ;;
     *) echo "takt install: unknown argument $1 (--join <code>, --fleet <name>, --coordinator, --yes, --name <name>, --no-agents, --no-wizard, --dry-run)" >&2; exit 2 ;;
   esac
 done

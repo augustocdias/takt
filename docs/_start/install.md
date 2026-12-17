@@ -91,6 +91,9 @@ curl -fsSL https://takt.now/install | sh -s -- --join <code>           # join wi
 
 ## Linux notes
 
+For a per-user installation on Linux, download the [release binary](https://github.com/crmne/takt/releases/latest) for your architecture, place it on your PATH as `takt` and run `takt setup --user` as your login user. The shell installer sets up a machine service and does not accept `--user`.
+
+
 The `takt` package depends on Docker, Git and bubblewrap, and recommends buildx and Compose, so the installer brings them (Debian 12 has no buildx package: install Docker's own there), and starts Docker where it isn't running (Fedora, openSUSE and Arch don't start it). Docker's own packages (`docker-ce` with its buildx and compose plugins) satisfy it too. On Arch the installer upgrades the system with Takt (`pacman -Syu`), as Arch expects; on Omarchy, which wants its own update command for that, it installs Takt alone.
 
 | Situation | What to know |

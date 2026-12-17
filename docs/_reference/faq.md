@@ -53,7 +53,7 @@ Only join machines and run projects you trust. The details: [Run Takt safely](/s
 
 ## Does it need anyone logged in?
 
-No, on Linux and Windows: by default Takt runs as a machine-level service that starts at boot. A Mac runs macOS VMs only from a login, so there Takt installs for you and starts at your login; `--whole-machine` starts it at boot, for Linux container jobs only. `--user` installs it for you alone, and then it starts once you log in (on Linux, at boot through lingering).
+No, on Linux and Windows: by default Takt runs as a machine-level service that starts at boot. A Mac runs macOS VMs only from a login, so there Takt installs for you and starts at your login; `--whole-machine` starts it at boot, for Linux container jobs only. Running `takt setup --user` with the standalone binary sets it up for you alone, and then it starts once you log in (on Linux, at boot through lingering).
 
 ## Does Takt replace CI or a merge queue?
 
