@@ -1,0 +1,30 @@
+name: Worker
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - internal/worker/**
+      - internal/install/**
+      - internal/paths/**
+      - go.mod
+      - go.sum
+      - .github/workflows/worker.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  worker:
+    # Match the release runner's filesystem and systemd environment.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test ./internal/worker
