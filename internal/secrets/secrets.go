@@ -132,7 +132,7 @@ func Redact(text string, values []string) string {
 func RedactTail(text string, values []string, limit int) string {
 	var masked []bool
 	for _, v := range values {
-		if len(v) < 4 {
+		if len(v) == 0 {
 			continue
 		}
 		for off, end := 0, 0; off < len(text); {
@@ -151,7 +151,7 @@ func RedactTail(text string, values []string, limit int) string {
 			off = start + 1
 		}
 	}
-	cut := max(0, len(text)-limit)
+	cut := len(text) - min(len(text), max(limit, 0))
 	text = text[cut:]
 	if masked == nil {
 		return text

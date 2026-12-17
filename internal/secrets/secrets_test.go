@@ -48,3 +48,21 @@ func TestSealAndOpenAndWrongKeyFails(t *testing.T) {
 		t.Fatalf("unexpected redaction result: %q", redacted)
 	}
 }
+
+func TestRedactTailMasksValuesCrossingTheCut(t *testing.T) {
+	for _, test := range []struct {
+		text   string
+		values []string
+		limit  int
+		want   string
+	}{
+		{"token abc", []string{"abc", ""}, 9, "token [REDACTED]"},
+		{"before cross-line xyz", []string{"cross-line", "xyz"}, 7, "[REDACTED] [REDACTED]"},
+		{"abcdefghi", []string{"defghi", "abcdef", "abc"}, 9, "[REDACTED]"},
+		{"abcdefghijk", nil, 3, "ijk"},
+	} {
+		if got := RedactTail(test.text, test.values, test.limit); got != test.want {
+			t.Fatalf("got %q, want %q", got, test.want)
+		}
+	}
+}

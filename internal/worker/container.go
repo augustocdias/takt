@@ -343,7 +343,10 @@ func buildImage(ctx context.Context, repoRoot, repoID string, c *model.Container
 	// output through `| tail` saw only BuildKit's last lines, even when
 	// every step came from the cache. One line says the image is ready;
 	// a failed build prints everything.
-	log := &buildLog{values: slices.Collect(maps.Values(secrets))}
+	log := &buildLog{}
+	for _, name := range c.BuildSecrets {
+		log.values = append(log.values, secrets[name])
+	}
 	start := time.Now()
 	cmd := exec.CommandContext(ctx, dockerBin(), args...)
 	cmd.Env = append(dockerEnv(), secretEnv...)
@@ -408,7 +411,6 @@ func (b *buildLog) Write(p []byte) (int, error) {
 			break
 		}
 		b.line(string(b.partial[:i]))
-
 		b.partial = b.partial[i+1:]
 	}
 	if len(b.partial) > buildLogMax {
