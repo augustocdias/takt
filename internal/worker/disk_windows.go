@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/windows"
 	"takt.now/takt/internal/paths"
 )
 
@@ -28,6 +29,22 @@ func newTidyEnv(_ context.Context, root string, measure bool) *tidyEnv {
 
 func (e *tidyEnv) steps() []tidyStep {
 	return []tidyStep{{"checkouts", e.checkoutItems}, {"mirrors", e.mirrorItems}, {"caches", e.cacheItems}, {"leftovers", e.leftoverItems}}
+}
+
+// For cleanup, protect any process with the runner's PID, including
+// inaccessible processes and runners installed under a different name.
+func checkoutRunnerAlive(dir, _ string, _ int) bool {
+	pid := readPIDFile(dir)
+	if pid <= 0 {
+		return false
+	}
+	h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
+	if err != nil {
+		return err != windows.ERROR_INVALID_PARAMETER
+	}
+	defer windows.CloseHandle(h)
+	status, err := windows.WaitForSingleObject(h, 0)
+	return err != nil || status != windows.WAIT_OBJECT_0
 }
 
 // statDisk is the free and total bytes of the disk path is on, and that

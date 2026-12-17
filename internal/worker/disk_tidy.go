@@ -56,16 +56,19 @@ func lockFile(path string) func() {
 // checkout goes checkoutMaxAge after the job ended and a runtime directory
 // jobRecordMaxAge after, sooner under pressure, least recently used first.
 // Never while an attempt of the job runs, nor within recentlyUsed of its end.
-func (e *tidyEnv) checkoutItems(context.Context) []tidyItem {
+func (e *tidyEnv) checkoutItems(ctx context.Context) []tidyItem {
 	type job struct {
 		ended   time.Time // when its last attempt wrote its result
 		running bool
 		dirs    []string // its attempts' runtime directories
 	}
 	jobs := map[string]*job{}
-	attempts, _ := os.ReadDir(e.jobs)
+	attempts, err := os.ReadDir(e.jobs)
+	if err != nil && !os.IsNotExist(err) {
+		return nil // Never mistake unreadable records for orphaned checkouts.
+	}
 	for _, a := range attempts {
-		id, _, ok := splitAttemptKey(a.Name())
+		id, attempt, ok := splitAttemptKey(a.Name())
 		info, err := a.Info()
 		if !ok || err != nil || !a.IsDir() {
 			continue
@@ -79,10 +82,23 @@ func (e *tidyEnv) checkoutItems(context.Context) []tidyItem {
 		j.dirs = append(j.dirs, dir)
 		if res, err := os.Stat(filepath.Join(dir, "result.json")); err == nil {
 			j.ended = latest(j.ended, res.ModTime())
-		} else if e.now.Sub(info.ModTime()) < jobRecordMaxAge {
-			j.running = true // no result yet; one this old is a runner that died
+		} else if !os.IsNotExist(err) {
+			j.running = true
 		} else {
-			j.ended = latest(j.ended, info.ModTime())
+			// Cancellation can stop the runner before it writes a result.
+			// A missing pid is ambiguous during startup. Keep that case for
+			// the full record lifetime, and check live runners even then.
+			used := info.ModTime()
+			if log, err := os.Stat(filepath.Join(dir, "output.log")); err == nil {
+				used = latest(used, log.ModTime())
+			} else if !os.IsNotExist(err) {
+				j.running = true
+			}
+			if e.now.Sub(used) < recentlyUsed || (readPIDFile(dir) <= 0 && e.now.Sub(used) < jobRecordMaxAge) ||
+				checkoutRunnerAlive(dir, id, attempt) {
+				j.running = true
+			}
+			j.ended = latest(j.ended, used)
 		}
 	}
 
@@ -95,11 +111,20 @@ func (e *tidyEnv) checkoutItems(context.Context) []tidyItem {
 			expired: e.now.Sub(used) > maxAge,
 			remove:  func(ctx context.Context) error { return removeCache(ctx, path) }})
 	}
+	// A container can outlive a terminated runner. Protect the record
+	// too, so the next pass still knows about the attempt.
+	_, mounted, err := e.liveMounts(ctx)
+	if err != nil {
+		return nil
+	}
 	repos, _ := os.ReadDir(filepath.Join(e.root, "worktrees"))
 	for _, r := range repos {
+		if !r.IsDir() {
+			continue
+		}
 		repo := filepath.Join(e.root, "worktrees", r.Name())
 		checkouts, _ := os.ReadDir(repo)
-		if r.IsDir() && len(checkouts) == 0 {
+		if len(checkouts) == 0 {
 			_ = os.Remove(repo)
 			continue
 		}
@@ -109,7 +134,14 @@ func (e *tidyEnv) checkoutItems(context.Context) []tidyItem {
 				continue
 			}
 			used := info.ModTime()
-			if j := jobs[sanitizeUnit(c.Name())]; j != nil {
+			j := jobs[sanitizeUnit(c.Name())]
+			if inUse(filepath.Join(repo, c.Name()), mounted) {
+				if j != nil {
+					j.running = true
+				}
+				continue
+			}
+			if j != nil {
 				if j.running {
 					continue
 				}
@@ -327,17 +359,13 @@ func inUse(path string, mounted map[string]bool) bool {
 	return false
 }
 
-// cacheItems: each project's caches in the cache dir, and the volumes its
-// image declares. Unused for projectCacheMaxAge they go; under pressure
-// the least recently used go first. A cargo target dir from before there
-// was one per project goes once the project has its one.
-func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
+func (e *tidyEnv) liveMounts(ctx context.Context) ([]dContainer, map[string]bool, error) {
 	mounted := map[string]bool{}
 	var ctrs []dContainer
 	if e.docker != nil {
 		var err error
 		if ctrs, err = e.docker.Containers(ctx); err != nil {
-			return nil // can't tell what running jobs mount
+			return nil, nil, err // can't tell what running jobs mount
 		}
 		for _, c := range ctrs {
 			if c.running() || c.State == "created" { // created: about to run
@@ -346,6 +374,18 @@ func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
 				}
 			}
 		}
+	}
+	return ctrs, mounted, nil
+}
+
+// cacheItems: each project's caches in the cache dir, and the volumes its
+// image declares. Unused for projectCacheMaxAge they go; under pressure
+// the least recently used go first. A cargo target dir from before there
+// was one per project goes once the project has its one.
+func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
+	ctrs, mounted, err := e.liveMounts(ctx)
+	if err != nil {
+		return nil
 	}
 	var out []tidyItem
 	projectUse := map[string]time.Time{}

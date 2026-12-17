@@ -91,7 +91,9 @@ Everything Takt keeps can be rebuilt, and Takt removes it again:
 | Images in the coordinator's registry | beyond each project's newest three | images a queued or running job needs, and any pushed in the last 30 minutes |
 | The coordinator's copy of a repository's snapshots | 14 days with no job | |
 
-Takt keeps at least 15% of each disk it writes to free, and its own files under a quarter of it. When a disk falls short, the worker tidies at once (it looks every 5 minutes, and before each job) and removes whatever of Takt's was used least recently, whatever kind it is, until the disk is back within budget. Nothing a running job uses goes, and nothing used in the last 10 minutes. Docker's build cache, which other builds on the machine share, goes in the same order, but only to free space.
+A canceled job can leave a checkout without a final result. Takt checks for a live runner and container mounts before reclaiming it. A live retry protects the whole checkout. If the runner never recorded a process ID, Takt waits up to a week before treating the attempt as abandoned.
+
+Takt aims to keep at least 15% of each disk it writes to free and its own removable files under a quarter of it. When a disk falls short, the worker tidies at once (it looks every 5 minutes, and before each job) and removes whatever of Takt's was used least recently, whatever kind it is, until the disk is back within budget. Nothing a running job uses goes, and nothing used in the last 10 minutes. Docker's build cache, which other builds on the machine share, goes in the same order, but only to free space.
 
 Takt never touches Docker images or volumes that aren't its own, nor folders in its cache dir that aren't its own: the event log names those when a disk stays short. A machine with less than 5% of its disk free takes no new job until it has more. `TAKT_CACHE_DIR` moves the cache to a bigger disk.
 

@@ -65,6 +65,10 @@ func tartUseMarker(root, ref string) string {
 
 // --- Disks ----------------------------------------------------------------
 
+func checkoutRunnerAlive(dir, id string, attempt int) bool {
+	return isDetachedRunnerAlive(dir, id, attempt)
+}
+
 // statDisk is the free and total bytes of the disk path is on, and that
 // disk's device number.
 func statDisk(path string) (free, size uint64, dev string, ok bool) {

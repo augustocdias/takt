@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -199,5 +200,56 @@ func TestCachePreviewKeepsEmptyDirectories(t *testing.T) {
 	_ = e.cacheItems(context.Background())
 	if _, err := os.Stat(project); err != nil {
 		t.Fatalf("preview removed an empty project directory: %v", err)
+	}
+}
+
+func TestCancelledCheckoutChecksRunnerAndMounts(t *testing.T) {
+	now := time.Now()
+	e := &tidyEnv{now: now, root: t.TempDir(), jobs: t.TempDir(), cacheDisk: fakeDisk(gb, 100*gb, gb)}
+	id := "20261214-220642-ca02c8f4"
+	work := filepath.Join(e.root, "worktrees", "repo", id)
+	record := filepath.Join(e.jobs, id+"-r0")
+	for _, dir := range []string{work, record} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := now.Add(-2 * time.Hour)
+	pid := func(n int) {
+		if err := os.WriteFile(filepath.Join(record, "pid"), []byte(strconv.Itoa(n)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{work, record} {
+			if err := os.Chtimes(path, old, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	assertProtected := func() {
+		t.Helper()
+		if got := e.checkoutItems(t.Context()); len(got) != 0 {
+			t.Fatalf("exposed %v", names(got))
+		}
+	}
+	pid(os.Getpid())
+	assertProtected()
+	pid(2147483647)
+	e.docker = &fakeDocker{containers: []dContainer{{State: "running", Binds: []string{work}}}}
+	assertProtected()
+	e.docker = nil
+	if err := os.WriteFile(filepath.Join(record, "output.log"), []byte("last line"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	pid(2147483647)
+	assertProtected()
+	e.now = now.Add(11 * time.Minute)
+	if got := e.checkoutItems(t.Context()); len(got) != 2 {
+		t.Fatalf("expected checkout and record, got %v", names(got))
+	}
+	runTidy(t.Context(), []tidyStep{{"checkouts", e.checkoutItems}}, &bytes.Buffer{})
+	for _, path := range []string{record, work} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("left %s: %v", path, err)
+		}
 	}
 }
