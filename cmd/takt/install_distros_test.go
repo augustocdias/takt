@@ -256,6 +256,10 @@ func TestInstallScriptOnWindowsPointsToPowerShell(t *testing.T) {
 // into /usr/local/bin, which every shell has on its PATH.
 func TestInstallScriptOnAMac(t *testing.T) {
 	env, log := fakeSystem(t, "", "Darwin", "arm64")
+	// An empty folder stands in for /usr/local/bin, whose takt on this
+	// machine (an archive install, say) would change the run.
+	dir := filepath.Join(t.TempDir(), "bin")
+	env = append(env, "TAKT_INSTALL_DIR="+dir)
 	out, ok := runInstall(t, env, "--dry-run")
 	if !ok || !strings.Contains(out, "Installing Takt on macOS, with Homebrew") || !strings.Contains(out, "+ brew install crmne/tap/takt") {
 		t.Errorf("brew: ok=%v\n%s", ok, out)
@@ -267,10 +271,7 @@ func TestInstallScriptOnAMac(t *testing.T) {
 	if err := os.Remove(filepath.Join(bin, "brew")); err != nil {
 		t.Fatal(err)
 	}
-	// An empty folder stands in for /usr/local/bin, whose takt on this
-	// machine (a whole-machine install's link, say) would change the run.
-	dir := filepath.Join(t.TempDir(), "bin")
-	out, ok = runInstall(t, append(env, "TAKT_INSTALL_DIR="+dir), "--dry-run")
+	out, ok = runInstall(t, env, "--dry-run")
 	if !ok || !strings.Contains(out, "from its release archive") || !strings.Contains(out, "/takt_"+installScriptVersion(t)+"_darwin_arm64.tar.gz") || !strings.Contains(out, " "+filepath.Join(dir, "takt")+"\n") || strings.Contains(out, "--from") {
 		t.Errorf("archive: ok=%v\n%s", ok, out)
 	}

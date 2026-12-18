@@ -404,10 +404,10 @@ find_brew() {
 }
 
 install_darwin() {
-  # A Takt installed from the release archive (a plain file in
-  # /usr/local/bin, where Homebrew's would be a link) stays so: Homebrew
+  # A Takt installed from the release archive (a plain file in the
+  # archive's folder, where Homebrew's would be a link) stays so: Homebrew
   # beside it would leave two.
-  if [ -z "${TAKT_FROM_DIR:-}${TAKT_RELEASE_URL:-}" ] && ! { [ -f /usr/local/bin/takt ] && [ ! -L /usr/local/bin/takt ]; } && find_brew; then
+  if [ -z "${TAKT_FROM_DIR:-}${TAKT_RELEASE_URL:-}" ] && ! { [ -f "$INSTALL_DIR/takt" ] && [ ! -L "$INSTALL_DIR/takt" ]; } && find_brew; then
     say "Installing Takt on macOS, with Homebrew"
     BIN="$(brew --prefix)/bin/takt"
     was "$BIN"
