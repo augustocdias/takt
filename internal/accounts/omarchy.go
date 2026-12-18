@@ -27,11 +27,11 @@ type usageRecord struct {
 
 // Do not treat an old reading or a network failure as an expired login.
 func (r usageRecord) needsLogin() bool {
-	return r.UsageStatusText == "Sign-in expired" || r.UsageStatusText == "Waiting for auth"
+	return r.UsageStatusText == "Sign-in expired"
 }
 
 func (r usageRecord) meter() cache {
-	c := cache{Failed: r.Stale || r.LimitsStale || r.needsLogin()}
+	c := cache{Failed: r.Stale || r.LimitsStale || r.needsLogin() || r.UsageStatusText == "Waiting for auth"}
 	fetched := max(r.FetchedAt, r.LimitsFetchedAt)
 	if fetched > 0 {
 		c.Updated = stamp(time.UnixMilli(fetched))
@@ -62,15 +62,23 @@ func (s store) omarchyUsage(a agent) (cache, bool) {
 	if read(filepath.Join(s.state, "usage", a.id+".json"), &r) != nil || len(r.Accounts) > 1 {
 		return cache{}, false
 	}
-	return r.meter(), true
+	c := r.meter()
+	c.expired = r.needsLogin()
+	return c, true
 }
 
 type omarchyRegistry struct {
 	Active, Seated string
 	Accounts       []struct {
-		ID, Label, Plan, Home, AccountID string
-		Primary                          bool
+		ID, Label, Plan, Home, AccountID, Email string
+		Primary                                 bool
 	}
+}
+
+// A profile label can outlive the account that occupied its home.
+// Compare locally without sending either address to the panel.
+func mismatchedLabel(label, email string) bool {
+	return email != "" && strings.Count(label, "@") == 1 && !strings.ContainsAny(label, " <>") && !strings.EqualFold(label, email)
 }
 
 func (s store) omarchyProfiles(a agent) (omarchyRegistry, bool) {
@@ -186,7 +194,9 @@ func (s store) omarchy(a agent) (Provider, bool) {
 		}
 		if profile.AccountID != "" && seen[profile.AccountID] > 1 {
 			acct.Warning = "Same sign-in as another profile. Shares its limits."
-
+		}
+		if a.id == "claude" && mismatchedLabel(profile.Label, profile.Email) {
+			acct.Warning = "Label differs from saved login. Use Add account for a different login."
 		}
 		view.Accounts = append(view.Accounts, acct)
 	}

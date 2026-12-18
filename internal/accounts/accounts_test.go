@@ -433,7 +433,7 @@ func TestOldReadingDiffersFromStaleSource(t *testing.T) {
 
 func TestOmarchyLoginStatus(t *testing.T) {
 	for status, want := range map[string]bool{
-		"Sign-in expired": true, "Waiting for auth": true,
+		"Sign-in expired": true, "Waiting for auth": false,
 		"Limits paused": false, "": false, "Network error": false,
 	} {
 		var r usageRecord

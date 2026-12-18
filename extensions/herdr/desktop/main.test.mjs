@@ -17,7 +17,7 @@ async function setup(props = {}, checking = false) {
   };
   const imports = {
     "gpui-kit": { View: class {}, div: null, svg: null, image: null, PathBuilder: null },
-    "gpui-base": { h_flex: null, v_flex: null, InputState: { new: () => ({ on() {}, value: () => "" }) }, Input: null },
+    "gpui-base": { Switch: null, h_flex: null, v_flex: null, InputState: { new: () => ({ on() {}, value: () => "" }) }, Input: null },
     "herdr": {
       layout:null, layouts:null, shared:null, appHome:null, readTextFile:null, closeOverlay:null,
       checking: () => checking,
@@ -335,6 +335,7 @@ test("sign-in opens a terminal only for the selected space and a current account
   const {view, host, commands, cx, tasks} = await setup({view: "accounts"});
   const row = view.data.rows[0];
   commands.length = 0;
+  view.manage("login", row);
   row.reauth = true;
   host.name = "different";
   view.manage("login", row);
@@ -361,6 +362,7 @@ test("account actions target the current space with fixed argv", async () => {
   const row = view.data.rows[0];
   for (const provider of ["codex","grok","claude","pi","copilot","agy","cursor","amp","opencode"]) {
     row.provider = provider;
+    row.reauth = true;
     for (const action of ["login","remove"]) {
       view.manage(action,row);
       assert.deepEqual(commands.at(-1), ["tab.new","s1","takt","accounts","manage",action,provider,"Work"]);
@@ -370,6 +372,7 @@ test("account actions target the current space with fixed argv", async () => {
   assert.deepEqual(commands.at(-1), ["tab.new","s1","takt","accounts","manage"]);
   const n=commands.length;
   row.switch=false;
+  row.highlight=true;
   view.manage("remove",row);
   view.manage("other",row);
   assert.equal(commands.length,n);

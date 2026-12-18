@@ -94,6 +94,21 @@ func Manage(action, providerID, id string) error {
 		for _, p := range reg.Accounts {
 			if p.ID == id {
 				found = true
+				if action == "login" && a.id == "claude" && mismatchedLabel(p.Label, p.Email) {
+					fmt.Println("This profile’s label differs from its saved Claude login.")
+					fmt.Print("Type add for a different login, or renew to keep the saved login > ")
+					line, err := input.ReadString('\n')
+					if err != nil {
+						return err
+					}
+					switch strings.TrimSpace(line) {
+					case "add":
+						return Manage("add", a.id, "")
+					case "renew":
+					default:
+						return errors.New("sign-in cancelled")
+					}
+				}
 				home = p.Home
 				if p.Primary {
 					home = s.homeFor(a, profile{})

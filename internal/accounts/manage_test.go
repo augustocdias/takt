@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http/httptest"
 	"os"
@@ -122,5 +123,40 @@ func TestManageOmarchyConfirmation(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(s.home, "result")); string(b) != "add claude\nremove --yes --agent claude work\n" {
 		t.Fatal("wrong helper arguments")
+	}
+}
+
+func TestStaleClaudeLabelKeepsIdentityPrivate(t *testing.T) {
+	s := sandbox(t)
+	dir := filepath.Join(s.state, "accounts")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "claude.json"), []byte(`{"active":"main","accounts":[{"id":"main","label":"old@example.invalid","email":"actual@example.invalid","primary":true},{"id":"work","label":"Work"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	v := list(t, "claude", false)
+	b, err := json.Marshal(v)
+	if err != nil || strings.Contains(string(b), "@") || !strings.Contains(v.Accounts[0].Warning, "Add account") || v.Accounts[0].Reauth {
+		t.Fatal("incorrect mismatch guidance or private data")
+	}
+}
+
+func TestSingleProfileExpiry(t *testing.T) {
+	s := sandbox(t)
+	dir := filepath.Join(s.state, "usage")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, provider := range []string{"grok", "cursor", "copilot", "opencode"} {
+		for status, want := range map[string]bool{"Sign-in expired": true, "Waiting for auth": false, "Limits paused": false, "": false} {
+			data := fmt.Sprintf(`{"fetchedAt":%d,"usageStatusText":%q,"limits":[{"label":"Weekly","percent":0}]}`, time.Now().UnixMilli(), status)
+			if err := os.WriteFile(filepath.Join(dir, provider+".json"), []byte(data), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if list(t, provider, false).Accounts[0].Reauth != want {
+				t.Fatalf("%s %q", provider, status)
+			}
+		}
 	}
 }

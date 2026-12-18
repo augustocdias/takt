@@ -82,6 +82,7 @@ func (u Usage) fresh(now time.Time) bool {
 }
 
 type cache struct {
+	expired bool
 	Usage
 	Checked string `json:"checked"`
 	Failed  bool   `json:"failed,omitempty"`
@@ -111,8 +112,14 @@ func (s store) collect(ctx context.Context, a agent, p profile, force bool) Acco
 	c := s.cached(a, p.ID)
 	now := time.Now()
 	if p.ID == "primary" {
-		if x, ok := s.omarchyUsage(a); ok && instant(x.Updated).After(instant(c.Updated)) {
-			c = x
+		if x, ok := s.omarchyUsage(a); ok {
+			if instant(x.Updated).After(instant(c.Updated)) {
+				c = x
+			}
+			if x.expired && (!c.fresh(now) || c.Failed) {
+				c.expired = true
+				c.Failed = true
+			}
 		}
 	}
 	canProbe := a.id == "codex" || a.id == "agy"
@@ -131,6 +138,7 @@ func (s store) collect(ctx context.Context, a agent, p profile, force bool) Acco
 					c.Checked = stamp(now)
 					c.Failed = err != nil || !v.clean()
 					if !c.Failed {
+						c.expired = false
 						v.Updated = c.Checked
 						c.Usage = v
 					}
@@ -142,6 +150,7 @@ func (s store) collect(ctx context.Context, a agent, p profile, force bool) Acco
 		}
 	}
 	acct := c.account(p.ID, p.ID, now)
+	acct.Reauth = c.expired && c.Failed && p.Bin == ""
 	if len(acct.Windows) == 0 {
 		switch a.id {
 		case "claude":

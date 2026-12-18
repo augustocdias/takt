@@ -10,6 +10,17 @@ article{background:var(--surface);padding:14px;border:1px solid var(--line);bord
 button,select{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:6px;padding:5px 9px;background:var(--bg);color:inherit;cursor:pointer}
 button:hover,select:hover{border-color:var(--muted)}.actions{margin-top:10px;gap:6px}.meter{display:grid;grid-template-columns: minmax(0,1fr) 35% 44px;align-items:center;gap:8px;margin-top:8px;font-size:13px;font-variant-numeric:tabular-nums}
 progress{width:100%;height:10px}#message{position:sticky;top:0;background:var(--bg);padding:8px 0}strong{color:light-dark(#ad4112,#ff9659)}
+h2 label{display:flex;align-items:center;gap:6px;cursor:pointer}
+input[type=checkbox]{appearance:none;margin:0;width:28px;height:16px;background:var(--muted);border-radius:8px;cursor:pointer}
+input[type=checkbox]:checked{background:light-dark(#097347,#73d6a4)}
+input[type=checkbox]:before{display:block;content:"";margin:2px;width:12px;height:12px;background:var(--surface);border-radius:50%}
+input[type=checkbox]:checked:before{transform:translateX(12px)}
+.actions:empty{display:none}
+.remove{float:right;padding:0;width:25px;height:25px;font:18px/1 system-ui;opacity:0;color:var(--muted);border:0}
+article:hover .remove,.remove:focus-visible{opacity:1}
+.remove:disabled{cursor:default;color:var(--line)}
+.remove:enabled:hover{color:light-dark(#ab3316,#ff9260)}
+@media(hover:none){.remove{opacity:1}}
 </style>
 <header><h1><strong>⁄⁄⁄⁄</strong> takt &nbsp; Accounts</h1><a href="http://127.0.0.1:7742/">Fleet</a></header>
 <p id="message" role="status"></p>
@@ -48,6 +59,9 @@ function render(data){
  }
  for(const a of p.accounts){
  const card=el('article',''),active=p.active===a.id;
+ const remove=el('button','×');remove.className='remove';remove.disabled=active||!p.switchable;
+ remove.title=remove.disabled?'Switch to another profile before removing this one':'Remove account…';
+ remove.setAttribute('aria-label','Remove '+a.name);remove.onclick=()=>change('remove',p.id,a.id);card.append(remove);
  card.append(el('b',a.name),el('small',[a.plan,active?'Selected':''].filter(Boolean).map(s=>' · '+s).join('')));
  for(const w of a.windows||[]){
  const row=el('div','');row.className='meter';const bar=el('progress','');bar.max=100;bar.value=w.used;
@@ -58,8 +72,7 @@ function render(data){
  const actions=el('div','');actions.className='actions';
  function button(title,action){const b=el('button',title);b.onclick=()=>{if(action!=='use'||confirm('Switch to '+a.name+'? '+p.impact))change(action,p.id,a.id)};actions.append(b)}
  if(!active&&p.switchable&&!a.reauth)button('Switch','use');
- button('Sign in again','login');
- if(!active&&p.switchable)button('Remove','remove');
+ if(a.reauth)button('Sign in again','login');
  card.append(actions);fragment.append(card)
  }
  }

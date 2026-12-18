@@ -137,11 +137,11 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
   If new usage is unavailable, you’ll see saved limits with a warning.
   The desktop panel reads the host’s account data every ten seconds.
   Providers may refresh their own limits less often.
-- **Add account** starts setup on the selected host. **Remove** requires
-  typing the inactive profile’s ID in a terminal. Omarchy removes the
+- **Add account** starts setup on the selected host. Hover over the
+  profile icon to reveal **Remove**. Confirm by typing the inactive profile’s ID in a terminal. Omarchy removes the
   saved login. Takt-managed profile files stay on disk.
-- **Sign in again** opens a terminal in the selected space, even when
-  usage is current. For Codex and Grok, enter the device code at the
+- **Sign in again** appears only when the host reports an expired login.
+  It opens a terminal in the selected space. For Codex and Grok, enter the device code at the
   address printed in the terminal. The provider must allow device login.
   Claude may open a browser on the host. Pi uses `/login`. Custom
   launchers handle their own sign-ins. The panel reads usage from the
@@ -192,7 +192,7 @@ before confirming. In the terminal, **y** confirms and **n** cancels.
 The panel never restarts a conversation. A provider with a shared sign-in
 can affect existing sessions, so read the displayed warning.
 
-Automatic switching starts off. Where supported, choose **Auto switch**
+Automatic switching starts off. Where supported, choose the **Auto** toggle
 on the provider's first row or press **a** there, then confirm. It stays
 within that provider. See [Agent accounts]({{ '/accounts/' | relative_url }}) to add profiles,
 choose their order and understand when Takt can switch.

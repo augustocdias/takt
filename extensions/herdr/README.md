@@ -101,12 +101,13 @@ The visible desktop pane checks Fleet every two seconds and Accounts
 every ten. Refreshes never overlap or run over a confirmation. Provider
 rate limits and usage caches are independent of this timer.
 
-All measured profiles have a **Sign in again** action. On an expired
-Omarchy login it replaces **Switch**. **Add account**, **Remove** and
+**Sign in again** replaces **Switch** only for an explicitly expired
+login. Hover over the provider icon to reveal **Remove**. Switch away
+from the selected account before removing it. **Add account**, **Remove** and
 **Sign in again** run `takt accounts manage` in a terminal on the
 selected host. Herdr never sends login output to the mod. Device codes
 stay in the terminal. Some providers open a browser on the host.
-**Auto switch** is a checkbox with confirmation on the first measured
+**Auto** is a switch with confirmation on the first measured
 profile. Takt skips duplicate Omarchy identities without sending
 account UUIDs to Herdr or the browser. The browser management page
 also lists unmetered profiles so they can be repaired.

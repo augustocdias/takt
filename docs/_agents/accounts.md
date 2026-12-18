@@ -85,7 +85,11 @@ Takt never sets a different operating system home to simulate a sign-in.
 
 In Herdr Desktop, open **Accounts** on the connected host. **Add account**
 opens a terminal there. Choose the provider and follow its prompts.
-**Sign in again** renews the selected profile. **Remove** asks you to
+**Sign in again** appears only for an expired login. It renews the
+existing identity. If the saved login differs from an old Claude profile
+label, choose **Add account** to use a different identity.
+Hover over the provider icon in Herdr or the profile card in the browser
+to reveal **Remove**. It asks you to
 type the inactive profile’s ID. Takt keeps its profile files on disk.
 For Omarchy-managed accounts, removal deletes that saved login.
 

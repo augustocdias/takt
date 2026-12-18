@@ -1,7 +1,7 @@
 // The selected space is the only machine selector. Never retry a remote
 // command on the client or move a pending confirmation to a different host.
 import { View, div, svg, image, PathBuilder } from "gpui-kit";
-import { h_flex, v_flex, InputState, Input } from "gpui-base";
+import { h_flex, v_flex, InputState, Input, Switch } from "gpui-base";
 import { layout, layouts, shared, appHome, readTextFile, closeOverlay, panes, run, checking, exec, props as currentProps, spaces, theme, window } from "herdr";
 
 const views = ["fleet", "accounts"];
@@ -562,7 +562,7 @@ export default class Takt extends View {
     this.expanded = new Set();
     this.host = host;
     this.view = view;
-    this.pending = this.data = this.problem = this.notice = this.login = null;
+    this.pending = this.data = this.problem = this.notice = this.login = this.accountHover = null;
     this.busy = false;
     this.due = 0;
     this.token++;
@@ -652,7 +652,7 @@ export default class Takt extends View {
     if (action !== "add") {
       if (!["login","remove"].includes(action) || !this.data.rows.includes(r) || !providers.includes(r.provider) ||
           typeof r.account !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$/.test(r.account) || r.account === "next" ||
-          (action === "remove" && !r.switch && (!r.reauth || r.highlight))) return;
+          (action === "login" && r.reauth !== true) || (action === "remove" && (r.highlight || (!r.switch && !r.reauth)))) return;
       argv.push(action, r.provider, r.account);
       name = action === "login" ? "Sign in again" : "Remove account";
     }
@@ -936,27 +936,42 @@ export default class Takt extends View {
     const editable = !this.demo && !this.data.demo && !this.busy && !this.pending;
     const item = v_flex().flex_none().gap(5).py(13).border_b(1).border_color(t.border);
     const top = h_flex().items_center().gap(8);
-    if (icon === "codex") top.child(image("icons/codex.svg").size(21));
-    else if (provider) top.child(svg("icons/" + icon + ".svg").size(21).text_color(tint));
+    if (provider) {
+      const key = r.provider + "/" + r.account;
+      const removable = !r.highlight && (r.switch || r.reauth);
+      const avatar = h_flex().id("avatar-" + key).size(22).flex_none().items_center().justify_center();
+      if (editable) {
+        avatar.on_hover((over,cx) => {
+          if (over) this.accountHover = key;
+          else if (this.accountHover === key) this.accountHover = null;
+          cx.notify();
+        }).tooltip(removable ? "Remove account…" : "Switch to another profile before removing this one");
+        if (removable) avatar.cursor_pointer().on_click(() => this.manage("remove",r));
+      }
+      if (editable && this.accountHover === key)
+        avatar.child(div().text_size(20).text_color(removable ? t.amber : t.muted).child("×"));
+      else if (icon === "codex") avatar.child(image("icons/codex.svg").size(21));
+      else avatar.child(svg("icons/" + icon + ".svg").size(21).text_color(tint));
+      top.child(avatar);
+    }
     top.child(v_flex().min_w(0).flex_1()
       .child(label(r.title).text_size(13.5).font_semibold())
       .when(!!r.subtitle, e => e.child(label(r.subtitle).text_size(12).text_color(t.muted))));
-    if (r.badge) top.child(label(r.badge).text_size(11.5).font_medium().text_color(r.highlight ? t.green : t.muted));
+    if (editable && typeof r.auto === "boolean") {
+      const rail = h_flex().w(25).h(14).px(2).rounded(7).items_center().bg(r.auto ? t.green : t.muted);
+      if (r.auto) rail.justify_end();
+      rail.child(div().size(10).rounded(5).bg(t.surface));
+      top.child(Switch.new("auto-" + r.provider).checked(r.auto).accessibility_label("Auto switch " + r.title)
+        .cursor_pointer().tooltip("Auto switch at the usage limit").on_change((_,cx) => this.ask(r,true,cx))
+        .child(h_flex().items_center().gap(5).text_size(11.5).text_color(t.muted).child("Auto").child(rail)));
+    }
+    if (r.badge && !r.reauth) top.child(label(r.badge).text_size(11.5).font_medium().text_color(r.highlight ? t.green : t.muted));
     if (editable && r.reauth) top.child(button("reauth-" + i, "Sign in again", () => this.manage("login",r), t).bg(t.raised));
     else if (editable && r.switch) top.child(button("switch-" + i, "Switch", cx => this.ask(r, false, cx), t).bg(t.raised));
     item.child(top);
     for (const m of r.meters ?? []) item.child(meter(m, tint, slim, t));
     if (r.detail) item.child(label(r.detail).tooltip(r.hint || r.detail).text_size(12).text_color(t.muted));
     if (r.warning) item.child(div().text_size(12).text_color(t.amber).child(r.warning));
-    if (editable) {
-      const actions = h_flex().items_center().text_color(t.muted);
-      if (typeof r.auto === "boolean") actions.child(button("auto-" + i, (r.auto ? "☑" : "☐") + " Auto switch",
-        cx => this.ask(r, true, cx), t).tooltip(r.impact || "Switch when the current account reaches its limit"));
-      actions.child(div().flex_1());
-      if (!r.reauth) actions.child(button("login-" + i, "Sign in again", () => this.manage("login", r), t));
-      if (r.switch || (r.reauth && !r.highlight)) actions.child(button("remove-" + i, "Remove", () => this.manage("remove", r), t));
-      item.child(actions);
-    }
     return item;
   }
 
