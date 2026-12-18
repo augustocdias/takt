@@ -1,6 +1,7 @@
 # Takt on a Mac, as `takt setup` installs it there by default: LaunchAgents that start at login,
-# because macOS VMs (Tart) run only from a logged-in session. They run for `user`, whose Library
-# holds the state and cache unless `settings` moves them.
+# because macOS VMs (Tart) run only from a logged-in session. nix-darwin installs user agents for
+# system.primaryUser only, so they run for that user, whose Library holds the state and cache
+# unless `settings` moves them.
 self: {
   config,
   lib,
@@ -9,6 +10,7 @@ self: {
 }: let
   inherit (lib) mkEnableOption mkIf mkOption types;
   cfg = config.services.takt;
+  user = config.system.primaryUser;
   program = lib.getExe cfg.package;
   env =
     lib.optionalAttrs (cfg.settings.state != null) {TAKT_STATE_DIR = cfg.settings.state;}
@@ -36,16 +38,11 @@ in {
       defaultText = lib.literalExpression "takt.packages.\${system}.takt";
       description = "The takt package.";
     };
-    user = mkOption {
-      type = types.str;
-      example = "alice";
-      description = "The login user Takt runs for. launchd loads the agents for every user who logs in; only this user's keep running.";
-    };
     home = mkOption {
       type = types.str;
-      default = "/Users/${cfg.user}";
-      defaultText = lib.literalExpression "\"/Users/\${config.services.takt.user}\"";
-      description = "The user's home: its Library holds the worker's credential and the agents' logs.";
+      default = "/Users/${user}";
+      defaultText = lib.literalExpression "\"/Users/\${config.system.primaryUser}\"";
+      description = "`system.primaryUser`'s home: its Library holds the worker's credential and the agents' logs.";
     };
     settings = mkOption {
       description = "Where the per-user install keeps its files, passed to the agents as TAKT_STATE_DIR and TAKT_CACHE_DIR. Null keeps takt's own default in ~/Library. Set the same variables in your shell when you change them, so the CLI finds the coordinator.";
@@ -79,7 +76,7 @@ in {
       };
     };
     worker = {
-      enable = mkEnableOption "the Takt worker (`takt worker serve`) as a LaunchAgent. Join it once, as `user`, with the URL, pin and token from the line `takt join-command` prints: `takt worker join --url URL --pin PIN --token-file FILE`. TAKT_EXTERNAL_SERVICE keeps the join from installing a second agent";
+      enable = mkEnableOption "the Takt worker (`takt worker serve`) as a LaunchAgent. Join it once, as `system.primaryUser`, in a shell started after activation (it needs TAKT_EXTERNAL_SERVICE), with the URL, pin and token from the line `takt join-command` prints: `takt worker join --url URL --pin PIN --token-file FILE`. TAKT_EXTERNAL_SERVICE keeps the join from installing a second agent";
       path = mkOption {
         type = types.listOf types.package;
         default = with pkgs; [git tart];

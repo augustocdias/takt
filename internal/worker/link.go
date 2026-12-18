@@ -767,6 +767,9 @@ func uninstall(exe string) {
 		fmt.Fprintln(os.Stderr, "takt worker: "+n)
 	}
 	cancel()
+	if os.Getenv(ExternalServiceEnv) != "" {
+		return // the service is its manager's: without the credential it stays stopped
+	}
 	switch runtime.GOOS {
 	case "linux":
 		_ = os.Remove(filepath.Join(home, ".config", "systemd", "user", serviceName+".service"))
