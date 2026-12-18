@@ -54,6 +54,17 @@ in {
         };
       };
     };
+    devcontainer = mkOption {
+      type = types.nullOr (pkgs.formats.json {}).type;
+      default = null;
+      example = lib.literalExpression ''
+        {
+          image = "nixos/nix:2.36.1";
+          containerEnv.NIX_CONFIG = "experimental-features = nix-command flakes";
+        }
+      '';
+      description = "Written to /etc/takt/devcontainer.json: the image jobs run in when their project has no takt.yml image, devcontainer or Dockerfile. It must name an image; a build context outside the project never ships with the job.";
+    };
     coordinator = {
       enable = mkEnableOption "the Takt coordinator (`takt serve`) as a LaunchAgent";
       web = mkOption {
@@ -80,6 +91,9 @@ in {
 
   config = mkIf cfg.enable {
     environment.systemPackages = [cfg.package];
+    environment.etc."takt/devcontainer.json" = mkIf (cfg.devcontainer != null) {
+      source = (pkgs.formats.json {}).generate "takt-devcontainer.json" cfg.devcontainer;
+    };
     launchd.user.agents = lib.mkMerge [
       (mkIf cfg.coordinator.enable {
         takt-coordinator = agent "coordinator" ["serve" "--web=${cfg.coordinator.web}" "--link=${cfg.coordinator.link}"] [pkgs.git];

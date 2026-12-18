@@ -97,7 +97,7 @@ A complete set signs and notarizes; none ships the builds unsigned; an incomplet
 
 [`flake.nix`](flake.nix) builds `takt` from source ([`nix/package.nix`](nix/package.nix)) and offers a devshell (`nix develop`) with Go and the tools `script/check` uses. Its build version starts with `dev-`, which turns off the worker's self-update: Nix replaces the program, not Takt.
 
-The flake also exports a NixOS module ([`nix/nixos.nix`](nix/nixos.nix)) and a nix-darwin module ([`nix/darwin.nix`](nix/darwin.nix)). `services.takt.coordinator.enable` and `services.takt.worker.enable` turn each service on separately. On NixOS they run as system services under a `takt` account, as `takt setup` sets them up, and `services.takt.settings` is written to `/etc/takt/system.json`. On a Mac they run as LaunchAgents of the logged-in user, as a per-user install does.
+The flake also exports a NixOS module ([`nix/nixos.nix`](nix/nixos.nix)) and a nix-darwin module ([`nix/darwin.nix`](nix/darwin.nix)). `services.takt.coordinator.enable` and `services.takt.worker.enable` turn each service on separately. On NixOS they run as system services under a `takt` account, as `takt setup` sets them up, and `services.takt.settings` is written to `/etc/takt/system.json`. On a Mac they run as LaunchAgents of the logged-in user, as a per-user install does. `services.takt.devcontainer` writes `/etc/takt/devcontainer.json`, the image for projects without one.
 
 ```nix
 services.takt = {
