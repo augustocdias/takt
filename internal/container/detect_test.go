@@ -21,6 +21,7 @@ func write(t *testing.T, root, rel, body string) {
 }
 
 func TestDetectNothingMeansHost(t *testing.T) {
+	useDefaults(t)
 	c, err := Detect(t.TempDir(), "", "")
 	if err != nil || c != nil {
 		t.Fatalf("want nil, got %+v %v", c, err)
