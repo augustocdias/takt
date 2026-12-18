@@ -336,6 +336,12 @@ func TestDedupeKeyFollowsTheMachineDefault(t *testing.T) {
 	if dedupeKey(job(nix)) != dedupeKey(job(&model.Container{Source: "/etc/takt/devcontainer.json", Image: "nixos/nix"})) {
 		t.Fatal("jobs with the same machine default don't share a run")
 	}
+	// A Windows submitter's default, read by a coordinator on any OS.
+	winNix := &model.Container{Source: "C:/Users/alice/AppData/Roaming/takt/devcontainer.json", Image: "nixos/nix"}
+	winAlpine := &model.Container{Source: "C:/Users/alice/AppData/Roaming/takt/devcontainer.json", Image: "alpine"}
+	if dedupeKey(job(winNix)) == dedupeKey(job(winAlpine)) {
+		t.Fatal("jobs with different Windows machine defaults share a run")
+	}
 	project := &model.Container{Source: ".devcontainer/devcontainer.json", Image: "alpine"}
 	if dedupeKey(job(project)) != dedupeKey(job(nil)) {
 		t.Fatal("a project's container changed the key, though the snapshot already holds it")

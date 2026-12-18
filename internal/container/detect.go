@@ -87,9 +87,15 @@ var defaultDevcontainerPaths = func() []string {
 }
 
 // IsMachineDefault says whether c came from a machine default rather than
-// the project: only a default's Source is an absolute path.
+// the project: only a default's Source is an absolute path. The coordinator
+// may run another OS than the submitter, so both forms count, in the forward
+// slashes Detect writes: /etc/... and C:/Users/....
 func IsMachineDefault(c *model.Container) bool {
-	return c != nil && filepath.IsAbs(filepath.FromSlash(c.Source))
+	if c == nil {
+		return false
+	}
+	s := strings.ReplaceAll(c.Source, `\`, "/")
+	return strings.HasPrefix(s, "/") || len(s) > 2 && s[1] == ':' && s[2] == '/'
 }
 
 // defaultDevcontainer is the first default devcontainer that exists, or nil.
