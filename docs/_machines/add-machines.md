@@ -87,9 +87,11 @@ Everything Takt keeps can be rebuilt, and Takt removes it again:
 | Project images and canary builds | 7 days unused | |
 | Project caches and repository mirrors | 14 days unused | |
 | VM images a machine no longer needs | 30 days | |
-| A Rust project's cargo target dirs (one for each of its jobs running at once) | each trimmed every hour to 30 GB, or a tenth of the disk if that is less, least recently used first; one beyond the first goes whole after a day unused | anything built or used in the last 10 minutes, and never while a job uses it |
+| A Rust project's cargo target dirs (one for each of its jobs running at once) | each removed whole once it takes over 30 GB, or a tenth of the disk if that is less; one beyond the first goes whole after a day unused | anything used in the last 10 minutes, and never while a job uses it |
 | Images in the coordinator's registry | beyond each project's newest three | images a queued or running job needs, and any pushed in the last 30 minutes |
 | The coordinator's copy of a repository's snapshots | 14 days with no job | |
+
+Cargo never removes what it built, so a target dir keeps growing. Takt doesn't pick through it: once one is over its cap, the next cleanup that finds no job using it removes it whole, and that project's next build there starts cold, unless the project uses a shared compiler cache such as sccache.
 
 A canceled job can leave a checkout without a final result. Takt checks for a live runner and container mounts before reclaiming it. A live retry protects the whole checkout. If the runner never recorded a process ID, Takt waits up to a week before treating the attempt as abandoned.
 

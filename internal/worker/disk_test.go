@@ -496,7 +496,7 @@ func TestAFullDiskGetsBackWithinBudgetFromWhatIsTakts(t *testing.T) {
 		return filepath.Dir(filepath.Dir(dir))
 	}
 
-	busyTarget := fill("cache/busy-1/cargo-target", 115, 2*time.Hour)
+	busyTarget := fill("cache/busy-1/cargo-target", 40, 2*time.Hour) // under its cap, a tenth of the disk
 	_ = os.WriteFile(filepath.Join(root, "cache/busy-1", cargoTargetLockName), nil, 0o644)
 	idleTarget := fill("cache/idle-1/cargo-target", 30, 40*time.Minute)
 	mountedTarget := fill("cache/mounted-1/cargo-target", 30, 3*time.Hour)
@@ -601,48 +601,41 @@ func TestUnderPressureACargoTargetAJobHoldsStays(t *testing.T) {
 	}
 }
 
-// Under pressure a cargo target dir's build artifacts go by age, oldest
-// first, in step with everything else, down to what a build used minutes ago.
-func TestUnderPressureCargoArtifactsGoByAge(t *testing.T) {
+// A cargo target dir over its cap goes whole on any pass, with room or
+// not, but never while a job holds it.
+func TestACargoTargetOverItsCapGoesWhole(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "cache", "app")
-	c := newCargoTree(t, filepath.Join(dir, cargoTarget), "debug")
-	day := 24 * time.Hour
-	week := c.oldUnit("debug", "old", "1111111111111111", 1, nil, mb, 8*day)
-	hours := c.oldUnit("debug", "mid", "2222222222222222", 2, nil, mb, 2*time.Hour)
-	minutes := c.oldUnit("debug", "app", "3333333333333333", 3, nil, mb, 2*time.Minute)
-	// An image unused for 3 days goes between the week-old artifact and
-	// the two-hour-old one.
-	d := fakeDisk(1*gb, 100*gb, 0)
-	var order []string
-	image := tidyItem{what: "image", kind: tidyImages, disk: d, used: time.Now().Add(-3 * day), remove: func(context.Context) error {
-		order = append(order, "image")
-		if c.exists(week[0]) || !c.exists(hours[0]) {
-			t.Error("the image went out of order with the build artifacts")
-		}
-		return nil
-	}}
-	e := &tidyEnv{now: time.Now(), root: root, cacheDisk: d}
+	target := filepath.Join(dir, cargoTarget)
+	under := filepath.Join(dir, cargoTargetName(2))
+	for _, p := range []string{target, under} {
+		_ = os.MkdirAll(p, 0o755)
+		at := time.Now().Add(-time.Hour)
+		_ = os.Chtimes(p, at, at)
+	}
+	// On a 100 GB disk the cap is 10 GB.
+	e := &tidyEnv{now: time.Now(), root: root, cacheDisk: fakeDisk(90*gb, 100*gb, 0),
+		sizes: map[string]uint64{target: 11 * gb, under: 9 * gb}}
+	got := names(e.cacheItems(context.Background()))
+	if over := target + " (over its cap of 10 GB)"; !got[over] || got[under] {
+		t.Fatalf("listed %v", got)
+	}
+	release, err := filelock.LockShared(cargoTargetLock(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
 	var log bytes.Buffer
-	images := func(context.Context) []tidyItem {
-		if len(order) > 0 {
-			return nil // gone
-		}
-		return []tidyItem{image}
+	runTidy(context.Background(), []tidyStep{{list: e.cacheItems}}, &log)
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("a target a job holds went: %q", log.String())
 	}
-	runTidy(context.Background(), []tidyStep{{list: e.cargoTrimItems}, {list: images}}, &log)
-	for _, p := range append(week, hours...) {
-		if c.exists(p) {
-			t.Errorf("%s stayed under pressure\n%s", p, log.String())
-		}
+	release()
+	runTidy(context.Background(), []tidyStep{{list: e.cacheItems}}, &log)
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatalf("once free, the target over its cap stayed: %q", log.String())
 	}
-	for _, p := range minutes {
-		if !c.exists(p) {
-			t.Errorf("%s, built 2 minutes ago, went\n%s", p, log.String())
-		}
-	}
-	if len(order) != 1 || !strings.Contains(log.String(), "unused for 1 hour, to free space on the fake disk") {
-		t.Errorf("image removed %v; log %q", order, log.String())
+	if _, err := os.Stat(under); err != nil {
+		t.Fatalf("the target under its cap went: %q", log.String())
 	}
 }
 

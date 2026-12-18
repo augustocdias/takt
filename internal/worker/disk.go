@@ -62,13 +62,14 @@ const (
 	// in the cache dir, and the volumes its image declares) unused this long go.
 	projectCacheMaxAge = 14 * 24 * time.Hour
 	// cargoTargetMax: a project's cargo target dir may take this much, or
-	// cargoTargetMaxPercent of its disk when that is less. Past it, every
-	// pass removes its least recently used build artifacts, never any a
-	// build used in the last recentlyUsed.
+	// cargoTargetMaxPercent of its disk when that is less. Cargo never
+	// removes what it built, so one built every day grows by tens of GB a
+	// week; past its cap the whole dir goes on the next pass that finds no
+	// job holding it, like a cache past its age.
 	cargoTargetMax        = 30 << 30
 	cargoTargetMaxPercent = 10
 	// cargoTargetLockName is the lock file beside a project's cargo target
-	// dir: jobs hold it shared, a trim exclusively.
+	// dir: jobs hold it shared, a removal exclusively.
 	cargoTargetLockName = ".cargo-target.lock"
 	// cargoTarget is a project's first cargo target dir, in its cache dir.
 	// It was one per image, and every Dockerfile change left another of
@@ -120,7 +121,7 @@ const (
 )
 
 // pressureAges: what is pruned by age rather than item by item (Docker's
-// build cache, a cargo target dir's build artifacts) goes under pressure in
+// build cache) goes under pressure in
 // these steps, each placed in the pass's least-recently-used order by its
 // age, so it goes after older things of other kinds and before newer ones.
 var pressureAges = []time.Duration{7 * 24 * time.Hour, 24 * time.Hour, 6 * time.Hour, time.Hour, recentlyUsed}
@@ -138,7 +139,6 @@ const (
 	tidyImages       = "images"
 	tidyOrphans      = "leftover containers and volumes"
 	tidyCaches       = "project caches"
-	tidyCargo        = "cargo build artifacts"
 	tidyVMImages     = "VM images"
 	tidyCheckouts    = "job checkouts"
 	tidyMirrors      = "repository mirrors"
@@ -146,7 +146,7 @@ const (
 	tidyLegacy       = "files from earlier versions of Takt"
 )
 
-var tidyKinds = []string{tidyCheckouts, tidyMirrors, tidyImages, tidyOrphans, tidyCargo, tidyCaches, tidyVMImages, tidyVMBuildCache, tidyCanaries, tidyLegacy, tidyBuildCache}
+var tidyKinds = []string{tidyCheckouts, tidyMirrors, tidyImages, tidyOrphans, tidyCaches, tidyVMImages, tidyVMBuildCache, tidyCanaries, tidyLegacy, tidyBuildCache}
 
 // tidyDisk is one disk Takt writes to: its free space and size, and how
 // much of it Takt's own files take (0 when not measured).
@@ -511,6 +511,16 @@ func cargoTargets(cacheDir string) []string {
 		}
 	}
 	return out
+}
+
+// cargoTargetCap is how much one cargo target dir may take on a disk of
+// diskSize bytes (0 when unknown).
+func cargoTargetCap(diskSize uint64) uint64 {
+	limit := uint64(cargoTargetMax)
+	if part := diskSize / 100 * cargoTargetMaxPercent; diskSize > 0 && part < limit {
+		limit = part
+	}
+	return limit
 }
 
 // cargoTargetLock is the lock of the cargo target dirs in a project's cache dir.

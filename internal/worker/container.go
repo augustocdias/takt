@@ -565,9 +565,9 @@ func cacheMounts(ctx context.Context, repoRoot, repoID, image, home string, env 
 // it from the project's cache.
 //
 // The job holds the targets' lock shared until it calls the returned
-// release, after its container is gone: the disk policy trims a target
-// only while nobody holds it (cargotrim.go), and a job that starts during a
-// trim waits for it here.
+// release, after its container is gone: the disk policy removes a target
+// only while nobody holds it (cacheItems), and a job that starts during a
+// removal waits for it here.
 func prepareCargoTarget(ctx context.Context, cacheDir, image string) (name string, release func()) {
 	unlockAll, err := filelock.LockShared(cargoTargetLock(cacheDir))
 	if err != nil {

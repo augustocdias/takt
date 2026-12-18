@@ -381,8 +381,9 @@ func (e *tidyEnv) liveMounts(ctx context.Context) ([]dContainer, map[string]bool
 
 // cacheItems: each project's caches in the cache dir, and the volumes its
 // image declares. Unused for projectCacheMaxAge they go; under pressure
-// the least recently used go first. A cargo target dir from before there
-// was one per project goes once the project has its one.
+// the least recently used go first. A cargo target dir over its cap
+// (cargoTargetCap) goes whole once no job holds it. A cargo target dir
+// from before there was one per project goes once the project has its one.
 func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
 	ctrs, mounted, err := e.liveMounts(ctx)
 	if err != nil {
@@ -432,8 +433,18 @@ func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
 				continue
 			}
 			remove := func(ctx context.Context) error { return removeCache(ctx, path) }
+			what, overCap := path, false
 			isTarget, spare := isCargoTarget(en.Name())
 			if isTarget {
+				// Past its cap a target goes whole, as a cache past its age.
+				size, measured := e.sizes[path]
+				if !measured {
+					size = dirBytes(path)
+				}
+				if limit := cargoTargetCap(diskSize(e.cacheDisk)); size > limit {
+					overCap = true
+					what = fmt.Sprintf("%s (over its cap of %d GB)", path, limit>>30)
+				}
 				lock := cargoTargetLock(dir)
 				remove = func(ctx context.Context) error {
 					unlock, ok := filelock.TryLock(lock)
@@ -444,8 +455,8 @@ func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
 					return removeCache(ctx, path)
 				}
 			}
-			out = append(out, tidyItem{path: path, what: path, kind: tidyCaches, disk: e.cacheDisk, used: used,
-				expired: legacy || e.now.Sub(used) > projectCacheMaxAge || (spare && e.now.Sub(used) > cargoSpareMaxAge), remove: remove})
+			out = append(out, tidyItem{path: path, what: what, kind: tidyCaches, disk: e.cacheDisk, used: used,
+				expired: legacy || overCap || e.now.Sub(used) > projectCacheMaxAge || (spare && e.now.Sub(used) > cargoSpareMaxAge), remove: remove})
 		}
 	}
 	if e.docker == nil {
@@ -474,6 +485,14 @@ func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
 			remove:  func(ctx context.Context) error { return e.docker.RemoveVolume(ctx, name) }})
 	}
 	return out
+}
+
+// diskSize is d's size, 0 when unknown.
+func diskSize(d *tidyDisk) uint64 {
+	if d == nil {
+		return 0
+	}
+	return d.size
 }
 
 // CacheSweep reports a manual pass over this worker's project caches.
