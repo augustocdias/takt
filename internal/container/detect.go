@@ -4,7 +4,9 @@ package container
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -89,15 +91,25 @@ var defaultDevcontainerPaths = func() []string {
 // with the job.
 func defaultDevcontainer() (*model.Container, error) {
 	for _, p := range defaultDevcontainerPaths() {
-		if !isFile(p) {
+		// Only a missing default is skipped: one Takt can't read would
+		// silently run the job somewhere other than configured.
+		raw, err := os.ReadFile(p)
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		var dc devcontainerJSON
+		if err := json.Unmarshal(StripJSONC(raw), &dc); err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		if dc.Image == "" || dc.Build != nil || dc.DockerFile != "" || len(composeFiles(dc.DockerComposeFile)) > 0 {
+			return nil, fmt.Errorf("%s: a default devcontainer names an image, with no build, dockerFile or dockerComposeFile", p)
 		}
 		c, err := fromDevcontainer(filepath.Dir(p), filepath.Base(p))
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", p, err)
-		}
-		if c.Image == "" || len(c.Compose) > 0 {
-			return nil, fmt.Errorf("%s: a default devcontainer names an image, with no build or dockerComposeFile", p)
 		}
 		c.Source = p
 		return c, nil

@@ -1,6 +1,7 @@
 package container
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -48,5 +49,27 @@ func TestDefaultDevcontainerNeedsImage(t *testing.T) {
 	useDefaults(t, filepath.Join(dir, "devcontainer.json"))
 	if _, err := Detect(t.TempDir(), "", ""); err == nil || !strings.Contains(err.Error(), "names an image") {
 		t.Fatalf("want an error naming the image rule, got %v", err)
+	}
+}
+
+func TestDefaultDevcontainerWithImageAndBuildFails(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "devcontainer.json", `{"image": "nixos/nix", "build": {"dockerfile": "Dockerfile"}}`)
+	useDefaults(t, filepath.Join(dir, "devcontainer.json"))
+	if _, err := Detect(t.TempDir(), "", ""); err == nil || !strings.Contains(err.Error(), "names an image") {
+		t.Fatalf("want the image rule, got %v", err)
+	}
+}
+
+func TestUnreadableDefaultDevcontainerFails(t *testing.T) {
+	dir := t.TempDir()
+	// A directory where the file belongs: reading it fails on every OS, as root too.
+	if err := os.Mkdir(filepath.Join(dir, "devcontainer.json"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "system.json", `{"image": "nixos/nix"}`)
+	useDefaults(t, filepath.Join(dir, "devcontainer.json"), filepath.Join(dir, "system.json"))
+	if c, err := Detect(t.TempDir(), "", ""); err == nil {
+		t.Fatalf("want an error, got %+v", c)
 	}
 }
