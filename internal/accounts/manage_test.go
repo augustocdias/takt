@@ -116,14 +116,67 @@ func TestManageOmarchyConfirmation(t *testing.T) {
 	if err := Manage("add", "claude", ""); err != nil {
 		t.Fatal(err)
 	}
-	if run("main", "main") == nil || run("work", "other") == nil || run("missing", "missing") == nil {
+	if run("work", "other") == nil || run("missing", "missing") == nil {
 		t.Fatal("unconfirmed deletion")
 	}
-	if err := run("work", "work"); err != nil {
+	// The selected profile can go too: Omarchy hands its sessions on.
+	for _, id := range []string{"work", "main"} {
+		if err := run(id, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(s.home, "result")); string(b) != "add claude\nremove --yes --agent claude work\nremove --yes --agent claude main\n" {
+		t.Fatalf("wrong helper arguments: %q", b)
+	}
+}
+
+// Any profile can be removed. A selected added profile hands over to the
+// primary one first, and removing the primary signs the agent out.
+func TestRemoveTheSelectedAndTheLastProfile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in agent is a shell script")
+	}
+	s := sandbox(t)
+	if err := os.WriteFile(filepath.Join(s.home, "grok"), []byte("#!/bin/sh\necho \"grok $*\" >> \"$HOME/result\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(s.home, "result")); string(b) != "add claude\nremove --yes --agent claude work\n" {
-		t.Fatal("wrong helper arguments")
+	add(t, "grok", "work")
+	change(t, "use", "grok", "work")
+	old := os.Stdin
+	t.Cleanup(func() { os.Stdin = old })
+	remove := func(id string) error {
+		t.Helper()
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		os.Stdin = r
+		w.WriteString(id + "\n")
+		w.Close()
+		return Manage("remove", "grok", id)
+	}
+	if err := remove("work"); err != nil {
+		t.Fatal(err)
+	}
+	if p := list(t, "grok", false); p.Active != "primary" || len(p.Accounts) != 1 {
+		t.Fatalf("%+v", p)
+	}
+	if err := os.WriteFile(s.cachePath(agents[6], "primary"), []byte(`{}`), 0600); err != nil || agents[6].id != "grok" {
+		t.Fatal(err, agents[6].id)
+	}
+	if err := remove("primary"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(s.home, "result")); !strings.HasSuffix(string(b), "grok logout\n") {
+		t.Fatalf("did not sign out: %q", b)
+	}
+	if _, err := os.Stat(s.cachePath(agents[6], "primary")); !os.IsNotExist(err) {
+		t.Fatal("kept the signed-out profile's reading")
+	}
+	// An agent with no sign-out command says where to do it.
+	if err := Manage("remove", "pi", "primary"); err == nil || !strings.Contains(err.Error(), "sign out inside Pi") {
+		t.Fatal(err)
 	}
 }
 

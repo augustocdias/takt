@@ -661,7 +661,7 @@ export default class Takt extends View {
     if (action !== "add") {
       if (!["login","remove","start"].includes(action) || !this.data.rows.includes(r) || !providers.includes(r.provider) ||
           typeof r.account !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$/.test(r.account) || r.account === "next" ||
-          (action === "login" && r.reauth !== true) || (action === "remove" && (r.highlight || (!r.switch && !r.reauth)))) return;
+          (action === "login" && r.reauth !== true)) return;
       if (action === "start") {
         if (r.reauth) return;
         const command = r.provider === "cursor" ? "agent" : r.provider;
@@ -984,14 +984,16 @@ export default class Takt extends View {
     const top = h_flex().items_center().gap(8);
     if (provider) {
       const key = r.provider + "/" + r.account;
-      const removable = !r.highlight && (r.switch || r.reauth);
+      // Any profile can be removed: the host switches away from a selected
+      // one, and signs the agent out when it is the last.
+      const removable = true;
       const avatar = h_flex().id("avatar-" + key).size(22).flex_none().items_center().justify_center();
       if (editable) {
         avatar.on_hover((over,cx) => {
           if (over) this.accountHover = key;
           else if (this.accountHover === key) this.accountHover = null;
           cx.notify();
-        }).tooltip(removable ? "Remove account…" : "Switch to another profile before removing this one");
+        }).tooltip("Remove account…");
         if (removable) avatar.cursor_pointer().on_click(() => this.manage("remove",r));
       }
       if (editable && this.accountHover === key)

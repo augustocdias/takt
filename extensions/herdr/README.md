@@ -102,8 +102,9 @@ every ten. Refreshes never overlap or run over a confirmation. Provider
 rate limits and usage caches are independent of this timer.
 
 **Sign in again** replaces **Switch** only for an explicitly expired
-login. Hover over the provider icon to reveal **Remove**. Switch away
-from the selected account before removing it. **Add account**, **Remove** and
+login. Hover over the provider icon to reveal **Remove**. Any profile can
+be removed: a selected one hands over to another first, and removing an
+agent's only profile signs it out on that host. **Add account**, **Remove** and
 **Sign in again** run `takt accounts manage` in a terminal on the
 selected host. Herdr never sends login output to the mod. Device codes
 stay in the terminal. No browser opens on the host: Takt prints the

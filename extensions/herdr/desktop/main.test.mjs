@@ -373,11 +373,13 @@ test("account actions target the current space with fixed argv", async () => {
   view.manage("add");
   assert.deepEqual(commands.at(-1), ["tab.new","s1","takt","accounts","manage"]);
   const n=commands.length;
+  // The selected profile, and a provider's only one, can be removed too.
   row.switch=false;
   row.highlight=true;
   view.manage("remove",row);
+  assert.deepEqual(commands.at(-1), ["tab.new","s1","takt","accounts","manage","remove","opencode","Work"]);
   view.manage("other",row);
-  assert.equal(commands.length,n);
+  assert.equal(commands.length,n+1);
 });
 
 test("permission changes require a supported agent and stay on the confirmed host", async () => {

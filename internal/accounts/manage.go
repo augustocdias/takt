@@ -24,6 +24,12 @@ var signIns = map[string][]string{
 	"amp":      {"amp", "login"}, "pi": {"pi"},
 }
 
+// signOuts are the agents' own sign-out commands, for the primary profile.
+var signOuts = map[string][]string{
+	"claude": {"claude", "auth", "logout"}, "codex": {"codex", "logout"}, "grok": {"grok", "logout"},
+	"cursor": {"cursor-agent", "logout"}, "opencode": {"opencode", "auth", "logout"}, "copilot": {"copilot", "-i", "/logout"},
+}
+
 func DeviceLogin(providerID, id string) error {
 	if providerID != "codex" && providerID != "grok" {
 		return errors.New("device login requires Codex or Grok")
@@ -175,24 +181,51 @@ func Manage(action, providerID, id string) error {
 	}
 	switch action {
 	case "remove":
-		if managed && reg.Active == id {
-			return errors.New("switch to another profile first")
+		// Any profile can go, the selected one and the last one included. An
+		// added profile is unregistered and its files stay. The primary one
+		// is the agent's own sign-in here, so removing it signs the agent out.
+		sole := ""
+		if !managed && id == "primary" && helperErr == nil {
+			sole = s.omarchySole(a)
 		}
-		fmt.Printf("Remove %s profile %s? ", a.name, id)
-		if managed {
-			fmt.Print("Omarchy will delete its saved login. ")
-		} else {
-			fmt.Print("Its files will stay on disk. ")
+		out := signOuts[a.id]
+		switch {
+		case managed || sole != "":
+			fmt.Printf("Remove %s profile %s? Omarchy will delete its saved login. ", a.name, id)
+		case id != "primary":
+			fmt.Printf("Remove %s profile %s? Its files will stay on disk. ", a.name, id)
+		case len(out) == 0:
+			return fmt.Errorf("%s has no sign-out command: sign out inside %s", a.name, a.name)
+		default:
+			fmt.Printf("Sign %s out on this computer? ", a.name)
 		}
 		fmt.Print("Type the profile ID to confirm > ")
 		line, err := input.ReadString('\n')
 		if err != nil || strings.TrimSpace(line) != id {
 			return errors.New("removal cancelled")
 		}
-		if managed {
+		switch {
+		case managed:
 			return interactive([]string{"omarchy-agent-account-remove", "--yes", "--agent", a.id, id})
+		case sole != "":
+			err = interactive([]string{"omarchy-agent-account-remove", "--yes", "--agent", a.id, sole})
+		case id != "primary":
+			if r, err := s.load(a); err == nil && r.Active == id {
+				if err := Change("use", a.id, []string{"primary"}); err != nil {
+					return err
+				}
+			}
+			return Change("remove", a.id, []string{id})
+		default:
+			err = interactive(out)
 		}
-		return Change("remove", a.id, []string{id})
+		if err != nil {
+			return err
+		}
+		if err := os.Remove(s.cachePath(a, id)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
 	case "login":
 		if managed && a.id == "claude" {
 			if err := interactive([]string{"omarchy-agent-account-add", "--reauth", id, a.id}); err != nil {

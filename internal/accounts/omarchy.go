@@ -258,3 +258,14 @@ func (s store) autoOmarchy(a agent) (Provider, error) {
 	v, _ = s.omarchy(a)
 	return v, err
 }
+
+// omarchySole names the one sign-in Omarchy holds for an agent, which Takt
+// shows as its primary profile. Removing it goes through Omarchy, so its
+// registry and its panel stay true.
+func (s store) omarchySole(a agent) string {
+	var reg omarchyRegistry
+	if read(filepath.Join(s.state, "accounts", a.id+".json"), &reg) != nil || len(reg.Accounts) != 1 || !validID.MatchString(reg.Accounts[0].ID) {
+		return ""
+	}
+	return reg.Accounts[0].ID
+}

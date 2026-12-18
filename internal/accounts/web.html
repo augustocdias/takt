@@ -74,8 +74,7 @@ function render(data){
  }
  for(const a of p.accounts){
  const card=el('article',''),active=p.active===a.id;
- const remove=el('button','×');remove.className='remove';remove.disabled=active||!p.switchable;
- remove.title=remove.disabled?'Switch to another profile before removing this one':'Remove account…';
+ const remove=el('button','×');remove.className='remove';remove.title='Remove account…';
  remove.setAttribute('aria-label','Remove '+a.name);remove.onclick=()=>change('remove',p.id,a.id);card.append(remove);
  card.append(el('b',a.name),el('small',[a.plan,active?'Selected':''].filter(Boolean).map(s=>' · '+s).join('')));
  if(typeof a.credits==='number')card.append(el('div',Math.floor(a.credits).toLocaleString('en-US')+' credits left'));

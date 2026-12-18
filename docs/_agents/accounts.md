@@ -102,7 +102,9 @@ existing identity. If the saved login differs from an old Claude profile
 label, choose **Add account** to use a different identity.
 Hover over the provider icon in Herdr or the profile card in the browser
 to reveal **Remove**. It asks you to
-type the inactive profile’s ID. Takt keeps its profile files on disk.
+type the profile’s ID. Any profile can be removed: a selected one hands
+over to the primary profile first, and removing the primary one signs the
+agent out on that host. Takt keeps an added profile’s files on disk.
 For Omarchy-managed accounts, removal deletes that saved login.
 
 When Omarchy manages Claude, Codex or Grok profiles, Takt reads its

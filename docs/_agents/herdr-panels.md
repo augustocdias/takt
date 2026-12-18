@@ -194,7 +194,7 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
 - **Edit AGENTS.md** opens the connected host’s shared instructions
   or existing Codex instructions in its editor.
 - **Add account** starts setup on the selected host. Hover over the
-  profile icon to reveal **Remove**. Confirm by typing the inactive profile’s ID in a terminal. Omarchy removes the
+  profile icon to reveal **Remove**. Confirm by typing the profile’s ID in a terminal. Any profile can go: a selected one hands over first, and an agent’s only profile is signed out. Omarchy removes the
   saved login. Takt-managed profile files stay on disk.
 - **Sign in again** appears only when the host reports an expired login.
   It opens a terminal in the selected space. For Codex and Grok, enter the device code at the
