@@ -92,6 +92,10 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 		if spec, err = container.Detect(repoRoot, image, dockerfile); err != nil {
 			return nil, err
 		}
+		// Only a machine default has an absolute Source; project sources are relative to the checkout.
+		if spec != nil && filepath.IsAbs(filepath.FromSlash(spec.Source)) {
+			note(ctx, "%s has no image, so this job runs in the machine default devcontainer %s, not an offline MXC sandbox. %s", filepath.Base(repoRoot), spec.Source, container.AddImage)
+		}
 		if spec == nil {
 			if j.Isolation == "isolated" {
 				return nil, fmt.Errorf("isolated job needs a project image. %s", container.AddImage)

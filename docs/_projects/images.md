@@ -13,7 +13,7 @@ You don't have to write it. Each agent session starts knowing whether the projec
 
 ## Without one
 
-Portable Git jobs without an image require a Linux worker offering an offline [MXC sandbox](/safety/#execution-choices). If none is available, Takt stops and explains what is missing.
+Portable Git jobs without an image, and without a machine default (below), require a Linux worker offering an offline [MXC sandbox](/safety/#execution-choices). A machine default replaces that sandbox with a container that has network access, and `takt run` says so. If none is available, Takt stops and explains what is missing.
 
 To fix it, ask your agent: "Give this project a devcontainer for Takt." Or write `.devcontainer/devcontainer.json` and `.devcontainer/Dockerfile` yourself, with the tools the project's build and tests use, for amd64 and arm64. Tools only tests need, such as a browser, belong there rather than in a production image.
 

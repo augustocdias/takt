@@ -107,7 +107,8 @@ func defaultDevcontainer() (*model.Container, error) {
 		if dc.Image == "" || dc.Build != nil || dc.DockerFile != "" || len(composeFiles(dc.DockerComposeFile)) > 0 {
 			return nil, fmt.Errorf("%s: a default devcontainer names an image, with no build, dockerFile or dockerComposeFile", p)
 		}
-		c, err := fromDevcontainer(filepath.Dir(p), filepath.Base(p))
+		// Converts the document just checked: reading the file again could pick up a build.
+		c, err := devcontainerSpec(filepath.Dir(p), filepath.Base(p), dc)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", p, err)
 		}
@@ -164,6 +165,12 @@ func fromDevcontainer(repoRoot, rel string) (*model.Container, error) {
 	if err := json.Unmarshal(StripJSONC(raw), &dc); err != nil {
 		return nil, fmt.Errorf("%s: %w", rel, err)
 	}
+	return devcontainerSpec(repoRoot, rel, dc)
+}
+
+// devcontainerSpec converts a parsed devcontainer.json at rel in repoRoot.
+func devcontainerSpec(repoRoot, rel string, dc devcontainerJSON) (*model.Container, error) {
+	var err error
 	dir := filepath.Dir(rel)
 	c := &model.Container{Source: rel}
 	resolve := func(p string) (string, error) { return inside(repoRoot, filepath.Join(dir, p)) }
