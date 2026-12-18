@@ -151,7 +151,7 @@ function liveState(panel, t) {
   if (panel.demo || panel.data?.demo) return [t.amber,"Demo"];
   if (panel.problem) return [t.amber,"Refresh failed"];
   if (!panel.data) return [t.muted,panel.host === undefined ? "No host selected" : "Connecting"];
-  return [t.green,panel.view === "accounts" ? "Live · checks accounts every minute" : "Live · checks Fleet every 10 seconds"];
+  return [t.green,panel.view === "accounts" ? "Live · checks accounts every 10 seconds" : "Live · checks Fleet every 2 seconds"];
 }
 
 // Use the row's available width. A wide dashboard can still have a narrow queue.
@@ -544,7 +544,7 @@ export default class Takt extends View {
         if (p.mod === "takt" && !p.name && p.pane) run("pane.rename", { pane: p.pane, name: "⁄⁄⁄⁄  Takt" });
       }
     });
-    cx.timer.every(3000, cx => {
+    cx.timer.every(1000, cx => {
       if (window()?.visible && Date.now() >= this.due && !this.busy && !this.pending) {
         this.fetchData(cx);
       }
@@ -562,7 +562,7 @@ export default class Takt extends View {
     this.expanded = new Set();
     this.host = host;
     this.view = view;
-    this.pending = this.data = this.problem = this.notice = null;
+    this.pending = this.data = this.problem = this.notice = this.login = null;
     this.busy = false;
     this.due = 0;
     this.token++;
@@ -575,6 +575,7 @@ export default class Takt extends View {
     this.problem = this.notice = null;
     const token = ++this.token, view = this.view, host = this.host;
     const opts = { on: host, timeout: 30000 };
+    const started = Date.now();
     cx.spawn(async cx => {
       try {
         if (action) {
@@ -605,6 +606,9 @@ export default class Takt extends View {
         if (data.view !== view || !Array.isArray(data.rows)) throw new Error();
         if (this.token === token) {
           this.data = data;
+          if (this.login && !data.rows.some(r => r.reauth && r.provider === this.login.provider && r.account === this.login.account)) {
+            this.login = null;
+          }
           if (!this.logTouched && view === "fleet") {
             const recent = (data.log || []).filter(r => r.kind === "recent").length;
             if (recent > 0 && recent < 20) {
@@ -624,7 +628,9 @@ export default class Takt extends View {
       } finally {
         if (this.token === token) {
           this.busy = false;
-          this.due = Date.now() + (view === "accounts" ? 60000 : 10000);
+          // Measure from dispatch so the round trip does not add another tick.
+          const signingIn = this.login && Date.now() < this.login.until;
+          this.due = this.problem ? Date.now() + 10000 : started + (view === "accounts" && !signingIn ? 10000 : 2000);
           cx.notify();
         }
       }
@@ -634,6 +640,23 @@ export default class Takt extends View {
   reviewScratch(cx) {
     if (this.view !== "accounts" || !this.data || this.data.demo || this.demo) return;
     this.fetchData(cx, { host: this.host, token: this.token, args: ["gc", "--dry-run", "--json"], preview: true });
+  }
+
+  signIn(r) {
+    if (this.busy || this.pending || this.demo || this.data?.demo || this.view !== "accounts" ||
+        this.host === undefined || target() !== this.host || !this.data?.rows.includes(r) ||
+        r.reauth !== true || !["claude", "codex", "grok"].includes(r.provider) ||
+        typeof r.account !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$/.test(r.account) || r.account === "next") return;
+    // The active space owns the interactive terminal. Never capture the
+    // provider's login output, paste codes or launch a local fallback.
+    const space = spaces().find(s => s.active && s.machine === this.host);
+    if (!space?.id) return;
+    const argv = this.host !== null && r.provider !== "claude"
+      ? ["takt", "panel", "device-login", r.provider, r.account]
+      : ["omarchy-agent-account-add", "--reauth", r.account, r.provider];
+    run("tab.new", {space: space.id, name: "Sign in again", argv});
+    this.login = {provider: r.provider, account: r.account, until: Date.now() + 120000};
+    this.due = Date.now() + 2000;
   }
 
   ask(r, auto, cx) {
@@ -917,7 +940,8 @@ export default class Takt extends View {
       .child(label(r.title).text_size(13.5).font_semibold())
       .when(!!r.subtitle, e => e.child(label(r.subtitle).text_size(12).text_color(t.muted))));
     if (r.badge) top.child(label(r.badge).text_size(11.5).font_medium().text_color(r.highlight ? t.green : t.muted));
-    if (editable && r.switch) top.child(button("switch-" + i, "Switch", cx => this.ask(r, false, cx), t).bg(t.raised));
+    if (editable && r.reauth) top.child(button("reauth-" + i, "Sign in again", () => this.signIn(r), t).bg(t.raised));
+    else if (editable && r.switch) top.child(button("switch-" + i, "Switch", cx => this.ask(r, false, cx), t).bg(t.raised));
     item.child(top);
     for (const m of r.meters ?? []) item.child(meter(m, tint, slim, t));
     if (r.detail) item.child(label(r.detail).tooltip(r.hint || r.detail).text_size(12).text_color(t.muted));

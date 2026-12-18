@@ -96,3 +96,16 @@ local time on the web.
 Compare Accounts with Omarchy's `shell/plugins/agents/Panel.qml`. Takt
 omits profiles without limit readings. The CLI keeps every profile
 available for management. Herdr supplies the theme and provider icons.
+
+The visible desktop pane checks Fleet every two seconds and Accounts
+every ten. Refreshes never overlap or run over a confirmation. Provider
+rate limits and usage caches are independent of this timer.
+
+For multi-account Claude, Codex and Grok profiles managed by Omarchy,
+**Sign in again** replaces **Switch** on an expired or missing login.
+Herdr opens an interactive terminal in the active space. Remote Codex
+and Grok use `takt panel device-login <provider> <profile>` there,
+then refresh usage on that host. Claude and local sign-ins use
+Omarchy’s own helper, which may open the host’s browser.
+The mod receives no authentication URL,
+login output or code. A stale reading alone never triggers this action.

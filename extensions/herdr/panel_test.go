@@ -420,3 +420,14 @@ func TestMachinePanelDrainingAndCommandWake(t *testing.T) {
 		t.Fatal("draining worker takes no new jobs")
 	}
 }
+
+func TestReauthReplacesSwitchOnlyWhenAvailable(t *testing.T) {
+	a := sampleAccounts()
+	a.Providers[0].Accounts[1].Reauth = true
+	if r := accountRows(a, time.Now(), false).Rows[1]; !r.Reauth || r.Switch {
+		t.Fatal(r)
+	}
+	if r := accountRows(a, time.Now(), true).Rows[1]; r.Reauth || r.Switch {
+		t.Fatal("demo offered sign-in")
+	}
+}

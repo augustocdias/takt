@@ -26,7 +26,7 @@ async function setup(props = {}, checking = false) {
       props: () => props,
       spaces: () => [{ id: "s1", active: true, machine: host.name }, { id: "s2", machine: "other" }],
       panes: () => host.panes,
-      run: (cmd, opts) => commands.push([cmd, opts.pane, opts.name]),
+      run: (cmd, opts) => commands.push(cmd === "tab.new" ? [cmd, opts.space, ...opts.argv] : [cmd, opts.pane, opts.name]),
       exec: async (cmd, argv, options) => {
         commands.push([cmd, ...argv, options.on]);
         const data = { view: props.view || "fleet", rows: [
@@ -320,5 +320,51 @@ test("expanded jobs follow the web field order and values", async () => {
     const fields = [...web({...base,...j},use).matchAll(/<dt>(.*?)<\/dt><dd[^>]*>(.*?)<\/dd>/g)];
     assert.deepEqual(Array.from(helpers.jobFields({id:base.id,...row}), pair=>Array.from(pair)),
       fields.map(([,key,value])=>[key,value.replaceAll("<br>","\n")]));
+  }
+});
+
+test("visible panel refreshes Fleet and Accounts on different schedules", async () => {
+  for (const [name, delay] of [["fleet", 2000], ["accounts", 10000]]) {
+    const start = Date.now();
+    const {view} = await setup({view: name});
+    assert.ok(view.due >= start + delay && view.due <= Date.now() + delay);
+  }
+});
+
+test("sign-in opens a terminal only for the selected space and a current account", async () => {
+  const {view, host, commands, cx, tasks} = await setup({view: "accounts"});
+  const row = view.data.rows[0];
+  commands.length = 0;
+  view.signIn(row);
+  row.reauth = true;
+  host.name = "different";
+  view.signIn(row);
+  host.name = "remote";
+  view.signIn({...row});
+  row.account = "--other";
+  view.signIn(row);
+  row.account = "Work";
+  view.data.demo = true;
+  view.signIn(row);
+  view.data.demo = false;
+  assert.equal(commands.length, 0);
+  view.signIn(row);
+  assert.deepEqual(commands, [["tab.new", "s1", "omarchy-agent-account-add", "--reauth", "Work", "claude"]]);
+  assert.ok(view.login);
+  view.fetchData(cx);
+  await Promise.all(tasks);
+  assert.deepEqual(commands[1], ["takt", "panel", "--json", "accounts", "remote"]);
+  assert.equal(view.login, null);
+});
+
+test("remote device login stays in the space while local login uses Omarchy", async () => {
+  for (const provider of ["codex", "grok"]) {
+    const {view, host, commands} = await setup({view: "accounts"});
+    const row = Object.assign(view.data.rows[0], {provider, account: "work", reauth: true});
+    view.signIn(row);
+    assert.deepEqual(commands.at(-1), ["tab.new", "s1", "takt", "panel", "device-login", provider, "work"]);
+    view.host = host.name = null;
+    view.signIn(row);
+    assert.deepEqual(commands.at(-1), ["tab.new", "s1", "omarchy-agent-account-add", "--reauth", "work", provider]);
   }
 });

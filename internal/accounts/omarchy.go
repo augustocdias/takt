@@ -14,6 +14,7 @@ import (
 // already manages several logins, it stays the sole owner of their selection.
 type usageRecord struct {
 	ID, Label, Plan, TierLabel string
+	UsageStatusText            string
 	Limits                     []struct {
 		Title, Label string
 		Percent      *float64
@@ -24,8 +25,13 @@ type usageRecord struct {
 	Accounts                   []usageRecord
 }
 
+// Do not treat an old reading or a network failure as an expired login.
+func (r usageRecord) needsLogin() bool {
+	return r.UsageStatusText == "Sign-in expired" || r.UsageStatusText == "Waiting for auth"
+}
+
 func (r usageRecord) meter() cache {
-	c := cache{Failed: r.Stale || r.LimitsStale}
+	c := cache{Failed: r.Stale || r.LimitsStale || r.needsLogin()}
 	fetched := max(r.FetchedAt, r.LimitsFetchedAt)
 	if fetched > 0 {
 		c.Updated = stamp(time.UnixMilli(fetched))
@@ -142,6 +148,7 @@ func (s store) omarchy(a agent) (Provider, bool) {
 	var record usageRecord
 	_ = read(filepath.Join(s.state, "usage", a.id+".json"), &record)
 	_, err := exec.LookPath("omarchy-agent-account-use")
+	login, _ := exec.LookPath("omarchy-agent-account-add")
 	view := Provider{ID: a.id, Name: a.name, Active: reg.Active, Switchable: err == nil, Impact: "Changes the Omarchy default for new sessions."}
 	if a.id == "claude" {
 		view.Impact = "Omarchy may switch running Claude sessions on their next message."
@@ -152,16 +159,23 @@ func (s store) omarchy(a agent) (Provider, bool) {
 			name = profile.ID
 		}
 		var c cache
+		var reauth bool
 		for _, x := range record.Accounts {
 			if x.ID == profile.ID {
 				c = x.meter()
+				reauth = x.needsLogin() && filepath.IsAbs(login)
 				break
 			}
 		}
 		if c.Plan == "" {
 			c.Plan = display(profile.Plan)
 		}
-		view.Accounts = append(view.Accounts, c.account(profile.ID, name, time.Now()))
+		acct := c.account(profile.ID, name, time.Now())
+		acct.Reauth = reauth
+		if reauth {
+			acct.Warning = "Sign in to update limits."
+		}
+		view.Accounts = append(view.Accounts, acct)
 	}
 	return view, true
 }
@@ -180,6 +194,48 @@ func (v Provider) switchTo(home, id string) error {
 		cmd.Dir = home
 		if !filepath.IsAbs(cmd.Path) || cmd.Run() != nil {
 			return errors.New("Omarchy could not confirm the switch, check omarchy agent account list before retrying")
+		}
+		return nil
+	}
+	return errors.New("unknown Omarchy account")
+}
+
+// DeviceLogin keeps the interactive device code in the remote terminal. Claude
+// requires Omarchy's own relogin transaction because its seated home can move.
+func DeviceLogin(providerID, id string) error {
+	if providerID != "codex" && providerID != "grok" {
+		return errors.New("device login requires Codex or Grok")
+	}
+	s, err := open()
+	if err != nil {
+		return err
+	}
+	a, _ := lookup(providerID)
+	reg, ok := s.omarchyProfiles(a)
+	if !ok {
+		return errors.New("missing Omarchy profiles")
+	}
+	for _, p := range reg.Accounts {
+		if p.ID != id {
+			continue
+		}
+		home := p.Home
+		if p.Primary {
+			home = s.homeFor(a, profile{})
+		}
+		if info, err := os.Stat(home); !filepath.IsAbs(home) || err != nil || !info.IsDir() {
+			return errors.New("missing Omarchy account directory")
+		}
+		cmd := exec.Command(a.id, "login", "--device-auth")
+		cmd.Env = append(os.Environ(), a.env+"="+home, "OMARCHY_AGENT_"+strings.ToUpper(a.id)+"_HOME="+home)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := exec.CommandContext(ctx, "omarchy-agent-usage-update", "--force", a.id).Run(); err != nil {
+			return errors.New("signed in, but could not refresh usage yet")
 		}
 		return nil
 	}

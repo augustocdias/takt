@@ -430,3 +430,55 @@ func TestOldReadingDiffersFromStaleSource(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestOmarchyLoginStatus(t *testing.T) {
+	for status, want := range map[string]bool{
+		"Sign-in expired": true, "Waiting for auth": true,
+		"Limits paused": false, "": false, "Network error": false,
+	} {
+		var r usageRecord
+		if err := json.Unmarshal([]byte(fmt.Sprintf(`{"usageStatusText":%q}`, status)), &r); err != nil {
+			t.Fatal(err)
+		}
+		if r.needsLogin() != want {
+			t.Errorf("unexpected login prompt for %q", status)
+		}
+	}
+}
+
+func TestDeviceLogin(t *testing.T) {
+	if os.PathSeparator != '/' {
+		t.Skip("Omarchy shell helpers")
+	}
+	s := sandbox(t)
+	dir := filepath.Join(s.state, "accounts")
+	work := filepath.Join(dir, "codex", "work")
+	if err := os.MkdirAll(work, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(dir, "codex.json"), fmt.Sprintf(`{"active":"main","accounts":[{"id":"main","primary":true},{"id":"work","home":%q}]}`, work))
+	t.Setenv("CODEX_HOME", "wrong")
+	t.Setenv("OMARCHY_AGENT_CODEX_HOME", "wrong")
+	t.Setenv("EXPECTED", work)
+	write(filepath.Join(s.home, "codex"), `#!/bin/sh
+[ "$*" = "login --device-auth" ] && [ "$CODEX_HOME" = "$EXPECTED" ] && [ "$OMARCHY_AGENT_CODEX_HOME" = "$EXPECTED" ] && [ -z "$FAIL" ]`)
+	write(filepath.Join(s.home, "omarchy-agent-usage-update"), `#!/bin/sh
+[ "$*" = "--force codex" ] && echo refreshed >> "$HOME/result"`)
+	t.Setenv("FAIL", "")
+	if err := DeviceLogin("codex", "work"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FAIL", "1")
+	if DeviceLogin("codex", "work") == nil || DeviceLogin("codex", "unknown") == nil || DeviceLogin("claude", "work") == nil {
+		t.Fatal("unexpected login success")
+	}
+	if got, _ := os.ReadFile(filepath.Join(s.home, "result")); string(got) != "refreshed\n" {
+		t.Fatal("expected one refresh after successful login")
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	panel "takt.now/takt/extensions/herdr"
+	"takt.now/takt/internal/accounts"
 	"takt.now/takt/internal/coord"
 )
 
@@ -19,6 +20,13 @@ func runPanel(stateDir string, args []string) {
 		view = fs.Arg(0)
 	}
 	switch view {
+	case "device-login":
+		if *json || *demo || fs.NArg() != 3 {
+			fatal(usageErr("panel", "choose a provider and profile for interactive sign-in"))
+		}
+		if err := accounts.DeviceLogin(fs.Arg(1), fs.Arg(2)); err != nil {
+			fatal(err)
+		}
 	case "up", "down", "retry", "dismiss":
 		if *json || *demo || fs.NArg() != 2 {
 			fatal(usageErr("panel", "choose a machine to move or an event number"))

@@ -93,6 +93,7 @@ type row struct {
 	Provider  string  `json:"provider,omitempty"`
 	Account   string  `json:"account,omitempty"`
 	Switch    bool    `json:"switch,omitempty"`
+	Reauth    bool    `json:"reauth,omitempty"`
 	Auto      *bool   `json:"auto,omitempty"`
 	Impact    string  `json:"impact,omitempty"`
 }
@@ -189,12 +190,13 @@ func accountRows(data accounts.Snapshot, now time.Time, demo bool) snapshot {
 			}
 			active := a.ID == p.Active
 			r := row{Title: clean(p.Name), Provider: p.ID, Account: a.ID, Subtitle: join(a.Name, a.Plan), Warning: clean(a.Warning), Impact: clean(p.Impact)}
+			r.Reauth = a.Reauth && !demo
 			if active {
 				r.Badge = "Selected"
 				r.Highlight = true
 			}
 			if p.Switchable && len(p.Accounts) > 1 && !demo {
-				r.Switch = !active
+				r.Switch = !active && !a.Reauth
 				if len(s.Rows) == first && p.AutoSupported {
 					r.Auto = &p.Auto
 				}

@@ -90,7 +90,7 @@ Open **Takt Sidebar** in the command palette on the layout you use.
 
 The sidebar opens on Fleet and follows the selected space. Both tabs
 show connection status in the same spot. Fleet checks for updates about
-every 10 seconds and Accounts about once a minute while the window is
+every two seconds and Accounts about every ten seconds while the window is
 visible. Individual usage readings can be older. CPU and memory
 history stay visible on narrow panes when space permits. Shorter machine
 and job names leave more room for charts and resource details.
@@ -135,7 +135,16 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
   model percentage and both reset times. The terminal prints the model
   below the bar. After five minutes Takt shows the age of the reading.
   If new usage is unavailable, you’ll see saved limits with a warning.
-  The desktop panel checks for updates about once a minute.
+  The desktop panel reads the host’s account data every ten seconds.
+  Providers may refresh their own limits less often.
+- **Sign in again** opens a terminal in the selected Herdr space when an
+  Omarchy-managed Claude Code, Codex or Grok profile reports an expired or
+  missing login. For remote Codex and Grok accounts, open the address
+  shown in the terminal on your own computer and enter the device code.
+  Your provider must allow device login. Claude uses Omarchy’s sign-in
+  flow, which may open a browser on the host. The panel checks the
+  connected host every two seconds for up to two minutes, then returns
+  to its normal interval. Your local accounts stay unchanged.
 - **Clean scratch** at the bottom of Accounts on desktop previews how
   many expired folders qualify on the selected host. Confirm to run
   `takt gc`, which checks eligibility again. This leaves live sessions

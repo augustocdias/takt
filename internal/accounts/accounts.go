@@ -43,6 +43,7 @@ type Account struct {
 	Usage
 	Warning string `json:"warning,omitempty"`
 	Stale   bool   `json:"stale"`
+	Reauth  bool   `json:"reauth,omitempty"`
 }
 
 type Usage struct {
