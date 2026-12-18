@@ -199,10 +199,16 @@ in {
         description = "Takt";
       };
       # Modes as takt's installer sets them (sysinstall.Install): a person's CLI finds the socket and database by name only.
-      system.activationScripts.postActivation.text = ''
+      # After the account exists and before launchd loads the daemons, whose logs go in the state folder.
+      system.activationScripts.users.text = lib.mkAfter ''
         install -d -m 0711 -o ${account} -g ${account} ${lib.escapeShellArg sysHome} ${lib.escapeShellArg sysState}
         install -d -m 0750 -o ${account} -g ${account} ${lib.escapeShellArg sysCache}
+        install -d -m 2775 -o ${account} -g ${account} ${lib.escapeShellArg "${sysHome}/builds"}
       '';
+      # As sysinstall.SudoersRule(account, users, true): the worker runs --here jobs as the person whose checkout they use.
+      environment.etc."sudoers.d/takt".text =
+        "Defaults:${account} !requiretty\n"
+        + lib.optionalString (people != []) "${account} ALL=(${lib.concatStringsSep "," people}) NOPASSWD: ALL\n";
       launchd.daemons = lib.mkMerge [
         (mkIf cfg.coordinator.enable {
           takt-coordinator = daemon "now.takt.coordinator" "coordinator.log" [pkgs.git] {
