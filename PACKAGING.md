@@ -92,3 +92,20 @@ A complete set signs and notarizes; none ships the builds unsigned; an incomplet
 - For the recipes: `AUR_SSH_KEY`, `AUR_KNOWN_HOSTS` and `HOMEBREW_TAP_SSH_KEY` secrets (`packaging.yml`).
 - For the package repositories: the `NATIVE_PACKAGES_GPG_KEY`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` secrets, then the variable `PUBLISH_HOSTED` set to `true`.
 - For the release key: its public half in `internal/selfupdate/update-public-key.hex` and the secret `TAKT_UPDATE_SIGNING_KEY`.
+
+## Nix flake
+
+[`flake.nix`](flake.nix) builds `takt` from source ([`nix/package.nix`](nix/package.nix)) and offers a devshell (`nix develop`) with Go and the tools `script/check` uses. Its build version starts with `dev-`, which turns off the worker's self-update: Nix replaces the program, not Takt.
+
+The flake also exports a NixOS module ([`nix/nixos.nix`](nix/nixos.nix)) and a nix-darwin module ([`nix/darwin.nix`](nix/darwin.nix)). `services.takt.coordinator.enable` and `services.takt.worker.enable` turn each service on separately. On NixOS they run as system services under a `takt` account, as `takt setup` sets them up, and `services.takt.settings` is written to `/etc/takt/system.json`. On a Mac they run as LaunchAgents of the logged-in user, as a per-user install does.
+
+```nix
+services.takt = {
+  enable = true;
+  settings.users = ["alice"];
+  coordinator.enable = true;
+  coordinator.openFirewall = true;
+};
+```
+
+A Nix-managed worker joins once by hand, with the URL, token and pin from the line `takt join-command` prints: `takt worker join --url URL --token TOKEN --pin PIN` (on NixOS, as the `takt` user).
