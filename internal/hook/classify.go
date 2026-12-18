@@ -520,6 +520,12 @@ func classify(prog string, args []string) (kind, what string) {
 		if sub == "test" {
 			return tests()
 		}
+	case "npm", "yarn", "pnpm":
+		// The package manager's own test command. What its other scripts
+		// start is the project's to say, under move: in takt.yml.
+		if sub == "test" || prog == "npm" && (sub == "t" || sub == "tst") {
+			return kindTest, prog + " test"
+		}
 	case "vitest":
 		if sub == "" || sub == "run" || sub == "watch" || strings.Contains(sub, "/") || strings.Contains(sub, ".") {
 			return tests()
@@ -588,6 +594,23 @@ func classify(prog string, args []string) (kind, what string) {
 			}
 		}
 	case "gradle", "gradlew", "mvn", "mvnw", "sbt", "bazel", "bazelisk", "buck2", "ninja", "xcodebuild", "nix-build", "meson", "scons":
+		// Their own subcommands that only list or configure: never a build.
+		if prog == "xcodebuild" {
+			for _, a := range args {
+				if a == "-list" || a == "-showsdks" || a == "-showBuildSettings" || a == "-showdestinations" {
+					return "", ""
+				}
+			}
+		}
+		if (prog == "gradle" || prog == "gradlew") && (sub == "tasks" || sub == "--stop" || sub == "projects" || sub == "dependencies") {
+			return "", ""
+		}
+		if (prog == "bazel" || prog == "bazelisk" || prog == "buck2") && sub != "build" && sub != "test" && sub != "run" && sub != "coverage" {
+			return "", ""
+		}
+		if prog == "meson" && sub != "compile" && sub != "test" {
+			return "", ""
+		}
 		if sub == "test" || strings.Contains(sub, "test") {
 			return tests()
 		}

@@ -336,7 +336,7 @@ func TestMoveProjectCommands(t *testing.T) {
 // its work: the hook doesn't guess what it runs. A project that wants one
 // moved names it under move: in takt.yml.
 func TestTaskRunnersMoveOnlyWhenListed(t *testing.T) {
-	cmds := []string{"make test", "make", "just ci", "npm test", "npm run e2e", "yarn build", "bun run dev"}
+	cmds := []string{"make test", "make", "just ci", "npm run e2e", "yarn build", "bun run dev"}
 	plain := gitRepo(t, "plain", map[string]string{"takt.yml": "hook: deny\n"})
 	for _, cmd := range cmds {
 		if f, _, _, _ := deniedCommand(cmd, plain); f != nil {
