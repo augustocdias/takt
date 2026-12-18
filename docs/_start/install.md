@@ -16,7 +16,7 @@ description: Install Takt on each machine; the first starts your fleet, the next
 
    {% capture box %}{% include takt/install_box.html class="tk-install-platforms" %}{% endcapture %}{{ box | strip_newlines }}
 
-   On Debian, Ubuntu, Fedora, RHEL, openSUSE, Arch and the distributions built on them, it adds Takt's signed package repository and installs the `takt` package, which brings Docker, Git and bubblewrap. On a Mac it uses Homebrew, or the release archive without it. It prints each command as it runs it, and `--dry-run` prints them and changes nothing.
+   On Debian, Ubuntu, Fedora, RHEL, openSUSE, Arch and the distributions built on them, it adds Takt's signed package repository and installs the `takt` package, which brings Docker, Git and bubblewrap. On a Mac it uses Homebrew, or the release archive without it. On NixOS it installs nothing and prints the lines for your configuration ([Nix](#nix)). It prints each command as it runs it, and `--dry-run` prints them and changes nothing.
 
 2. Join or start. It looks for a fleet on your network and tailnet, and asks one question: join the fleet it found, or start a new one here. Joining shows a code to approve on the coordinator.
 
@@ -62,6 +62,7 @@ Building the Windows image needs 60 GB free on the machine that builds it, and a
 | :--- | :--- |
 | Homebrew | `brew install crmne/tap/takt` |
 | Arch (AUR) | `yay -S takt-bin` |
+| NixOS, nix-darwin, Nix | the flake `github:crmne/takt`: [below](#nix) |
 | Debian, Ubuntu, Fedora, openSUSE, Arch | the package repository, by hand: [below](#other-linux) |
 | Windows | the `.msi` files on the [releases page](https://github.com/crmne/takt/releases) |
 
@@ -173,6 +174,37 @@ Updated Takt 0.1.0 → 0.1.1 on build-box. Workers on other machines follow with
 
 Running jobs keep running and reconnect. Any still away after two minutes go back to the queue. Each worker checks the coordinator's version every minute and moves to the coordinator's build. A machine that is only a worker follows its coordinator, so update the coordinator, not the worker.
 
+## Nix
+
+Takt's repository is a flake. Its package is the release's own build, and it has a module for NixOS and one for nix-darwin. On NixOS the installer installs nothing and prints these lines.
+
+```nix
+# flake.nix
+inputs.takt.url = "github:crmne/takt";
+
+# NixOS: system services under a takt account
+imports = [ inputs.takt.nixosModules.takt ];
+services.takt = {
+  enable = true;
+  settings.users = [ "alice" ];
+  coordinator.enable = true; # on the machine that places the jobs
+  worker.enable = true;      # on each machine that runs them
+};
+
+# nix-darwin: LaunchAgents of system.primaryUser
+imports = [ inputs.takt.darwinModules.takt ];
+services.takt = {
+  enable = true;
+  worker.enable = true;
+};
+```
+
+`nix run github:crmne/takt` runs the CLI without installing it, and `nix profile install github:crmne/takt` installs it for you alone.
+
+A worker joins once by hand, with the values from the line `takt join-command` prints: `sudo takt worker join --url URL --pin PIN --token-file FILE` on NixOS, the same without `sudo` on a Mac. [PACKAGING.md](https://github.com/crmne/takt/blob/main/PACKAGING.md#nix-flake) has the details.
+
+Nix updates Takt: run `nix flake update takt` and rebuild. The flake follows the latest release.
+
 How a worker moves to the coordinator's build depends on how Takt got onto it:
 
 | Installed with | The worker updates by |
@@ -180,6 +212,7 @@ How a worker moves to the coordinator's build depends on how Takt got onto it:
 | apt, dnf, zypper or pacman, from `pkgs.plenty.is` | Asking that package manager for the coordinator's exact version: `apt-get install takt=<version>`, `dnf install takt-<version>`, `zypper install --oldpackage takt-<version>`, or `pacman -S takt` when pacman's copy of the repository has that version. A whole-machine install's worker asks root through its service; a worker that runs as you can't, and says what to run. |
 | Homebrew (Mac) | `brew upgrade takt`, when Homebrew offers the coordinator's version. |
 | The AUR's `takt-bin` | Nothing: your AUR helper updates it. |
+| Nix | Nothing: `nix flake update takt`, then rebuild the machine's configuration. |
 | Nothing else (a Mac without Homebrew, Windows) | Replacing itself with the coordinator's build. A release's build comes from its GitHub release and is checked against the release's signed checksums first. A machine on a release never moves to a pre-release on its own. |
 
 Takt never writes over a file a package manager owns. When a worker can't update (the repository doesn't have that version yet, pre-releases never go into the package repositories, or nothing on the machine may run the package manager), it stays on its build, tries again within the hour, and `takt status`, `takt doctor` and the worker's log say why, with the command that updates it when there is one.

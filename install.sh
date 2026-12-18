@@ -8,8 +8,10 @@
 # apt (Debian, Ubuntu and their derivatives), dnf (Fedora, RHEL and its
 # rebuilds) or pacman (Arch, Manjaro, Omarchy), and installs the takt
 # package, which brings Docker and git. Updates then come with the
-# system's. Other distributions get a refusal that points at the manual
-# steps (https://takt.now/installing/#other-linux) and the release archive.
+# system's. NixOS gets the lines for its configuration (Takt's flake and
+# module), and nothing is installed. Other distributions get a refusal that
+# points at the manual steps (https://takt.now/installing/#other-linux) and
+# the release archive.
 #
 # macOS: brew install crmne/tap/takt where Homebrew is, else the release
 # archive, checked against the release's checksums, in /usr/local/bin.
@@ -57,6 +59,7 @@ KEY_FINGERPRINT=B0B95BF2B3E883399AD408210F7B5D50F63E25E8
 VERSION="${TAKT_VERSION:-0.1.2}"
 RELEASES=https://github.com/crmne/takt/releases
 MANUAL=https://takt.now/installing/#other-linux
+NIX_GUIDE=https://takt.now/installing/#nix
 
 # sq quotes a value for the shell, for the wizard's command line.
 sq() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
@@ -274,8 +277,29 @@ start_docker() {
 }
 
 # install_linux installs the takt package.
+# refuse_nixos: a NixOS machine is what its configuration says, so a script
+# installs nothing there. It names the lines that do.
+refuse_nixos() {
+  die "${PRETTY_NAME:-NixOS} installs software from its configuration, so nothing was installed." \
+    "Add Takt's flake to your configuration's inputs, and its module to this machine:" \
+    "" \
+    '  inputs.takt.url = "github:crmne/takt";' \
+    "" \
+    "  imports = [ inputs.takt.nixosModules.takt ];" \
+    "  services.takt = {" \
+    "    enable = true;" \
+    '    settings.users = [ "your-login" ];' \
+    "    coordinator.enable = true; # on the machine that places the jobs" \
+    "    worker.enable = true;      # on each machine that runs them" \
+    "  };" \
+    "" \
+    "Then run sudo nixos-rebuild switch. To try the CLI alone: nix run github:crmne/takt" \
+    "The guide, with joining a fleet: $NIX_GUIDE"
+}
+
 install_linux() {
   os_release
+  [ "$ID" != nixos ] || refuse_nixos
   if [ -e /run/ostree-booted ]; then
     die "${PRETTY_NAME:-This system} is image-based: its /usr is read-only, so no package can be installed. Nothing was installed." \
       "To install Takt by hand, follow $MANUAL"

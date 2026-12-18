@@ -173,7 +173,6 @@ func TestInstallScriptPackageRepositoryOverride(t *testing.T) {
 func TestInstallScriptRefusesOtherDistributions(t *testing.T) {
 	for _, c := range []struct{ name, release, manager string }{
 		{"Void Linux", "PRETTY_NAME=\"Void Linux\"\nID=\"void\"\n", "xbps-install"},
-		{"NixOS 25.05 (Warbler)", "PRETTY_NAME=\"NixOS 25.05 (Warbler)\"\nID=nixos\n", "nix"},
 		{"Alpine Linux v3.21", "PRETTY_NAME=\"Alpine Linux v3.21\"\nID=alpine\n", "apk"},
 	} {
 		env, log := fakeSystem(t, c.release, "Linux", "x86_64", c.manager)
@@ -200,6 +199,35 @@ func TestInstallScriptRefusesOtherDistributions(t *testing.T) {
 	env, _ := fakeSystem(t, ubuntu, "Linux", "x86_64")
 	if out, ok := runInstall(t, env); ok || !strings.Contains(out, "Takt installs with apt-get on Ubuntu 24.04.1 LTS, and apt-get isn't here, so nothing was installed.") {
 		t.Errorf("no apt-get: ok=%v\n%s", ok, out)
+	}
+}
+
+// NixOS is what its configuration says: the installer installs nothing and
+// names the flake and module lines that do, with or without a join code.
+func TestInstallScriptOnNixOSNamesTheFlake(t *testing.T) {
+	release := "PRETTY_NAME=\"NixOS 25.05 (Warbler)\"\nID=nixos\n"
+	for _, args := range [][]string{nil, {"--join", "code", "--yes"}} {
+		env, log := fakeSystem(t, release, "Linux", "x86_64", "nix")
+		out, ok := runInstall(t, env, args...)
+		for _, w := range []string{
+			"NixOS 25.05 (Warbler) installs software from its configuration, so nothing was installed.",
+			`inputs.takt.url = "github:crmne/takt";`,
+			"imports = [ inputs.takt.nixosModules.takt ];",
+			"services.takt = {",
+			"sudo nixos-rebuild switch",
+			"nix run github:crmne/takt",
+			"https://takt.now/installing/#nix",
+		} {
+			if !strings.Contains(out, w) {
+				t.Errorf("%v: lacks %q:\n%s", args, w, out)
+			}
+		}
+		if ok || strings.Contains(out, "has no package") {
+			t.Errorf("%v: ok=%v\n%s", args, ok, out)
+		}
+		if ran := calls(t, log); ran != "" {
+			t.Errorf("%v: ran %q", args, ran)
+		}
 	}
 }
 
