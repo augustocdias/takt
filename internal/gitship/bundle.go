@@ -36,7 +36,7 @@ func Haves(bareRepo string, n int) []string {
 	if _, err := os.Stat(filepath.Join(bareRepo, "HEAD")); err != nil {
 		return nil
 	}
-	out, err := outputGitEnv(bareRepo, os.Environ(), "for-each-ref", "--sort=-committerdate", "--count="+strconv.Itoa(n), "--format=%(objectname)", "refs/takt/")
+	out, err := outputGitEnv(bareRepo, OwnEnv(), "for-each-ref", "--sort=-committerdate", "--count="+strconv.Itoa(n), "--format=%(objectname)", "refs/takt/")
 	if err != nil {
 		return nil
 	}
@@ -77,7 +77,7 @@ func BundleBase(repoRoot, sha string, haves []string) (known []string, empty boo
 	if slices.Contains(known, sha) {
 		return known, true, nil
 	}
-	count, err := outputGitEnv(repoRoot, os.Environ(), append([]string{"rev-list", "--count", sha}, negate(known)...)...)
+	count, err := outputGitEnv(repoRoot, OwnEnv(), append([]string{"rev-list", "--count", sha}, negate(known)...)...)
 	if err != nil {
 		return nil, false, err
 	}
@@ -110,10 +110,10 @@ func WriteBundle(repoRoot, ref, sha string, known []string, w io.Writer) error {
 	if !ValidSnapRef.MatchString(ref) || !validSHA.MatchString(sha) {
 		return fmt.Errorf("bad snapshot %s %s", ref, sha)
 	}
-	if err := runGitEnv(repoRoot, os.Environ(), "update-ref", ref, sha); err != nil {
+	if err := runGitEnv(repoRoot, OwnEnv(), "update-ref", ref, sha); err != nil {
 		return err
 	}
-	defer func() { _ = runGitEnv(repoRoot, os.Environ(), "update-ref", "-d", ref) }()
+	defer func() { _ = runGitEnv(repoRoot, OwnEnv(), "update-ref", "-d", ref) }()
 	return writeBundle(context.Background(), repoRoot, []string{ref}, known, w)
 }
 
@@ -147,6 +147,7 @@ func writeBundle(ctx context.Context, dir string, refs, known []string, w io.Wri
 	args := append(append(append(append(ownRepoArgs(dir), bundleMemory...), "bundle", "create", "-q", "-"), refs...), negate(known)...)
 	FindGit()
 	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Env = OwnEnv()
 	cmd.Stdout = w
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -170,7 +171,7 @@ func knownCommits(repoRoot string, haves []string) []string {
 	if len(haves) == 0 {
 		return nil
 	}
-	cmd := exec.Command("git", append(ownRepoArgs(repoRoot), "cat-file", "--batch-check=%(objectname) %(objecttype)")...)
+	cmd := gitCmd(append(ownRepoArgs(repoRoot), "cat-file", "--batch-check=%(objectname) %(objecttype)")...)
 	cmd.Stdin = strings.NewReader(strings.Join(haves, "\n") + "\n")
 	out, err := cmd.Output()
 	if err != nil {
@@ -191,7 +192,7 @@ func ReceiveBundle(bareRepo, bundlePath string) error {
 	if err := ensureBare(bareRepo); err != nil {
 		return err
 	}
-	return runGitEnv(bareRepo, os.Environ(), "fetch", "-q", "--force", bundlePath, "refs/takt/*:refs/takt/*")
+	return runGitEnv(bareRepo, OwnEnv(), "fetch", "-q", "--force", bundlePath, "refs/takt/*:refs/takt/*")
 }
 
 // LastUsed is when one of Takt's bare repositories (a coordinator's store,
@@ -209,7 +210,7 @@ func LastUsed(bareRepo string) time.Time {
 
 // RefCommit is the commit ref names in one of Takt's own repositories.
 func RefCommit(repo, ref string) (string, error) {
-	out, err := outputGitEnv(repo, os.Environ(), "rev-parse", "--verify", ref+"^{commit}")
+	out, err := outputGitEnv(repo, OwnEnv(), "rev-parse", "--verify", ref+"^{commit}")
 	if err != nil {
 		return "", err
 	}
@@ -221,10 +222,10 @@ func SetRef(bareRepo, ref, sha string) error {
 	if !ValidSnapRef.MatchString(ref) || !validSHA.MatchString(sha) {
 		return fmt.Errorf("bad snapshot %s %s", ref, sha)
 	}
-	if err := runGitEnv(bareRepo, os.Environ(), "cat-file", "-e", sha+"^{commit}"); err != nil {
+	if err := runGitEnv(bareRepo, OwnEnv(), "cat-file", "-e", sha+"^{commit}"); err != nil {
 		return fmt.Errorf("%s lacks %s: %w", filepath.Base(bareRepo), sha, err)
 	}
-	return runGitEnv(bareRepo, os.Environ(), "update-ref", ref, sha)
+	return runGitEnv(bareRepo, OwnEnv(), "update-ref", ref, sha)
 }
 
 func ensureBare(bareRepo string) error {
@@ -241,7 +242,7 @@ func ensureBare(bareRepo string) error {
 		if err := os.MkdirAll(bareRepo, 0o755); err != nil {
 			return err
 		}
-		if err := runGitEnv(bareRepo, os.Environ(), "init", "--bare", "-q"); err != nil {
+		if err := runGitEnv(bareRepo, OwnEnv(), "init", "--bare", "-q"); err != nil {
 			return fmt.Errorf("init bare repo: %w", err)
 		}
 	}

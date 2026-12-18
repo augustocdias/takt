@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"takt.now/takt/internal/gitship"
 )
 
 // secretCommandTimeout bounds a `$(...)` in a secret's value, so a locked
@@ -99,7 +101,9 @@ func expand(repoRoot, v string) (string, error) {
 // mainWorktreeRoot returns the main repository root when repoRoot is a linked git worktree,
 // so gitignored secret files (like config/master.key) in the main checkout are still found.
 func mainWorktreeRoot(repoRoot string) string {
-	out, err := exec.Command("git", "-C", repoRoot, "rev-parse", "--git-common-dir").Output()
+	cmd := exec.Command("git", "-C", repoRoot, "rev-parse", "--git-common-dir")
+	cmd.Env = gitship.OwnEnv()
+	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}

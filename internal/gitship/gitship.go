@@ -17,7 +17,7 @@ import (
 
 // RepoRoot returns the git top-level directory for dir.
 func RepoRoot(dir string) (string, error) {
-	cmd := exec.Command("git", "-C", dir, "rev-parse", "--show-toplevel")
+	cmd := gitCmd("-C", dir, "rev-parse", "--show-toplevel")
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("not a git repository: %s", dir)
@@ -48,7 +48,7 @@ func RepoID(repoRoot string) string {
 // checkout's folder, or (bare) a bare repository's own path. Any other
 // checkout (a main one, a submodule) keeps its own top level.
 func sharedRoot(repoRoot string) (root string, bare bool) {
-	out, err := exec.Command("git", "-C", repoRoot, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir").Output()
+	out, err := gitCmd("-C", repoRoot, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir").Output()
 	if err != nil {
 		return repoRoot, false
 	}
@@ -68,7 +68,7 @@ func sharedRoot(repoRoot string) (root string, bare bool) {
 // bare repository's name. Outside git it is dir's own name. Jobs are
 // shown, and sized from history, under it.
 func ProjectName(dir string) string {
-	out, err := exec.Command("git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	out, err := gitCmd("-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
 	if err != nil {
 		return filepath.Base(dir)
 	}
@@ -85,7 +85,7 @@ func ProjectName(dir string) string {
 func ProjectKey(repoRoot string) string {
 	name := ProjectName(repoRoot)
 	root := ""
-	if out, err := exec.Command("git", "-C", repoRoot, "rev-list", "--max-parents=0", "HEAD").Output(); err == nil {
+	if out, err := gitCmd("-C", repoRoot, "rev-list", "--max-parents=0", "HEAD").Output(); err == nil {
 		roots := strings.Fields(string(out))
 		if len(roots) > 0 {
 			root = roots[len(roots)-1]
@@ -100,7 +100,7 @@ func ProjectKey(repoRoot string) string {
 // Shallow says whether repoRoot is a shallow clone (git clone --depth):
 // its history stops at commits whose parents it lacks.
 func Shallow(repoRoot string) bool {
-	out, err := outputGitEnv(repoRoot, os.Environ(), "rev-parse", "--is-shallow-repository")
+	out, err := outputGitEnv(repoRoot, OwnEnv(), "rev-parse", "--is-shallow-repository")
 	return err == nil && strings.TrimSpace(out) == "true"
 }
 
@@ -116,9 +116,9 @@ func SnapshotCommit(repoRoot string) (string, error) {
 	// A repository with no commits yet (fresh git init) has an unborn HEAD:
 	// its snapshot is a commit of the working tree with no parent.
 	head := ""
-	if headOut, err := exec.Command("git", "-C", repoRoot, "rev-parse", "--verify", "--quiet", "HEAD^{commit}").Output(); err == nil {
+	if headOut, err := gitCmd("-C", repoRoot, "rev-parse", "--verify", "--quiet", "HEAD^{commit}").Output(); err == nil {
 		head = strings.TrimSpace(string(headOut))
-	} else if _, err := exec.Command("git", "-C", repoRoot, "rev-parse", "--git-dir").Output(); err != nil {
+	} else if _, err := gitCmd("-C", repoRoot, "rev-parse", "--git-dir").Output(); err != nil {
 		return "", fmt.Errorf("git rev-parse --git-dir: %w", err)
 	}
 
@@ -131,7 +131,7 @@ func SnapshotCommit(repoRoot string) (string, error) {
 	_ = os.Remove(indexPath)
 	defer os.Remove(indexPath)
 
-	env := append(os.Environ(), "GIT_INDEX_FILE="+indexPath)
+	env := append(OwnEnv(), "GIT_INDEX_FILE="+indexPath)
 
 	// Load HEAD into temp index, then stage working tree (tracked + untracked-not-ignored).
 	if head != "" {
@@ -151,7 +151,7 @@ func SnapshotCommit(repoRoot string) (string, error) {
 	shallow := head != "" && Shallow(repoRoot)
 	// If tree matches HEAD's tree, reuse HEAD directly.
 	if head != "" && !shallow {
-		headTreeOut, err := exec.Command("git", "-C", repoRoot, "rev-parse", "HEAD^{tree}").Output()
+		headTreeOut, err := gitCmd("-C", repoRoot, "rev-parse", "HEAD^{tree}").Output()
 		if err == nil && strings.TrimSpace(string(headTreeOut)) == tree {
 			return head, nil
 		}
@@ -169,7 +169,7 @@ func SnapshotCommit(repoRoot string) (string, error) {
 	// share a run, and different uncommitted or untracked files never do.
 	date := "2000-01-01T00:00:00Z" // a repository with no commits yet
 	if head != "" {
-		if d, err := outputGitEnv(repoRoot, os.Environ(), "show", "-s", "--format=%cI", head); err == nil {
+		if d, err := outputGitEnv(repoRoot, OwnEnv(), "show", "-s", "--format=%cI", head); err == nil {
 			date = strings.TrimSpace(d)
 		}
 	}
@@ -201,26 +201,26 @@ func PushSnapshot(repoRoot, bareRepoPath, refName, commitSHA string) error {
 		if err := os.MkdirAll(bareRepoPath, 0o755); err != nil {
 			return err
 		}
-		if err := runGitEnv(bareRepoPath, os.Environ(), "init", "--bare", "-q"); err != nil {
+		if err := runGitEnv(bareRepoPath, OwnEnv(), "init", "--bare", "-q"); err != nil {
 			return fmt.Errorf("init bare repo: %w", err)
 		}
 	}
 	spec := fmt.Sprintf("%s:%s", commitSHA, refName)
-	return runGitEnv(repoRoot, os.Environ(), "push", "--no-verify", "--force", "-q", bareRepoPath, spec)
+	return runGitEnv(repoRoot, OwnEnv(), "push", "--no-verify", "--force", "-q", bareRepoPath, spec)
 }
 
 // DefaultBranch returns the repository's upstream default branch and its
 // commit: origin/HEAD's target, else origin/main, else origin/master. It
 // returns "" when there is none.
 func DefaultBranch(repoRoot string) (branch, sha string) {
-	if out, err := outputGitEnv(repoRoot, os.Environ(), "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"); err == nil {
+	if out, err := outputGitEnv(repoRoot, OwnEnv(), "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"); err == nil {
 		branch = strings.TrimPrefix(strings.TrimSpace(out), "refs/remotes/origin/")
 	}
 	for _, b := range []string{branch, "main", "master"} {
 		if b == "" {
 			continue
 		}
-		if out, err := outputGitEnv(repoRoot, os.Environ(), "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+b+"^{commit}"); err == nil {
+		if out, err := outputGitEnv(repoRoot, OwnEnv(), "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+b+"^{commit}"); err == nil {
 			return b, strings.TrimSpace(out)
 		}
 	}
@@ -266,7 +266,7 @@ func fetchIntoMirror(cacheBase, repoID, remoteURL, refName string) (mirrorDir st
 	if err := ensureBare(mirrorDir); err != nil {
 		return "", nil, err
 	}
-	env = append(os.Environ(), "GIT_LFS_SKIP_SMUDGE=1")
+	env = append(OwnEnv(), "GIT_LFS_SKIP_SMUDGE=1")
 	if remoteURL != "" {
 		if err := runGitEnv(mirrorDir, env, "fetch", "--force", "-q", remoteURL, refName+":"+refName); err != nil {
 			return "", nil, fmt.Errorf("fetch %s: %w", refName, err)
@@ -403,9 +403,33 @@ func ownRepoArgs(dir string) []string {
 	return []string{"-c", "safe.directory=*", "-C", dir}
 }
 
+// OwnEnv is this process's environment without the variables Git sets for a
+// hook it runs (and a person may have exported): each points a git command
+// at one repository, index or folder, and Takt's commands name their own
+// with -C. A takt run started inside a pre-commit hook would otherwise
+// snapshot, or initialize its bare store in, the repository being committed.
+func OwnEnv() []string {
+	var env []string
+	for _, v := range os.Environ() {
+		switch name, _, _ := strings.Cut(v, "="); name {
+		case "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES":
+		default:
+			env = append(env, v)
+		}
+	}
+	return env
+}
+
+// gitCmd is a git command with OwnEnv, for every git this package runs.
+func gitCmd(args ...string) *exec.Cmd {
+	cmd := exec.Command("git", args...)
+	cmd.Env = OwnEnv()
+	return cmd
+}
+
 func runGitEnv(dir string, env []string, args ...string) error {
 	FindGit()
-	cmd := exec.Command("git", append(ownRepoArgs(dir), args...)...)
+	cmd := gitCmd(append(ownRepoArgs(dir), args...)...)
 	cmd.Env = env
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -417,7 +441,7 @@ func runGitEnv(dir string, env []string, args ...string) error {
 
 func outputGitEnv(dir string, env []string, args ...string) (string, error) {
 	FindGit()
-	cmd := exec.Command("git", append(ownRepoArgs(dir), args...)...)
+	cmd := gitCmd(append(ownRepoArgs(dir), args...)...)
 	cmd.Env = env
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

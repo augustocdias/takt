@@ -356,3 +356,50 @@ func TestARetryChecksOutOverLeftoversItCannotRemove(t *testing.T) {
 		t.Fatal("the first attempt's file leaked into the retry")
 	}
 }
+
+// Git sets GIT_DIR, GIT_INDEX_FILE and the like for the hooks it runs. A
+// takt run inside a hook must still snapshot the project it was started
+// in, and never touch the repository those variables name.
+func TestSnapshotInsideAGitHookIgnoresGitsOwnVariables(t *testing.T) {
+	tmp := t.TempDir()
+	repo, other, bare := filepath.Join(tmp, "repo"), filepath.Join(tmp, "other"), filepath.Join(tmp, "bare.git")
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(OwnEnv(), "GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@example.com")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v (%s)", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	for dir, file := range map[string]string{repo: "mine.txt", other: "theirs.txt"} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		git(dir, "init", "-q")
+		_ = os.WriteFile(filepath.Join(dir, file), []byte("x\n"), 0o644)
+		git(dir, "add", ".")
+		git(dir, "commit", "-q", "--no-gpg-sign", "-m", "initial")
+	}
+	_ = os.WriteFile(filepath.Join(repo, "staged-later.txt"), []byte("y\n"), 0o644)
+
+	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
+	t.Setenv("GIT_WORK_TREE", other)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(other, ".git", "index"))
+
+	sha, err := SnapshotCommit(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := PushSnapshot(repo, bare, "refs/takt/test", sha); err != nil {
+		t.Fatal(err)
+	}
+	files := git(bare, "ls-tree", "-r", "--name-only", "refs/takt/test")
+	if !strings.Contains(files, "mine.txt") || !strings.Contains(files, "staged-later.txt") || strings.Contains(files, "theirs.txt") {
+		t.Fatalf("the snapshot holds %q, want this project's files only", files)
+	}
+	if git(other, "config", "--get", "core.bare") == "true" || git(other, "status", "--porcelain") != "" {
+		t.Fatal("the repository Git's variables named was changed")
+	}
+}

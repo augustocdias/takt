@@ -3,7 +3,6 @@ package gitship
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
@@ -116,7 +115,7 @@ func Submodules(repoRoot string) ([]string, error) {
 		}
 		return nil, err
 	}
-	out, err := exec.Command("git", "-C", repoRoot, "submodule", "foreach", "--quiet", "--recursive", `printf '%s\0' "$displaypath"`).Output()
+	out, err := gitCmd("-C", repoRoot, "submodule", "foreach", "--quiet", "--recursive", `printf '%s\0' "$displaypath"`).Output()
 	if err != nil {
 		return nil, fmt.Errorf("git submodule foreach: %w", err)
 	}
