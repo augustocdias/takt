@@ -136,8 +136,9 @@ in {
       };
       uid = mkOption {
         type = types.int;
-        default = 300;
-        description = "The takt account's user and group id. takt's own installer picks a free one between 200 and 400.";
+        example = 399;
+        # macOS's own hidden accounts take ids in this range (300 is _aonsensed), and they differ by release.
+        description = "The takt account's user and group id, free as both on this Mac: check with `dscl . -list /Users UniqueID` and `dscl . -list /Groups PrimaryGroupID`. takt's own installer picks one between 200 and 400.";
       };
     };
     coordinator = {
