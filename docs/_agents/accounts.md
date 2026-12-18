@@ -86,7 +86,7 @@ Takt never sets a different operating system home to simulate a sign-in.
 In Herdr Desktop, open **Accounts** on the connected host. **Add account**
 opens a terminal there. Choose the provider and follow its prompts.
 
-Use **▶** beside a profile to start a protected agent in a new tab in the
+Use the terminal button beside a profile to start a protected agent in a new tab in the
 active space. It uses that profile for this launch, even with automatic
 switching enabled. The default stays unchanged. The CLI equivalent is
 `takt agent --account work -- codex`.

@@ -121,7 +121,7 @@ environment values to the host. The CLI maps the agent ID to its launch mode.
 
 ### Account actions on the connected computer
 
-Desktop uses the active space’s terminal for **▶** and **Edit AGENTS.md**
+Desktop uses the active space’s terminal for the terminal button and **Edit AGENTS.md**
 on Linux, macOS and Windows. Start pins a profile for one protected
 launch. Edit opens shared instructions or existing Codex instructions
 in the host editor. Neither requires Omarchy. Terminal-only clients

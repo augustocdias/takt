@@ -1017,7 +1017,7 @@ export default class Takt extends View {
     profile.child(label(r.subtitle || r.account).flex_1().text_size(12).text_color(r.highlight ? t.foreground : t.muted));
     if (editable && r.reauth) profile.child(button("reauth-" + i, "Sign in again", () => this.manage("login",r), t).h(22).bg(t.raised));
     else if (editable && r.switch) profile.child(button("switch-" + i, "Switch", cx => this.ask(r, false, cx), t).h(22).bg(t.raised));
-    if (editable && !r.reauth) profile.child(button("start-" + i, "▶", () => this.manage("start",r), t)
+    if (editable && !r.reauth) profile.child(button("start-" + i, svg("icons/shell.svg").size(14).text_color(t.muted), () => this.manage("start",r), t)
       .h(22).tooltip("Start " + r.title + " with this account").accessibility_label("Start " + r.title + " with " + r.account));
     top.child(v_flex().min_w(0).flex_1().child(heading).child(profile));
     item.child(top);

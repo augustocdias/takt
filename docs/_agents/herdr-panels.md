@@ -184,7 +184,7 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
   If new usage is unavailable, you’ll see saved limits with a warning.
   The desktop panel reads the host’s account data every ten seconds.
   Providers may refresh their own limits less often.
-- **▶** starts a protected agent with that profile in a new tab on the
+- The terminal button starts a protected agent with that profile in a new tab on the
   connected host. The default profile stays unchanged. Remaining credits
   appear separately from time-based limits when the provider supplies them.
 - **Edit AGENTS.md** opens the connected host’s shared instructions
