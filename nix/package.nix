@@ -1,25 +1,39 @@
+# Takt's release build, the one every other package installs: the archive from the GitHub release,
+# checked against the checksum in release.json. native-packages writes that file from
+# packaging/nix/release.json.in when a release is published (native-packages.yaml), so nothing here
+# changes by hand from one release to the next.
 {
   lib,
-  buildGoModule,
-  src,
-  rev,
-}:
-buildGoModule {
-  pname = "takt";
-  version = "0-unstable-${rev}";
-  src = lib.cleanSource src;
-  vendorHash = "sha256-7tgkPS5l0KxuKTlWhn2InFD7uCOADbHO9/W44yhSBMA=";
-  subPackages = ["cmd/takt"];
-  env.CGO_ENABLED = "0";
-  # A version starting with "dev" turns off the worker's self-update (internal/selfupdate), which would
-  # try to replace this read-only store path with the coordinator's build. Nix owns updates.
-  ldflags = ["-s" "-w" "-X takt.now/takt/internal/model.BuildVersion=dev-${rev}"];
-  # limit: the test suite needs Docker, systemd and network access; run script/check in the devshell instead.
-  doCheck = false;
-  meta = {
-    description = "The job scheduler for your coding agents";
-    homepage = "https://takt.now";
-    license = lib.licenses.agpl3Only;
-    mainProgram = "takt";
-  };
-}
+  stdenvNoCC,
+  fetchurl,
+}: let
+  release = lib.importJSON ./release.json;
+  inherit (stdenvNoCC.hostPlatform) system;
+  asset = release.${system} or (throw "Takt has no release build for ${system}");
+in
+  stdenvNoCC.mkDerivation {
+    pname = "takt";
+    inherit (release) version;
+    src = fetchurl {inherit (asset) url sha256;};
+    # The archive holds its files at its root.
+    sourceRoot = ".";
+    dontConfigure = true;
+    dontBuild = true;
+    # A static program, signed and notarized for macOS: stripping or patching it would break that.
+    dontFixup = true;
+    installPhase = ''
+      runHook preInstall
+      install -Dm755 takt $out/bin/takt
+      install -Dm644 LICENSE $out/share/licenses/takt/LICENSE
+      runHook postInstall
+    '';
+    meta = {
+      description = "The job scheduler for your coding agents";
+      homepage = "https://takt.now";
+      changelog = "https://github.com/crmne/takt/releases/tag/v${release.version}";
+      license = lib.licenses.agpl3Only;
+      sourceProvenance = [lib.sourceTypes.binaryNativeCode];
+      platforms = ["x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin"];
+      mainProgram = "takt";
+    };
+  }

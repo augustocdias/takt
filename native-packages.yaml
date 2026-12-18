@@ -93,6 +93,9 @@ assets:
 templates:
   arch/takt-bin/PKGBUILD: packaging/arch/takt-bin/PKGBUILD.in
   homebrew/Formula/takt.rb: packaging/homebrew/takt.rb.in
+  # What the flake's package installs (nix/package.nix): the release's
+  # archives and their checksums.
+  nix/release.json: packaging/nix/release.json.in
 repositories:
   aur-bin:
     group: aur
@@ -114,6 +117,18 @@ repositories:
       homebrew/Formula/takt.rb: Formula/takt.rb
     version_file: Formula/takt.rb
     version_pattern: 'version "([^"]+)"'
+    publish: push
+  # The flake lives in this repository (flake.nix), so its release data is
+  # committed back here after each release (packaging.yml, "nix").
+  nix:
+    url: https://github.com/crmne/takt.git
+    branch: main
+    package_path: nix
+    files:
+      nix/release.json: nix/release.json
+    version_file: nix/release.json
+    version_pattern: '"version": "([^"]+)"'
+    title: "Point the Nix flake at Takt @VERSION@"
     publish: push
 # The signed repositories machines install and update Takt from, shared
 # with the other apps published there under one name, "plenty". Stable

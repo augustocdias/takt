@@ -1,0 +1,19 @@
+{
+  "version": "0.2.0",
+  "x86_64-linux": {
+    "url": "https://github.com/crmne/takt/releases/download/v0.2.0/takt_0.2.0_linux_amd64.tar.gz",
+    "sha256": "ffc6b423273805e8f5ddcc9c4807befd024b83f09ab04a96d9772a970e3c86dd"
+  },
+  "aarch64-linux": {
+    "url": "https://github.com/crmne/takt/releases/download/v0.2.0/takt_0.2.0_linux_arm64.tar.gz",
+    "sha256": "8368a3002cab5af930901bd652ff66c673625ed09f74a5145bc158407f73c51b"
+  },
+  "x86_64-darwin": {
+    "url": "https://github.com/crmne/takt/releases/download/v0.2.0/takt_0.2.0_darwin_amd64.tar.gz",
+    "sha256": "d9165166806be9524b4cfcb6b83a41c8b5737daa82d1a3915979f362091841d3"
+  },
+  "aarch64-darwin": {
+    "url": "https://github.com/crmne/takt/releases/download/v0.2.0/takt_0.2.0_darwin_arm64.tar.gz",
+    "sha256": "2293346042e8b468884746b9e47487705218044edb171ceaf56d611ddf75bc65"
+  }
+}

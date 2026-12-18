@@ -14,7 +14,7 @@ The workflow then:
 3. signs the Windows programs and builds the Windows Installer packages (Windows signing, below);
 4. signs and notarizes the macOS builds (macOS notarization, below);
 5. publishes the GitHub release: the archives (`takt_<version>_<os>_<arch>.tar.gz`, `.zip` for Windows, from `script/release-archive`), the MSIs, `checksums.txt` and its signature `checksums.txt.sig` (Release key, below), with the notes as its description;
-6. runs [`.github/workflows/packaging.yml`](.github/workflows/packaging.yml) on the run's own archives: native-packages builds the DEB, RPM, Arch and Alpine packages, attaches them, publishes the DEB, RPM and Arch packages to the signed apt, dnf and pacman repositories at `https://pkgs.plenty.is` (Package repositories, below), and pushes the AUR (`takt-bin`) and Homebrew (`crmne/homebrew-tap`) recipes from `packaging/arch/` and `packaging/homebrew/`. Each destination publishes only when its repository variable is `true`: `PUBLISH_HOSTED`, `PUBLISH_AUR`, `PUBLISH_HOMEBREW`.
+6. runs [`.github/workflows/packaging.yml`](.github/workflows/packaging.yml) on the run's own archives: native-packages builds the DEB, RPM, Arch and Alpine packages, attaches them, publishes the DEB, RPM and Arch packages to the signed apt, dnf and pacman repositories at `https://pkgs.plenty.is` (Package repositories, below), and pushes the AUR (`takt-bin`) and Homebrew (`crmne/homebrew-tap`) recipes from `packaging/arch/` and `packaging/homebrew/`. Its `nix` job then commits the flake's release data, `nix/release.json`, to `main` (Nix flake, below). Each destination publishes only when its repository variable is `true`: `PUBLISH_HOSTED`, `PUBLISH_AUR`, `PUBLISH_HOMEBREW`, `PUBLISH_NIX`.
 
 ## Bundled MXC
 
@@ -95,7 +95,7 @@ A complete set signs and notarizes; none ships the builds unsigned; an incomplet
 
 ## Nix flake
 
-[`flake.nix`](flake.nix) builds `takt` from source ([`nix/package.nix`](nix/package.nix)) and offers a devshell (`nix develop`) with Go and the tools `script/check` uses. Its build version starts with `dev-`, which turns off the worker's self-update: Nix replaces the program, not Takt.
+[`flake.nix`](flake.nix) packages the release's own build ([`nix/package.nix`](nix/package.nix)): the archive from the GitHub release, checked against the checksum in [`nix/release.json`](nix/release.json). That file is the only part that changes with a release. native-packages writes it from [`packaging/nix/release.json.in`](packaging/nix/release.json.in) and `packaging.yml`'s `nix` job commits it to `main` after a stable release, while the variable `PUBLISH_NIX` is `true`; a prerelease never changes it. So the flake on `main` installs the latest release, and the flake at a release's tag still names the release before it. A Takt in the Nix store never replaces itself: the worker says so in `takt status`, with `nix flake update takt` as the fix. The flake also offers a devshell (`nix develop`) with Go and the tools `script/check` uses.
 
 The flake also exports a NixOS module ([`nix/nixos.nix`](nix/nixos.nix)) and a nix-darwin module ([`nix/darwin.nix`](nix/darwin.nix)). `services.takt.coordinator.enable` and `services.takt.worker.enable` turn each service on separately. On NixOS they run as system services under a `takt` account, as `takt setup` sets them up, and `services.takt.settings` is written to `/etc/takt/system.json`:
 
