@@ -564,6 +564,7 @@ export default class Takt extends View {
     this.expanded = new Set();
     this.host = host;
     this.view = view;
+    this.showPermissions = false;
     this.pending = this.data = this.problem = this.notice = this.login = this.accountHover = null;
     this.busy = false;
     this.due = 0;
@@ -661,6 +662,37 @@ export default class Takt extends View {
     run("tab.new", {space: space.id, name, argv});
     this.login = {provider: r?.provider, account: r?.account, until: Date.now() + 120000};
     this.due = Date.now() + 2000;
+  }
+
+  askPermission(p, cx) {
+    if (this.busy || this.pending || this.demo || this.data?.demo || this.view !== "accounts" ||
+        target() !== this.host || !this.data?.permissions?.includes(p) || !p.supported ||
+        typeof p.skip !== "boolean" || !/^[a-z][a-z0-9-]*$/.test(p.id)) return;
+    this.pending = {
+      token: this.token, host: this.host, expires: Date.now() + 30000,
+      title: (p.skip ? "Use default permissions for " : "Skip permissions for ") + p.name + "?",
+      impact: p.skip ? "New sessions will use the agent’s defaults." :
+        "New sessions can run commands and edit files without asking." + (p.id === "codex" ? " This also disables the Codex sandbox." : ""),
+      args: ["accounts","skip-permissions",p.id,p.skip ? "off" : "on"]
+    };
+    this.watchConfirmation(this.pending,cx);
+    cx.notify();
+  }
+
+  permissions(content, t) {
+    content.child(div().py(10).font_semibold().child("Skip permissions"))
+      .child(div().text_size(12).text_color(t.muted).child("Applies to new sessions on " + (this.host === null ? "this computer" : this.host) + ". Agents can run commands and edit files without asking."));
+    for (const p of this.data.permissions) {
+      const row = h_flex().flex_none().items_center().py(10).border_b(1).border_color(t.border).child(label(p.name).flex_1());
+      if (p.supported) {
+        const rail = h_flex().w(25).h(14).px(2).rounded(7).items_center().bg(p.skip ? t.accent : t.muted);
+        if (p.skip) rail.justify_end();
+        rail.child(div().size(10).rounded(5).bg(t.surface));
+        row.child(Switch.new("skip-"+p.id).checked(p.skip).accessibility_label("Skip permissions for "+p.name)
+          .cursor_pointer().on_change((_,cx) => this.askPermission(p,cx)).child(rail));
+      } else row.child(label("Agent defaults").text_size(12).text_color(t.muted));
+      content.child(row);
+    }
   }
 
   ask(r, auto, cx) {
@@ -996,8 +1028,10 @@ export default class Takt extends View {
     const content = v_flex().id("list-" + this.view).absolute().inset_0().overflow_y_scroll().px(slim ? 10 : wideHeader ? 28 : 16);
     if (this.pending) content.child(this.confirmation(t));
     const message = this.problem ?? this.data?.empty ?? (host === undefined ? "Choose a Herdr space to see Takt." : null);
-    if (!this.pending && message) content.child(div().py(18).text_color(this.problem ? t.amber : t.muted).child(message));
-    if (!this.pending && this.data?.rows?.length) {
+    const settings = this.view === "accounts" && !this.demo && !this.data?.demo && !!this.data?.permissions?.length;
+    if (!this.pending && settings && this.showPermissions) this.permissions(content,t);
+    if (!this.pending && !(settings && this.showPermissions) && message) content.child(div().py(18).text_color(this.problem ? t.amber : t.muted).child(message));
+    if (!this.pending && !(settings && this.showPermissions) && this.data?.rows?.length) {
       if (this.view === "fleet" && this.data.rows[0].kind) this.fleet(content, t);
       else this.data.rows.forEach((r, i) => content.child(this.row(r, i, slim, t)));
     }
@@ -1018,8 +1052,9 @@ export default class Takt extends View {
         .pb(wideHeader ? 16 : 8).border_b(1).border_color(t.border))
       .child(div().flex_1().min_h(0).relative().mt(9).child(content))
       .when(this.view === "accounts", root => root.child(h_flex().flex_none().px(15).h(37).items_center().gap(6).border_t(1).border_color(t.border).text_size(12)
-        .child(label(this.notice || this.data?.summary || (this.busy ? "Loading…" : "")).flex_1().text_color(t.muted))
-        .when(this.view === "accounts" && !!this.data && !this.demo && !this.data.demo && !this.pending && !this.busy,
+        .child(label(this.notice || (settings && !this.showPermissions && this.width < 470 ? "" : this.data?.summary) || (this.busy ? "Loading…" : "")).flex_1().text_color(t.muted))
+        .when(settings && !this.pending, el => el.child(button("permissions", this.showPermissions ? "Done" : "Permissions", cx => { this.showPermissions = !this.showPermissions; cx.notify(); }, t)))
+        .when(!this.showPermissions && this.view === "accounts" && !!this.data && !this.demo && !this.data.demo && !this.pending && !this.busy,
           el => el.child(button("add-account", "Add account", () => this.manage("add"), t)).child(button("scratch", "Clean scratch", cx => this.reviewScratch(cx), t).tooltip("Review expired folders before cleanup")))
         .when(this.demo || !!this.data?.demo, el => el.child(div().text_color(t.amber).child("Demo")))));
   }

@@ -101,6 +101,9 @@ func webHandler(key string) http.Handler {
 }
 
 func webAction(action, providerID, id string) error {
+	if action == "skip-permissions" {
+		return SetSkip(providerID, id)
+	}
 	a, ok := lookup(providerID)
 	if !ok || a.id != providerID || !validID.MatchString(id) {
 		return errors.New("invalid account")

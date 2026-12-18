@@ -379,3 +379,20 @@ test("account actions target the current space with fixed argv", async () => {
   view.manage("other",row);
   assert.equal(commands.length,n);
 });
+
+test("permission changes require a supported agent and stay on the confirmed host", async () => {
+  const {view,cx,host,commands}=await setup({view:"accounts"});
+  const p={id:"codex",name:"Codex",skip:false,supported:false};
+  view.data.permissions=[p];
+  view.askPermission(p,cx);
+  assert.equal(view.pending,null);
+  p.supported=true;
+  view.askPermission(p,cx);
+  const action=view.pending;
+  assert.deepEqual(Array.from(action.args),["accounts","skip-permissions","codex","on"]);
+  assert.match(action.impact,/sandbox/);
+  host.name="other";
+  view.pending=null;
+  view.fetchData(cx,action);
+  assert.equal(commands.length,1);
+});

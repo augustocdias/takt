@@ -343,7 +343,7 @@ func List(ctx context.Context, refresh bool) (Snapshot, error) {
 		})
 	}
 	group.Wait()
-	snap := Snapshot{Providers: []Provider{}}
+	snap := Snapshot{Providers: []Provider{}, Permissions: s.permissions()}
 	for i, v := range views {
 		if failures[i] != nil {
 			return Snapshot{}, fmt.Errorf("%s: %w", agents[i].name, failures[i])

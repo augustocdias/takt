@@ -21,7 +21,8 @@ import (
 )
 
 type Snapshot struct {
-	Providers []Provider `json:"providers"`
+	Permissions []Permission `json:"permissions,omitempty"`
+	Providers   []Provider   `json:"providers"`
 }
 
 type Provider struct {

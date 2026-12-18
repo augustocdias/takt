@@ -9,12 +9,14 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+
+	"takt.now/takt/internal/agentcli"
 )
 
 // Herdr uses the existing command names, including "agent" for Cursor.
 // Keep each executable in its own directory. Shells add a directory only
 // when the actual command exists, so missing agents stay missing.
-var agentCommands = []string{"claude", "codex", "pi", "opencode", "copilot", "grok", "agy", "antigravity", "agent", "cursor-agent", "amp"}
+var agentCommands = agentcli.Commands()
 
 const launcherMark = "# Takt agent sessions"
 const launcherDir = ".local/share/takt/launchers"

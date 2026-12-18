@@ -17,19 +17,20 @@ import (
 )
 
 type snapshot struct {
-	Admin        bool   `json:"admin,omitempty"`
-	PanelActions bool   `json:"panel_actions,omitempty"`
-	Log          []row  `json:"log,omitempty"`
-	Taught       bool   `json:"taught,omitempty"`
-	PendingPairs int    `json:"pending_pairs,omitempty"`
-	Draining     bool   `json:"draining,omitempty"`
-	GitFix       string `json:"git_fix,omitempty"`
-	Wait         string `json:"wait,omitempty"`
-	View         string `json:"view"`
-	Summary      string `json:"summary"`
-	Rows         []row  `json:"rows"`
-	Empty        string `json:"empty,omitempty"`
-	Demo         bool   `json:"demo,omitempty"`
+	Permissions  []accounts.Permission `json:"permissions,omitempty"`
+	Admin        bool                  `json:"admin,omitempty"`
+	PanelActions bool                  `json:"panel_actions,omitempty"`
+	Log          []row                 `json:"log,omitempty"`
+	Taught       bool                  `json:"taught,omitempty"`
+	PendingPairs int                   `json:"pending_pairs,omitempty"`
+	Draining     bool                  `json:"draining,omitempty"`
+	GitFix       string                `json:"git_fix,omitempty"`
+	Wait         string                `json:"wait,omitempty"`
+	View         string                `json:"view"`
+	Summary      string                `json:"summary"`
+	Rows         []row                 `json:"rows"`
+	Empty        string                `json:"empty,omitempty"`
+	Demo         bool                  `json:"demo,omitempty"`
 }
 
 // jobDetails is an allowlist, separate from model.Job. Free-form exit and
@@ -178,6 +179,9 @@ func load(ctx context.Context, stateDir, view string, demo bool) (snapshot, erro
 
 func accountRows(data accounts.Snapshot, now time.Time, demo bool) snapshot {
 	s := snapshot{View: "accounts", Demo: demo, Rows: []row{}}
+	if !demo {
+		s.Permissions = data.Permissions
+	}
 	providers := 0
 	for _, p := range data.Providers {
 		first := len(s.Rows)

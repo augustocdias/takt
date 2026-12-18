@@ -866,6 +866,7 @@ Usage:
   takt accounts add PROVIDER ID [--home PATH | --bin PATH]
   takt accounts use PROVIDER ID
   takt accounts auto PROVIDER on|off
+  takt accounts skip-permissions AGENT on|off
   takt accounts order PROVIDER ID...
   takt accounts remove PROVIDER ID
   takt accounts record PROVIDER [ID]

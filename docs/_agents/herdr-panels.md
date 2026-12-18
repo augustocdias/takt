@@ -51,6 +51,35 @@ It does not replay the prompt, restore running jobs or copy permission
 overrides. The original conversation must still be accessible on the host.
 Without a resume command, Core opens a shell in the last folder.
 
+### Choose which agents can skip permissions
+
+In **Accounts → Permissions**, choose an installed agent and confirm the
+change on the named host. The private Accounts web page has the same
+settings under **Agent permissions**. The setting is off by default and
+independent of subscription tracking, account switching and memory protection.
+An agent can appear here even if it has no usage meter.
+
+Enabling this lets the agent run commands and change files without asking.
+Codex also disables its sandbox. Use this only for trusted projects.
+Takt stores the choice on the agent host in its user configuration directory
+under `takt/accounts/<agent>/skip-permissions.json`. To change it from a shell:
+
+```sh
+takt accounts skip-permissions claude on
+takt accounts skip-permissions codex off
+```
+
+The setting applies to new interactive launches through Takt, including
+Claude and Codex recovery by conversation ID. Existing sessions, job commands,
+noninteractive tools and explicit permission flags keep their own behavior.
+Switching it off restores the provider’s defaults. A custom shell function
+that supplies its own flags takes precedence.
+
+Takt has launch settings for Claude Code, Codex, OpenCode, Cursor, Copilot,
+Grok, DeepSeek Harness, goose, Antigravity, Kimi, Kiro, Hermes, Qoder, Crush,
+Gemini and oh-my-pi. Pi, PiG and Amp use their own defaults. Available modes
+depend on the installed CLI version and provider policy.
+
 ## Fleet and Accounts
 
 Keep the [job dashboard]({{ '/dashboard/' | relative_url }}) and [agent usage limits]({{ '/accounts/' | relative_url }}) beside your code. In Herdr Desktop, choose **Takt Sidebar** to share one pane across tabs. Open separate Fleet and Accounts splits to see both at once. Accounts works on a single computer without a coordinator.

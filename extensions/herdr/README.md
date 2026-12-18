@@ -111,3 +111,10 @@ stay in the terminal. Some providers open a browser on the host.
 A green check marks the selected profile on the line below. Takt skips duplicate Omarchy identities without sending
 account UUIDs to Herdr or the browser. The browser management page
 also lists unmetered profiles so they can be repaired.
+
+
+The Accounts footer opens **Permissions** for installed agents on the current
+Core host. This list is separate from the usage meters so it can include
+agents without readings. The private Accounts web page uses a disclosure
+instead of a separate view. Neither surface sends executable arguments or
+environment values to the host. The CLI maps the agent ID to its launch mode.

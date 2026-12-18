@@ -21,10 +21,15 @@ article:hover .remove,.remove:focus-visible{opacity:1}
 .remove:disabled{cursor:default;color:var(--line)}
 .remove:enabled:hover{color:light-dark(#ab3316,#ff9260)}
 @media(hover:none){.remove{opacity:1}}
+summary{cursor:pointer}details{margin-top:16px}details p{margin:8px 0}
+#policies label{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);color:inherit}
 </style>
 <header><h1><strong>⁄⁄⁄⁄</strong> takt &nbsp; Accounts</h1><a href="http://127.0.0.1:7742/">Fleet</a></header>
 <p id="message" role="status"></p>
 <form hidden id="add"><select aria-label="Provider" id="provider"></select><button>Add account</button></form>
+<details hidden id="permissions"><summary>Agent permissions</summary>
+<p>Skip approval prompts for new sessions on this computer. Agents may run commands and change files without asking. Codex also disables its sandbox.</p>
+<div id="policies"></div></details>
 <main></main>
 <script>
 const $=q=>document.querySelector(q), msg=$('#message'), main=$('main');
@@ -43,12 +48,22 @@ async function change(action,provider,id){
  busy=true;
  try{
   await request('/change',{action,provider,id});
-  msg.textContent=['use','auto'].includes(action)?'Updated.':'Continue in the terminal on this computer.';
+  msg.textContent=['use','auto','skip-permissions'].includes(action)?'Updated.':'Continue in the terminal on this computer.';
  }catch(e){msg.textContent=e.message}
  finally{previous='';busy=false;refresh()}
 }
 $('#add').onsubmit=e=>{e.preventDefault();change('add',$('#provider').value,'new')};
 function render(data){
+ const list=$('#policies');list.replaceChildren();
+ $('#permissions').hidden=!data.permissions?.length;
+ for(const p of data.permissions||[]){
+ const label=el('label',p.name);list.append(label);
+ if(!p.supported){label.append(el('small','Agent defaults'));continue}
+ const box=el('input','');box.type='checkbox';box.checked=p.skip;
+ box.setAttribute('aria-label','Skip permissions for '+p.name);
+ box.onchange=()=>{box.checked=p.skip;if(p.skip||confirm('Skip permissions for '+p.name+' on this computer? It can run commands and edit files without asking.'+(p.id==='codex'?' This also disables the Codex sandbox.':'')))change('skip-permissions',p.id,p.skip?'off':'on')};
+ label.append(box)
+ }
  const fragment=document.createDocumentFragment();
  for(const p of data.providers){
  const heading=el('h2',p.name);fragment.append(heading);
@@ -85,7 +100,7 @@ async function refresh(){
  const data=await request('/list'),raw=JSON.stringify(data);
  $('#add').hidden=false;
  if(previous!==raw){render(data);previous=raw}
- }catch(e){msg.textContent=e.message;main.replaceChildren();$('#add').hidden=true;previous=''}
+ }catch(e){msg.textContent=e.message;main.replaceChildren();$('#permissions').hidden=true;$('#add').hidden=true;previous=''}
  finally{busy=false}
 }
 refresh();setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh)

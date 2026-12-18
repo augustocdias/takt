@@ -59,6 +59,9 @@ func runAgent(args []string) {
 	if len(cmdArgs) > 1 && cmdArgs[1] == "--no-daemon" {
 		cmdArgs[0] = isolatedCodex(userHome(), cmdArgs[0])
 	}
+	if stdinIsTerminal() && stdoutIsTerminal() {
+		cmdArgs = accounts.ApplyPermissions(cmdArgs)
+	}
 	account, err := accounts.Apply(cmdArgs)
 	if err != nil {
 		fatal(err)

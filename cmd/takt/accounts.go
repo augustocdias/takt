@@ -16,6 +16,13 @@ func runAccounts(args []string) {
 		action, args = args[0], args[1:]
 	}
 	switch action {
+	case "skip-permissions":
+		if len(args) != 2 {
+			fatal(usageErr("accounts", "give the agent and on or off"))
+		}
+		if err := accounts.SetSkip(args[0], args[1]); err != nil {
+			fatal(err)
+		}
 	case "web":
 		noArgs("accounts", args)
 		if err := accounts.ServeWeb(); err != nil {
