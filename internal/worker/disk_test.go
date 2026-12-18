@@ -219,9 +219,8 @@ func TestImagesTidyOnlyTaktsAndKeepEachProjectsNewest(t *testing.T) {
 		{ID: "sha256:running", Tags: []string{"takt/app:running"}, Created: ago(40 * day)},
 		{ID: "sha256:other", Tags: []string{"takt/other:only"}, Created: ago(90 * day)},
 		{ID: "sha256:u1", Tags: []string{"takt-user:gonebase"}, Created: ago(1 * day), Labels: map[string]string{"takt.base": "sha256:deleted"}},
-		{ID: "sha256:u2", Tags: []string{"takt-user:onruby"}, Created: ago(1 * day), Labels: map[string]string{"takt.user-of": "docker.io-library-ruby-3.3"}},
+		{ID: "sha256:u2", Tags: []string{"takt-user:onruby"}, Created: ago(1 * day), Labels: map[string]string{"takt.base": "sha256:ruby"}},
 		{ID: "sha256:u3", Tags: []string{"takt-user:onweek"}, Created: ago(1 * day), Labels: map[string]string{"takt.base": "sha256:week"}},
-		{ID: "sha256:u4", Tags: []string{"takt-user:legacygone"}, Created: ago(1 * day), Labels: map[string]string{"takt.user-of": "takt-gone-abc"}},
 		{ID: "sha256:u5", Tags: []string{"takt-user:idle"}, Created: ago(9 * day), Labels: map[string]string{"takt.base": "sha256:new"}},
 		{ID: "sha256:pull", Tags: []string{"127.0.0.1:41234/takt/app:abc-amd64"}, Created: ago(1 * day)},
 		{ID: "sha256:dangling", Labels: map[string]string{"takt.repo": "app"}, Created: ago(1 * day)},
@@ -247,8 +246,7 @@ func TestImagesTidyOnlyTaktsAndKeepEachProjectsNewest(t *testing.T) {
 		"takt/app:new":                       false,
 		"takt/other:only":                    false,
 		"takt-user:gonebase":                 true,
-		"takt-user:onweek":                   true, // its base goes on this pass
-		"takt-user:legacygone":               true,
+		"takt-user:onweek":                   true,  // its base goes on this pass
 		"takt-user:onruby":                   false, // its base is here: only under pressure
 		"takt-user:idle":                     true,
 		"127.0.0.1:41234/takt/app:abc-amd64": true,
@@ -281,8 +279,6 @@ func TestContainersAndVolumesTidyOnlyTaktOrphans(t *testing.T) {
 		},
 		volumes: []dVolume{
 			{Name: "takt-app-cache", Created: ago(50 * time.Hour)}, // mounted
-			{Name: "takt-app-cargo-target-0123456789ab", Created: ago(50 * time.Hour)},
-			{Name: "takt-lib-cargo-registry", Created: ago(50 * time.Hour)},
 			{Name: "takt-20261130-101010-abcd1234-r1_pgdata", Labels: map[string]string{"com.docker.compose.project": "takt-20261130-101010-abcd1234-r1"}, Created: ago(3 * time.Hour)},
 			{Name: "takt-dev_pgdata", Labels: map[string]string{"com.docker.compose.project": "takt-dev"}, Created: ago(300 * time.Hour)},
 			{Name: "mydata", Created: ago(300 * time.Hour)},
@@ -302,7 +298,7 @@ func TestContainersAndVolumesTidyOnlyTaktOrphans(t *testing.T) {
 		}
 	}
 	gotV := names(e.orphanVolumeItems(context.Background()))
-	wantV := []string{"volume takt-app-cargo-target-0123456789ab", "volume takt-lib-cargo-registry", "volume takt-20261130-101010-abcd1234-r1_pgdata"}
+	wantV := []string{"volume takt-20261130-101010-abcd1234-r1_pgdata"}
 	if len(gotV) != len(wantV) {
 		t.Errorf("volumes %v, want %v", gotV, wantV)
 	}
@@ -328,7 +324,6 @@ func TestProjectCachesGoByAgeOrUnderPressure(t *testing.T) {
 	day := 24 * time.Hour
 	month := mk("cache/app/cache", 30*day)
 	target := mk("cache/app/cargo-target", 5*time.Hour)
-	legacy := mk("cache/app/cargo-target-0123456789ab", 2*time.Hour) // replaced by cargo-target
 	week := mk("cache/lib/cache", 7*day)
 	recent := mk("cache/lib/cargo-registry", 5*time.Minute)
 	mounted := mk("cache/web/cache", 20*day)
@@ -344,7 +339,7 @@ func TestProjectCachesGoByAgeOrUnderPressure(t *testing.T) {
 	f.containers[0].Volumes = []string{"takt-x-vol-y"}
 	e := &tidyEnv{now: now, root: root, docker: f}
 	got := names(e.cacheItems(context.Background()))
-	want := map[string]bool{month: true, legacy: true, week: false, target: false, "volume takt-gone-vol-opt-sdk": true}
+	want := map[string]bool{month: true, week: false, target: false, "volume takt-gone-vol-opt-sdk": true}
 	for k, v := range want {
 		if e, ok := got[k]; !ok || e != v {
 			t.Errorf("%s: listed %v expired %v, want expired %v", k, ok, e, v)
@@ -359,10 +354,8 @@ func TestProjectCachesGoByAgeOrUnderPressure(t *testing.T) {
 	// A pass with room removes only the expired ones.
 	e.cacheDisk = fakeDisk(50*gb, 100*gb, 0)
 	runTidy(context.Background(), []tidyStep{{list: e.cacheItems}}, &bytes.Buffer{})
-	for _, p := range []string{month, legacy} {
-		if _, err := os.Stat(p); !os.IsNotExist(err) {
-			t.Errorf("%s not removed", p)
-		}
+	if _, err := os.Stat(month); !os.IsNotExist(err) {
+		t.Errorf("%s not removed", month)
 	}
 	for _, p := range []string{target, week, recent, mounted, checkout} {
 		if _, err := os.Stat(p); err != nil {
@@ -424,8 +417,7 @@ func TestTaktsShareCountsOnlyWhatThePolicyCanRemove(t *testing.T) {
 	write("worktrees/app/job/file", 4<<20)
 	write("cache/app/cache/npm/blob", 1<<20)
 	write("canary/takt-1.2.3", 1<<20)
-	write("cargo-target/app-1234/debug/lib.rlib", 1<<20) // an earlier version's
-	write("someones-db/data", 4<<20)                     // not Takt's
+	write("someones-db/data", 4<<20) // not Takt's
 	d := fakeDisk(50*gb, 100*gb, 0)
 	e := &tidyEnv{now: time.Now(), root: root, cacheDisk: d}
 	e.vmImages = func(e *tidyEnv, _ context.Context) []tidyItem {
@@ -433,11 +425,11 @@ func TestTaktsShareCountsOnlyWhatThePolicyCanRemove(t *testing.T) {
 	}
 	e.measure(context.Background())
 	var want uint64 = 2 << 20
-	for _, dir := range []string{"cache", "worktrees", "mirrors", "canary", "cargo-target"} {
+	for _, dir := range []string{"cache", "worktrees", "mirrors", "canary"} {
 		want += dirBytes(filepath.Join(root, dir))
 	}
-	if d.takt != want || want < 13<<20 || want > 14<<20 {
-		t.Fatalf("Takt's share %d, want %d: only the checkouts, mirrors, caches, leftovers and the VM image it may drop", d.takt, want)
+	if d.takt != want || want < 12<<20 || want > 13<<20 {
+		t.Fatalf("Takt's share %d, want %d: only the checkouts, mirrors, caches, canary builds and the VM image it may drop", d.takt, want)
 	}
 }
 
@@ -453,8 +445,8 @@ func (p *pruneFreer) PruneBuildCache(ctx context.Context, age time.Duration) err
 
 // A busy worker's disk, in the proportions of one seen 98% full (a unit
 // stands for a GB): its project caches, checkouts and mirrors all used in
-// the last few hours or days, a cargo target dir an earlier version left,
-// a pile of canary builds, and a directory that isn't Takt's. A pass gets
+// the last few hours or days, a mirror no job used for days, a pile of
+// canary builds, and a directory that isn't Takt's. A pass gets
 // it back to keepFreePercent free from what is Takt's, least recently used
 // first, and under sustained pressure takes everything of Takt's but what
 // a job uses or used minutes ago.
@@ -509,9 +501,7 @@ func TestAFullDiskGetsBackWithinBudgetFromWhatIsTakts(t *testing.T) {
 	job("20261203-090000-cccccccc", 150*time.Minute, false)
 	appMirror := mirror("app-1", 20, 30*time.Minute)
 	libMirror := mirror("lib-1", 5, 2*time.Hour)
-	oldMirror := mirror("old-1", 16, 3*day)
-	legacy := fill("cargo-target/busy-316389be", 29, 4*day)
-	at(filepath.Join(root, "cargo-target"), 4*day)
+	oldMirror := mirror("old-1", 45, 3*day)
 	canary := fill("canary", 0, day)
 	_ = os.WriteFile(filepath.Join(canary, "takt-0.1.0+abc"), bytes.Repeat([]byte{7}, 2*unit), 0o755)
 	at(filepath.Join(canary, "takt-0.1.0+abc"), day)
@@ -533,10 +523,10 @@ func TestAFullDiskGetsBackWithinBudgetFromWhatIsTakts(t *testing.T) {
 	if d.refresh(); d.short() {
 		t.Fatalf("still short: %d of %d units free\n%s", d.free/unit, d.size/unit, log.String())
 	}
-	// Least recently used first: the earlier version's target dir (4 days),
-	// the idle mirror (3 days), the canary build (a day), the checkout of a
-	// job that ended 2.5 hours ago; then the disk is back within budget.
-	for _, p := range []string{legacy, oldMirror, filepath.Join(canary, "takt-0.1.0+abc"), endedLib} {
+	// Least recently used first: the idle mirror (3 days), the canary build
+	// (a day), the checkout of a job that ended 2.5 hours ago; then the disk
+	// is back within budget.
+	for _, p := range []string{oldMirror, filepath.Join(canary, "takt-0.1.0+abc"), endedLib} {
 		if !gone(p) {
 			t.Errorf("%s stayed\n%s", p, log.String())
 		}
@@ -546,7 +536,7 @@ func TestAFullDiskGetsBackWithinBudgetFromWhatIsTakts(t *testing.T) {
 			t.Errorf("%s went, with the disk back within budget\n%s", p, log.String())
 		}
 	}
-	if !rep.Pressure || rep.Freed[tidyLegacy] == 0 || rep.Freed[tidyCheckouts] == 0 {
+	if !rep.Pressure || rep.Freed[tidyMirrors] == 0 || rep.Freed[tidyCheckouts] == 0 {
 		t.Errorf("report %+v", rep)
 	}
 	if got := unknownDirs(root); !slices.Equal(got, []string{"pg-data"}) {
@@ -639,34 +629,14 @@ func TestACargoTargetOverItsCapGoesWhole(t *testing.T) {
 	}
 }
 
-func TestCargoTargetIsOnePerProject(t *testing.T) {
+func TestBuildScriptsRunAgainInANewImage(t *testing.T) {
 	dir := t.TempDir()
-	mk := func(name string, age time.Duration) string {
-		p := filepath.Join(dir, name)
-		fp := filepath.Join(p, "debug", ".fingerprint", "ring-1234")
-		_ = os.MkdirAll(fp, 0o755)
-		_ = os.WriteFile(filepath.Join(fp, "run-build-script-build-script-build"), []byte("x"), 0o644)
-		_ = os.WriteFile(filepath.Join(fp, "lib-ring"), []byte("x"), 0o644)
-		at := time.Now().Add(-age)
-		_ = os.Chtimes(p, at, at)
-		return p
-	}
-	old := mk("cargo-target-aaaaaaaaaaaa", 48*time.Hour)
-	mk("cargo-target-bbbbbbbbbbbb", time.Hour)
 	ctx := context.Background()
+	fp := filepath.Join(dir, cargoTarget, "debug", ".fingerprint", "ring-1234")
+	_ = os.MkdirAll(fp, 0o755)
+	_ = os.WriteFile(filepath.Join(fp, "lib-ring"), []byte("x"), 0o644)
 	_, release := prepareCargoTarget(ctx, dir, "img1")
 	release()
-	target := filepath.Join(dir, cargoTarget)
-	fp := filepath.Join(target, "debug", ".fingerprint", "ring-1234")
-	if _, err := os.Stat(filepath.Join(fp, "lib-ring")); err != nil {
-		t.Fatalf("the newest per-image target wasn't reused: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(fp, "run-build-script-build-script-build")); !os.IsNotExist(err) {
-		t.Error("build scripts don't run again in a target from another image")
-	}
-	if _, err := os.Stat(old); err != nil {
-		t.Error("migration removed the older target itself; the disk policy does that")
-	}
 	// The same image again keeps every build script's result.
 	_ = os.WriteFile(filepath.Join(fp, "run-build-script-build-script-build"), []byte("x"), 0o644)
 	_, release = prepareCargoTarget(ctx, dir, "img1")
@@ -682,26 +652,6 @@ func TestCargoTargetIsOnePerProject(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(fp, "lib-ring")); err != nil {
 		t.Error("a new image threw the compiled crates away")
-	}
-}
-
-func TestLegacyTargetsGoOnceTheProjectHasItsOne(t *testing.T) {
-	root := t.TempDir()
-	dir := filepath.Join(root, "cache", "app")
-	for _, n := range []string{"cargo-target-aaaaaaaaaaaa", "cargo-target-bbbbbbbbbbbb"} {
-		_ = os.MkdirAll(filepath.Join(dir, n), 0o755)
-	}
-	_, release := prepareCargoTarget(context.Background(), dir, "img")
-	release()
-	e := &tidyEnv{now: time.Now(), root: root, cacheDisk: fakeDisk(90*gb, 100*gb, 0)}
-	runTidy(context.Background(), e.steps(), &bytes.Buffer{})
-	entries, _ := os.ReadDir(dir)
-	var left []string
-	for _, en := range entries {
-		left = append(left, en.Name())
-	}
-	if !slices.Equal(left, []string{cargoTargetLockName, cargoTarget}) {
-		t.Fatalf("left %v", left)
 	}
 }
 
@@ -834,10 +784,10 @@ func TestTaktDockerBytesCountsOnlyWhatThePolicyCanFree(t *testing.T) {
 	 "Volumes":[{"Name":"takt-app-cache","Labels":"","Size":"3GB"},{"Name":"mydata","Labels":"","Size":"9GB"}],
 	 "BuildCache":[{"Size":"7GB"}]}`
 	got := taktDockerBytes(df)
-	// Takt's images (the newest too, which goes under pressure), the job
-	// user's image and the old cache volume: not postgres, not the shared
-	// build cache.
-	want := uint64(parseDockerSize("8GB")+parseDockerSize("1GB")+parseDockerSize("2GB")+parseDockerSize("3GB")) << 20
+	// Takt's images (the newest too, which goes under pressure) and the job
+	// user's image: not postgres, not volumes that aren't Takt's, not the
+	// shared build cache.
+	want := uint64(parseDockerSize("8GB")+parseDockerSize("1GB")+parseDockerSize("2GB")) << 20
 	if got != want {
 		t.Fatalf("got %d want %d", got, want)
 	}

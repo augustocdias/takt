@@ -143,10 +143,9 @@ const (
 	tidyCheckouts    = "job checkouts"
 	tidyMirrors      = "repository mirrors"
 	tidyCanaries     = "canary builds"
-	tidyLegacy       = "files from earlier versions of Takt"
 )
 
-var tidyKinds = []string{tidyCheckouts, tidyMirrors, tidyImages, tidyOrphans, tidyCaches, tidyVMImages, tidyVMBuildCache, tidyCanaries, tidyLegacy, tidyBuildCache}
+var tidyKinds = []string{tidyCheckouts, tidyMirrors, tidyImages, tidyOrphans, tidyCaches, tidyVMImages, tidyVMBuildCache, tidyCanaries, tidyBuildCache}
 
 // tidyDisk is one disk Takt writes to: its free space and size, and how
 // much of it Takt's own files take (0 when not measured).

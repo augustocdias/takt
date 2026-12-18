@@ -206,18 +206,13 @@ func (e *tidyEnv) mirrorItems(context.Context) []tidyItem {
 	return out
 }
 
-// legacyDirs are what earlier versions of Takt kept in the cache dir and
-// nothing uses any more: host jobs' cargo target dirs, one per repository
-// (now one per project in cache/<project>), and their prepare markers.
-var legacyDirs = []string{"cargo-target", "prepared"}
-
 // taktDirs are the directories Takt keeps in its cache dir. Anything else
 // there isn't Takt's: a pass leaves it alone and names it.
 var taktDirs = map[string]bool{"cache": true, "worktrees": true, "mirrors": true, "jobs": true, "canary": true,
 	"images": true, "locks": true, "used": true, "registry": true, "pushes": true, "linux-vm": true, "keep-awake": true}
 
 // leftoverItems: canary builds canaryMaxAge after they were fetched (under
-// pressure sooner), and what earlier versions left in the cache dir.
+// pressure sooner).
 func (e *tidyEnv) leftoverItems(context.Context) []tidyItem {
 	var out []tidyItem
 	dir := filepath.Join(e.root, "canary")
@@ -232,15 +227,6 @@ func (e *tidyEnv) leftoverItems(context.Context) []tidyItem {
 			expired: e.now.Sub(info.ModTime()) > canaryMaxAge, bytes: uint64(info.Size()),
 			remove: func(context.Context) error { return os.Remove(path) }})
 	}
-	for _, name := range legacyDirs {
-		path := filepath.Join(e.root, name)
-		info, err := os.Stat(path)
-		if err != nil || !info.IsDir() {
-			continue
-		}
-		out = append(out, tidyItem{what: path, kind: tidyLegacy, disk: e.cacheDisk, used: info.ModTime(), expired: true,
-			remove: func(ctx context.Context) error { return removeCache(ctx, path) }})
-	}
 	return out
 }
 
@@ -251,7 +237,7 @@ func unknownDirs(root string) []string {
 	var out []string
 	n := 0
 	for _, en := range entries {
-		if !en.IsDir() || taktDirs[en.Name()] || slices.Contains(legacyDirs, en.Name()) {
+		if !en.IsDir() || taktDirs[en.Name()] {
 			continue
 		}
 		if n++; n <= 5 {
@@ -382,8 +368,7 @@ func (e *tidyEnv) liveMounts(ctx context.Context) ([]dContainer, map[string]bool
 // cacheItems: each project's caches in the cache dir, and the volumes its
 // image declares. Unused for projectCacheMaxAge they go; under pressure
 // the least recently used go first. A cargo target dir over its cap
-// (cargoTargetCap) goes whole once no job holds it. A cargo target dir
-// from before there was one per project goes once the project has its one.
+// (cargoTargetCap) goes whole once no job holds it.
 func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
 	ctrs, mounted, err := e.liveMounts(ctx)
 	if err != nil {
@@ -414,12 +399,6 @@ func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
 			}
 			continue
 		}
-		hasTarget := false
-		for _, en := range entries {
-			if en.Name() == cargoTarget {
-				hasTarget = true
-			}
-		}
 		for _, en := range entries {
 			info, err := en.Info()
 			if err != nil || !en.IsDir() {
@@ -428,8 +407,7 @@ func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
 			path := filepath.Join(dir, en.Name())
 			used := info.ModTime()
 			projectUse[p.Name()] = latest(projectUse[p.Name()], used)
-			legacy := hasTarget && strings.HasPrefix(en.Name(), "cargo-target-")
-			if inUse(path, mounted) || (!legacy && e.now.Sub(used) < recentlyUsed) {
+			if inUse(path, mounted) || e.now.Sub(used) < recentlyUsed {
 				continue
 			}
 			remove := func(ctx context.Context) error { return removeCache(ctx, path) }
@@ -456,7 +434,7 @@ func (e *tidyEnv) cacheItems(ctx context.Context) []tidyItem {
 				}
 			}
 			out = append(out, tidyItem{path: path, what: what, kind: tidyCaches, disk: e.cacheDisk, used: used,
-				expired: legacy || overCap || e.now.Sub(used) > projectCacheMaxAge || (spare && e.now.Sub(used) > cargoSpareMaxAge), remove: remove})
+				expired: overCap || e.now.Sub(used) > projectCacheMaxAge || (spare && e.now.Sub(used) > cargoSpareMaxAge), remove: remove})
 		}
 	}
 	if e.docker == nil {
@@ -533,15 +511,14 @@ func SweepProjectCaches(ctx context.Context, log io.Writer, dry bool) (CacheSwee
 }
 
 // measure adds up, per disk, what the policy could remove: job checkouts,
-// mirrors, project caches, canary builds and what earlier versions left in
-// the cache dir, Takt's images and volumes, and VM images no longer needed.
+// mirrors, project caches and canary builds, Takt's images and volumes, and VM images no longer needed.
 // The registry and a needed VM image stay whatever the policy does, and
 // what isn't Takt's isn't its to remove, so neither counts against
 // maxTaktPercent.
 func (e *tidyEnv) measure(ctx context.Context) {
 	if e.cacheDisk != nil {
 		e.measureProjects()
-		for _, dir := range append([]string{"mirrors", "canary"}, legacyDirs...) {
+		for _, dir := range []string{"mirrors", "canary"} {
 			e.cacheDisk.takt += dirBytes(filepath.Join(e.root, dir))
 		}
 	}

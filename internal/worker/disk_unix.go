@@ -290,10 +290,7 @@ func parseLabelList(s string) map[string]string {
 
 // --- What is Takt's ---------------------------------------------------------
 
-var (
-	proxyRefRe  = regexp.MustCompile(`^(127\.0\.0\.1|localhost|\[::1\]):[0-9]+/takt/`)
-	legacyVolRe = regexp.MustCompile(`^takt-.+-(cache|cargo-registry|cargo-git|cargo-target-[a-z0-9._-]+)$`)
-)
+var proxyRefRe = regexp.MustCompile(`^(127\.0\.0\.1|localhost|\[::1\]):[0-9]+/takt/`)
 
 // splitRef splits an image reference into its repository and tag.
 func splitRef(ref string) (repo, tag string) {
@@ -320,13 +317,10 @@ func isTaktContainer(c dContainer) bool {
 	return ok
 }
 
-// isTaktVolume says whether v is one of Takt's volumes: a project cache, a
-// cache volume from before caches moved to the cache dir, or a sidecar's.
+// isTaktVolume says whether v is one of Takt's volumes: a project cache or
+// a sidecar's.
 func isTaktVolume(v dVolume) bool {
 	if _, ok := isImageVolumeCache(v); ok {
-		return true
-	}
-	if legacyVolRe.MatchString(v.Name) {
 		return true
 	}
 	_, ok := jobFromProject(v.Labels["com.docker.compose.project"])
@@ -496,12 +490,9 @@ func planImages(imgs []dImage, ctrs []dContainer, now time.Time, marker func(id 
 	for _, c := range ctrs {
 		inUse[c.ImageID] = true
 	}
-	ids, names := map[string]bool{}, map[string]bool{}
+	ids := map[string]bool{}
 	for _, im := range imgs {
 		ids[im.ID] = true
-		for _, t := range im.Tags {
-			names[lowerName(t)] = true
-		}
 	}
 	usedAt := func(im dImage) time.Time { return latest(im.Created, im.LastTag, marker(im.ID)) }
 	protected := func(im dImage) bool { return inUse[im.ID] || now.Sub(usedAt(im)) < recentlyUsed }
@@ -547,7 +538,7 @@ func planImages(imgs []dImage, ctrs []dContainer, now time.Time, marker func(id 
 			}
 			expired := i != newest && now.Sub(usedAt(t.im)) > imageMaxAge
 			if expired {
-				going[t.im.ID], going[lowerName(t.ref)] = true, true
+				going[t.im.ID] = true
 			}
 			out = append(out, item(t.ref, t.ref, usedAt(t.im), expired))
 		}
@@ -556,34 +547,16 @@ func planImages(imgs []dImage, ctrs []dContainer, now time.Time, marker func(id 
 		if protected(t.im) {
 			continue
 		}
-		out = append(out, item(t.ref, t.ref, usedAt(t.im), baseGone(t.im, ids, names, going) || now.Sub(usedAt(t.im)) > imageMaxAge))
+		out = append(out, item(t.ref, t.ref, usedAt(t.im), baseGone(t.im, ids, going) || now.Sub(usedAt(t.im)) > imageMaxAge))
 	}
 	return out
 }
 
 // baseGone says whether a job user's image outlived the image it was made
-// from: by the base's ID it records, or, for one made before it did, by
-// the base's name it was labelled with.
-func baseGone(im dImage, ids, names, going map[string]bool) bool {
-	if base := im.Labels["takt.base"]; base != "" {
-		return !ids[base] || going[base]
-	}
-	of := im.Labels["takt.user-of"]
-	if of == "" {
-		return false
-	}
-	if going[of] {
-		return true
-	}
-	if names[of] {
-		return false
-	}
-	for n := range names {
-		if strings.HasSuffix(of, "-"+n) { // docker.io/library/ruby:3 is listed as ruby:3
-			return false
-		}
-	}
-	return true
+// from, by the base's ID it records.
+func baseGone(im dImage, ids, going map[string]bool) bool {
+	base := im.Labels["takt.base"]
+	return base != "" && (!ids[base] || going[base])
 }
 
 func shortID(id string) string {
@@ -621,8 +594,7 @@ func (e *tidyEnv) containerItems(ctx context.Context) []tidyItem {
 }
 
 // orphanVolumeItems: Takt's volumes no container mounts that no job will
-// mount again: caches from before caches moved to the cache dir, and
-// sidecars' volumes. A project's image volumes are caches (cacheItems).
+// mount again: sidecars' volumes. A project's image volumes are caches (cacheItems).
 func (e *tidyEnv) orphanVolumeItems(ctx context.Context) []tidyItem {
 	vols, err := e.docker.Volumes(ctx)
 	if err != nil {

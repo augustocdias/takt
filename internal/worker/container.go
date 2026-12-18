@@ -552,9 +552,7 @@ func cacheMounts(ctx context.Context, repoRoot, repoID, image, home string, env 
 }
 
 // prepareCargoTarget makes the project's cargo target dir ready for a job
-// in image: a project that still has only per-image dirs gets its newest
-// one (the disk policy removes the rest), and when the image changed, every
-// build script runs again: build-script results such as a CMake configure
+// in image: when the image changed, every build script runs again: build-script results such as a CMake configure
 // depend on the image's system libraries, which cargo can't see (a failed
 // configure survived an image change).
 //
@@ -572,19 +570,6 @@ func prepareCargoTarget(ctx context.Context, cacheDir, image string) (name strin
 	unlockAll, err := filelock.LockShared(cargoTargetLock(cacheDir))
 	if err != nil {
 		unlockAll = func() {}
-	}
-	if _, err := os.Stat(filepath.Join(cacheDir, cargoTarget)); os.IsNotExist(err) {
-		var newest string
-		var at time.Time
-		entries, _ := os.ReadDir(cacheDir)
-		for _, e := range entries {
-			if info, err := e.Info(); err == nil && e.IsDir() && strings.HasPrefix(e.Name(), cargoTarget+"-") && info.ModTime().After(at) {
-				newest, at = e.Name(), info.ModTime()
-			}
-		}
-		if newest != "" {
-			_ = os.Rename(filepath.Join(cacheDir, newest), filepath.Join(cacheDir, cargoTarget))
-		}
 	}
 	name, unlock := takeCargoTarget(cacheDir)
 	release = func() { unlock(); unlockAll() }
