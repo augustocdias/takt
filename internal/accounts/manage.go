@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"time"
 )
@@ -29,12 +31,54 @@ func DeviceLogin(providerID, id string) error {
 	return Manage("login", providerID, id)
 }
 
+// interactive runs a sign-in or account command in this terminal. The person
+// may be at another computer, looking at this terminal through Herdr or SSH,
+// so the command must not open a browser here: they would never see it.
+// Takt stands in as the browser and prints the link, which they open where
+// they sit, and the provider's own prompt takes the code they paste back.
 func interactive(argv []string, env ...string) error {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Env = append(os.Environ(), env...)
+	if runtime.GOOS != "windows" {
+		if dir, err := os.MkdirTemp("", "takt-link-"); err == nil {
+			defer os.RemoveAll(dir)
+			link := filepath.Join(dir, "open-link")
+			if os.WriteFile(link, []byte(linkPrinter), 0700) == nil {
+				// Without a display, agents that ignore BROWSER fall back to
+				// printing their link too.
+				cmd.Env = slices.DeleteFunc(cmd.Env, func(kv string) bool {
+					key, _, _ := strings.Cut(kv, "=")
+					return key == "BROWSER" || key == "DISPLAY" || key == "WAYLAND_DISPLAY"
+				})
+				cmd.Env = append(cmd.Env, "BROWSER="+link)
+				// Omarchy's account helper opens a private window through its
+				// own launcher whatever BROWSER says, so that name prints too.
+				if os.Symlink(link, filepath.Join(dir, "omarchy-launch-browser")) == nil {
+					for i, kv := range cmd.Env {
+						if path, ok := strings.CutPrefix(kv, "PATH="); ok {
+							cmd.Env[i] = "PATH=" + dir + string(os.PathListSeparator) + path
+						}
+					}
+				}
+			}
+		}
+	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()
 }
+
+// linkPrinter stands in for the browser. A link that comes back to this
+// computer (a localhost callback) cannot finish in a browser elsewhere, so
+// for those it points at the link and code prompt the agent prints itself.
+const linkPrinter = `#!/bin/sh
+for url; do :; done
+case "$url" in
+*localhost*|*127.0.0.1*)
+  printf '\nNo browser opens on this computer. Open the link printed here in your own browser, then paste the code it gives you.\n\n' ;;
+*)
+  printf '\nOpen this link in the browser on the computer you are sitting at:\n\n  %s\n\n' "$url" ;;
+esac
+`
 
 func refreshLogin(a agent) error {
 	if _, err := exec.LookPath("omarchy-agent-usage-update"); err != nil {

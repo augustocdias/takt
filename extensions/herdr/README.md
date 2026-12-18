@@ -106,7 +106,9 @@ login. Hover over the provider icon to reveal **Remove**. Switch away
 from the selected account before removing it. **Add account**, **Remove** and
 **Sign in again** run `takt accounts manage` in a terminal on the
 selected host. Herdr never sends login output to the mod. Device codes
-stay in the terminal. Some providers open a browser on the host.
+stay in the terminal. No browser opens on the host: Takt prints the
+sign-in link, or points at the one the agent prints, for the browser on
+the computer you are at.
 **Auto switch** sits beside the provider name and requires confirmation.
 A green check marks the selected profile on the line below. Takt skips duplicate Omarchy identities without sending
 account UUIDs to Herdr or the browser. The browser management page

@@ -199,7 +199,8 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
 - **Sign in again** appears only when the host reports an expired login.
   It opens a terminal in the selected space. For Codex and Grok, enter the device code at the
   address printed in the terminal. The provider must allow device login.
-  Claude may open a browser on the host. Pi uses `/login`. Custom
+  No browser opens on the host: open the printed link on the computer you
+  are at and paste the code back when the agent asks. Pi uses `/login`. Custom
   launchers handle their own sign-ins. The panel reads usage from the
   connected host. Your local accounts stay unchanged when connected remotely.
 - **Clean scratch** in the Accounts toolbar on desktop previews how

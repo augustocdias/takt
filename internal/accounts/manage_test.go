@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -170,5 +171,32 @@ func TestManagementTerminalArguments(t *testing.T) {
 				t.Fatalf("%s changed argument %d", platform, i)
 			}
 		}
+	}
+}
+
+// A sign-in is often driven from another computer, so nothing may open a
+// browser on this one: the link is printed for the person to open there.
+func TestSignInPrintsItsLinkInsteadOfOpeningABrowser(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("BROWSER is a Unix convention")
+	}
+	sandbox(t)
+	t.Setenv("DISPLAY", ":0")
+	t.Setenv("WAYLAND_DISPLAY", "wayland-1")
+	t.Setenv("BROWSER", "/usr/bin/firefox")
+	out := filepath.Join(t.TempDir(), "out")
+	// The stand-in provider opens its link the way xdg-open would.
+	// It also tries a link that comes back to this computer, and Omarchy's
+	// launcher, which its account helper calls whatever BROWSER says.
+	script := `"$BROWSER" https://example.test/login?code=1 > "$OUT"; echo "display=$DISPLAY$WAYLAND_DISPLAY" >> "$OUT"
+"$BROWSER" 'https://example.test/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A4000' >> "$OUT"
+omarchy-launch-browser --private https://example.test/private >> "$OUT"`
+	if err := interactive([]string{"/bin/sh", "-c", script}, "OUT="+out); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(out)
+	if got := string(b); !strings.Contains(got, "  https://example.test/login?code=1\n") || !strings.Contains(got, "display=\n") ||
+		strings.Contains(got, "localhost") || !strings.Contains(got, "paste the code") || !strings.Contains(got, "  https://example.test/private\n") {
+		t.Fatalf("%q", got)
 	}
 }
