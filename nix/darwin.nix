@@ -1,6 +1,6 @@
-# Takt on a Mac, as `takt setup` installs it there by default: per-user LaunchAgents that start at login,
-# because macOS VMs (Tart) run only from a logged-in session. State and cache stay in the user's
-# Library unless `settings` moves them.
+# Takt on a Mac, as `takt setup` installs it there by default: LaunchAgents that start at login,
+# because macOS VMs (Tart) run only from a logged-in session. They run for `user`, whose Library
+# holds the state and cache unless `settings` moves them.
 self: {
   config,
   lib,
@@ -13,19 +13,19 @@ self: {
   env =
     lib.optionalAttrs (cfg.settings.state != null) {TAKT_STATE_DIR = cfg.settings.state;}
     // lib.optionalAttrs (cfg.settings.cache != null) {TAKT_CACHE_DIR = cfg.settings.cache;};
-  agent = name: args: path: {
+  log = name: "${cfg.home}/Library/Logs/takt-${name}.log";
+  agent = name: path: serviceConfig: {
     # The worker runs macOS tools (ps, sysctl, launchctl) and native jobs use the system's PATH.
     path = path ++ [config.environment.systemPath];
     environment = env;
-    serviceConfig = {
-      ProgramArguments = [program] ++ args;
-      RunAtLoad = true;
-      # takt exits 0 when it must stay stopped: a removed or unjoined worker, a second coordinator.
-      KeepAlive.SuccessfulExit = false;
-      ProcessType = "Background";
-      StandardOutPath = "/tmp/takt-${name}.log";
-      StandardErrorPath = "/tmp/takt-${name}.log";
-    };
+    serviceConfig =
+      {
+        RunAtLoad = true;
+        ProcessType = "Background";
+        StandardOutPath = log name;
+        StandardErrorPath = log name;
+      }
+      // serviceConfig;
   };
 in {
   options.services.takt = {
@@ -35,6 +35,17 @@ in {
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.takt;
       defaultText = lib.literalExpression "takt.packages.\${system}.takt";
       description = "The takt package.";
+    };
+    user = mkOption {
+      type = types.str;
+      example = "alice";
+      description = "The login user Takt runs for. launchd loads the agents for every user who logs in; only this user's keep running.";
+    };
+    home = mkOption {
+      type = types.str;
+      default = "/Users/${cfg.user}";
+      defaultText = lib.literalExpression "\"/Users/\${config.services.takt.user}\"";
+      description = "The user's home: its Library holds the worker's credential and the agents' logs.";
     };
     settings = mkOption {
       description = "Where the per-user install keeps its files, passed to the agents as TAKT_STATE_DIR and TAKT_CACHE_DIR. Null keeps takt's own default in ~/Library. Set the same variables in your shell when you change them, so the CLI finds the coordinator.";
@@ -79,7 +90,7 @@ in {
       };
     };
     worker = {
-      enable = mkEnableOption "the Takt worker (`takt worker serve`) as a LaunchAgent. Join it once with `takt worker join --url ... --token ... --pin ...` from the line `takt join-command` prints";
+      enable = mkEnableOption "the Takt worker (`takt worker serve`) as a LaunchAgent. Join it once, as `user`, with the URL, pin and token from the line `takt join-command` prints: `takt worker join --url URL --pin PIN --token-file FILE`. TAKT_EXTERNAL_SERVICE keeps the join from installing a second agent";
       path = mkOption {
         type = types.listOf types.package;
         default = with pkgs; [git tart];
@@ -94,12 +105,22 @@ in {
     environment.etc."takt/devcontainer.json" = mkIf (cfg.devcontainer != null) {
       source = (pkgs.formats.json {}).generate "takt-devcontainer.json" cfg.devcontainer;
     };
+    # A join stores the credential and leaves the agent to this module.
+    environment.variables = mkIf cfg.worker.enable {TAKT_EXTERNAL_SERVICE = "1";};
     launchd.user.agents = lib.mkMerge [
       (mkIf cfg.coordinator.enable {
-        takt-coordinator = agent "coordinator" ["serve" "--web=${cfg.coordinator.web}" "--link=${cfg.coordinator.link}"] [pkgs.git];
+        takt-coordinator = agent "coordinator" [pkgs.git] {
+          # Status 78: another coordinator already runs for this fleet. It stays stopped.
+          ProgramArguments = ["/bin/sh" "-c" ''"$0" serve "$@"; s=$?; [ "$s" -eq 78 ] && exit 0; exit "$s"'' program "--web=${cfg.coordinator.web}" "--link=${cfg.coordinator.link}"];
+          KeepAlive.SuccessfulExit = false;
+        };
       })
       (mkIf cfg.worker.enable {
-        takt-worker = agent "worker" ["worker" "serve"] cfg.worker.path;
+        takt-worker = agent "worker" cfg.worker.path {
+          ProgramArguments = [program "worker" "serve"];
+          # Runs while the user's credential exists: a join starts it, a removal (which deletes it) stops it.
+          KeepAlive.PathState."${cfg.home}/Library/Application Support/takt/worker.json" = true;
+        };
       })
     ];
   };

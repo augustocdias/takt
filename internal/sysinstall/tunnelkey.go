@@ -69,6 +69,10 @@ func removeTunnelKeys(sys paths.System, out func(string)) {
 // before the service's next start (takt system repair) takes the key out.
 func LeftFleetMarker(sys paths.System) string { return filepath.Join(sys.State, "left-fleet") }
 
+// FinishLeaving is finishLeaving for a service manager that runs it alone
+// (takt system finish-leaving).
+func FinishLeaving(sys paths.System, out func(string)) { finishLeaving(sys, out) }
+
 // finishLeaving does what a worker removed from its fleet left for root:
 // it takes the coordinator's tunnel key out, once.
 func finishLeaving(sys paths.System, out func(string)) {

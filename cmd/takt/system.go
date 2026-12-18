@@ -272,6 +272,17 @@ func runSystem(args []string) {
 			out = io.Discard
 		}
 		systemUpdate(out)
+	case "finish-leaving":
+		// What repair does after a removal, alone: a service manager that owns
+		// the rest of the setup (a NixOS module) runs it before each worker start.
+		if os.Geteuid() != 0 {
+			fatal(errors.New("finishing a removal for the whole machine needs an administrator: sudo takt system finish-leaving"))
+		}
+		sys, ok := paths.SystemInstall()
+		if !ok {
+			fatal(fmt.Errorf("Takt isn't installed for the whole machine here"))
+		}
+		sysinstall.FinishLeaving(sys, func(done string) { fmt.Println("takt: " + done) })
 	case "repair":
 		// takt-worker.service runs this as root before each start: an update
 		// replaces the program only, so the root-owned setup an older build

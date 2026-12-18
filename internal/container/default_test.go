@@ -13,12 +13,18 @@ func useDefaults(t *testing.T, paths ...string) {
 	t.Cleanup(func() { defaultDevcontainerPaths = old })
 }
 
+func TestTestsReadNoMachineDefault(t *testing.T) {
+	if p := defaultDevcontainerPaths(); p != nil {
+		t.Fatalf("a test binary read the machine's defaults: %v", p)
+	}
+}
+
 func TestDefaultDevcontainerForProjectWithoutImage(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "devcontainer.json", `{"image": "nixos/nix", "containerEnv": {"NIX_CONFIG": "experimental-features = nix-command flakes"}}`)
 	useDefaults(t, filepath.Join(dir, "missing.json"), filepath.Join(dir, "devcontainer.json"))
 	c, err := Detect(t.TempDir(), "", "")
-	if err != nil || c == nil || c.Image != "nixos/nix" || c.Env["NIX_CONFIG"] == "" || c.Source != filepath.Join(dir, "devcontainer.json") {
+	if err != nil || c == nil || c.Image != "nixos/nix" || c.Env["NIX_CONFIG"] == "" || c.Source != filepath.ToSlash(filepath.Join(dir, "devcontainer.json")) {
 		t.Fatalf("got %+v %v", c, err)
 	}
 }

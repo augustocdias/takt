@@ -27,6 +27,7 @@ self: {
     XDG_RUNTIME_DIR = "/run/user/${uid}";
     DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/${uid}/bus";
   };
+  people = lib.filter (u: u != "root") cfg.settings.users;
   firewallPort = address: lib.toInt (lib.last (lib.splitString ":" address));
 in {
   options.services.takt = {
@@ -91,7 +92,7 @@ in {
       };
     };
     worker = {
-      enable = mkEnableOption "the Takt worker (`takt worker serve`). Join it once with `sudo -u takt takt worker join --url ... --token ... --pin ...` from the line `takt join-command` prints";
+      enable = mkEnableOption "the Takt worker (`takt worker serve`). Join it once, as root, with the URL, pin and token from the line `takt join-command` prints: `sudo takt worker join --url URL --pin PIN --token-file FILE`";
       path = mkOption {
         type = types.listOf types.package;
         default = with pkgs; [git docker-client bubblewrap];
@@ -158,6 +159,8 @@ in {
     (mkIf cfg.coordinator.enable {
       systemd.services.takt = {
         description = "Takt coordinator: places the fleet's jobs";
+        # A running takt keeps the marker it read at start.
+        restartTriggers = [marker];
         documentation = ["https://takt.now/how-it-works/"];
         after = ["network-online.target"];
         wants = ["network-online.target"];
@@ -182,17 +185,36 @@ in {
     })
 
     (mkIf cfg.worker.enable {
+      # --here jobs run as the person whose checkout they work in (sysinstall.SudoersRule).
+      security.sudo.extraRules = mkIf (people != []) [
+        {
+          users = [account];
+          runAs = lib.concatStringsSep "," people;
+          commands = [
+            {
+              command = "ALL";
+              options = ["NOPASSWD"];
+            }
+          ];
+        }
+      ];
       systemd.services.takt-worker = {
         description = "Takt worker: runs the jobs the coordinator sends";
+        restartTriggers = [marker];
         documentation = ["https://takt.now/how-it-works/"];
         after = ["network-online.target" "user@${uid}.service"];
         wants = ["network-online.target" "user@${uid}.service"];
         wantedBy = ["multi-user.target"];
         environment = serviceEnv;
-        path = cfg.worker.path ++ [pkgs.systemd];
+        # /run/wrappers holds sudo, which --here jobs run through.
+        path = cfg.worker.path ++ [pkgs.systemd "/run/wrappers"];
         serviceConfig = {
           User = account;
           Group = account;
+          # As root (+), never holding the start up (-): after a removal, take the coordinator's
+          # tunnel key out of the people's authorized_keys. takt system repair does this and more,
+          # but the rest of what it writes (sudo and polkit rules, the slice) is this module's.
+          ExecStartPre = "-+${program} system finish-leaving";
           ExecStart = "${program} worker serve";
           Restart = "always";
           RestartSec = 3;

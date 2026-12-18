@@ -97,7 +97,7 @@ A complete set signs and notarizes; none ships the builds unsigned; an incomplet
 
 [`flake.nix`](flake.nix) builds `takt` from source ([`nix/package.nix`](nix/package.nix)) and offers a devshell (`nix develop`) with Go and the tools `script/check` uses. Its build version starts with `dev-`, which turns off the worker's self-update: Nix replaces the program, not Takt.
 
-The flake also exports a NixOS module ([`nix/nixos.nix`](nix/nixos.nix)) and a nix-darwin module ([`nix/darwin.nix`](nix/darwin.nix)). `services.takt.coordinator.enable` and `services.takt.worker.enable` turn each service on separately. On NixOS they run as system services under a `takt` account, as `takt setup` sets them up, and `services.takt.settings` is written to `/etc/takt/system.json`. On a Mac they run as LaunchAgents of the logged-in user, as a per-user install does. `services.takt.devcontainer` writes `/etc/takt/devcontainer.json`, the image for projects without one.
+The flake also exports a NixOS module ([`nix/nixos.nix`](nix/nixos.nix)) and a nix-darwin module ([`nix/darwin.nix`](nix/darwin.nix)). `services.takt.coordinator.enable` and `services.takt.worker.enable` turn each service on separately. On NixOS they run as system services under a `takt` account, as `takt setup` sets them up, and `services.takt.settings` is written to `/etc/takt/system.json`. On a Mac they run as LaunchAgents of `services.takt.user`, as a per-user install does. `services.takt.devcontainer` writes `/etc/takt/devcontainer.json`, the image for projects without one.
 
 ```nix
 services.takt = {
@@ -108,4 +108,7 @@ services.takt = {
 };
 ```
 
-A Nix-managed worker joins once by hand, with the URL, token and pin from the line `takt join-command` prints: `takt worker join --url URL --token TOKEN --pin PIN` (on NixOS, as the `takt` user).
+A Nix-managed worker joins once by hand, with the URL, pin and token from the line `takt join-command` prints. Put the token in a file only you can read, so it never shows in a process list; the join removes the file:
+
+- NixOS, as root, since the marker makes this a whole-machine install: `sudo takt worker join --url URL --pin PIN --token-file FILE`. The worker service runs as `takt`. Before each start it runs `takt system finish-leaving`, the part of `takt system repair` that takes the coordinator's tunnel key out after a removal; the module declares the rest (the sudo rule for `--here` jobs, `takt.slice`).
+- macOS, as `services.takt.user`: `takt worker join --url URL --pin PIN --token-file FILE`. The module sets `TAKT_EXTERNAL_SERVICE`, so the join installs no LaunchAgent of its own, and its worker agent runs while the credential exists.
