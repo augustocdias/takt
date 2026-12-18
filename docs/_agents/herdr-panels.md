@@ -54,8 +54,7 @@ Without a resume command, Core opens a shell in the last folder.
 ### Choose which agents can skip permissions
 
 In **Accounts → Permissions**, choose an installed agent and confirm the
-change on the named host. The private Accounts web page has the same
-settings under **Agent permissions**. The setting is off by default and
+change on the named host. The setting is off by default and
 independent of subscription tracking, account switching and memory protection.
 An agent can appear here even if it has no usage meter.
 

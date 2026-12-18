@@ -114,17 +114,8 @@ and checks profiles in Omarchy’s order. **Running Claude sessions can
 pick up a new login on their next message.** Two profiles sharing a
 known account ID cannot serve as alternatives to one another.
 
-For a private browser view, run `takt accounts web` as your desktop
-user. Open the private HTML file it names on that computer. Keep this
-file private. It grants access for the life of the server. After a
-restart, reopen the file to authorize your browser again. The page
-listens on `127.0.0.1:7745` and uses a separate key from the Fleet
-dashboard. To end access, stop the command with Ctrl+C.
-
-The browser delegates sign-in, adding and removal to a terminal via
-`xdg-terminal-exec` on Linux, Terminal on macOS, or Windows Terminal
-(`wt.exe`) on Windows. If unavailable, use the Herdr terminal
-or `takt accounts manage login PROVIDER ID`. A second profile needs an
+Sign in, add and remove from the Herdr terminal or with
+`takt accounts manage login PROVIDER ID`. A second profile needs an
 isolated home or a custom launcher. Manage launcher sign-ins through
 that launcher. For Pi, use `/login` in the session that opens.
 

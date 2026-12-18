@@ -859,7 +859,6 @@ New sessions use the selected profile. Takt does not restart conversations. Auto
 Usage:
   takt accounts [list | refresh] [--json]
   takt accounts manage [add PROVIDER | login|remove PROVIDER ID]
-  takt accounts web
   takt accounts edit-instructions
   takt accounts add PROVIDER ID [--home PATH | --bin PATH]
   takt accounts use PROVIDER ID

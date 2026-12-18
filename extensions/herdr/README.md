@@ -120,8 +120,7 @@ every signed-in agent: one that reports no limits has a row with a muted
 
 The cog in the Accounts toolbar opens **Permissions** for installed agents on the current
 Core host. This list is separate from the usage meters so it can include
-agents without readings. The private Accounts web page uses a disclosure
-instead of a separate view. Neither surface sends executable arguments or
+agents without readings. It sends no executable arguments or
 environment values to the host. The CLI maps the agent ID to its launch mode.
 
 ### Account actions on the connected computer

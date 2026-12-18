@@ -31,11 +31,6 @@ func runAccounts(args []string) {
 		if err := accounts.SetSkip(args[0], args[1]); err != nil {
 			fatal(err)
 		}
-	case "web":
-		noArgs("accounts", args)
-		if err := accounts.ServeWeb(); err != nil {
-			fatal(err)
-		}
 	case "manage":
 		if len(args) == 0 {
 			fmt.Println("Providers: claude, codex, grok, copilot, agy, opencode, pi, cursor, amp")

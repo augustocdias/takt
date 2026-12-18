@@ -22,7 +22,7 @@ func TestSkipPermissions(t *testing.T) {
 			if !slices.Equal(ApplyPermissions(args), args) {
 				t.Fatalf("enabled by default for %s", name)
 			}
-			err := webAction("skip-permissions", a.ID, "on")
+			err := SetSkip(a.ID, "on")
 			if !a.CanSkip() {
 				if err == nil {
 					t.Fatalf("accepted %s", name)

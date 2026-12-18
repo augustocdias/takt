@@ -3,7 +3,6 @@ package accounts
 import (
 	"encoding/json"
 	"fmt"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -50,33 +49,6 @@ func TestOmarchySwitchPolicy(t *testing.T) {
 	list(t, "claude", false)
 	if got, _ := os.ReadFile(filepath.Join(s.home, "result")); string(got) != "claude work\n" {
 		t.Fatal("expected exactly one switch")
-	}
-}
-
-func TestWebAccountAccess(t *testing.T) {
-	sandbox(t)
-	for _, tc := range []struct {
-		host, origin, key string
-		status            int
-	}{
-		{webAddr, "http://" + webAddr, "test", 200},
-		{"other", "http://" + webAddr, "test", 403},
-		{webAddr, "https://other.invalid", "test", 403},
-		{webAddr, "http://" + webAddr, "", 403},
-	} {
-		r := httptest.NewRequest("POST", "http://"+tc.host+"/list", nil)
-		r.Header.Set("Origin", tc.origin)
-		r.Header.Set("X-Takt-Accounts", tc.key)
-		w := httptest.NewRecorder()
-		webHandler("test").ServeHTTP(w, r)
-		if w.Code != tc.status {
-			t.Fatalf("status %d", w.Code)
-		}
-	}
-	for _, args := range [][]string{{"add", "--help", "new"}, {"remove", "claude", "--yes"}, {"exec", "claude", "primary"}, {"use", "claude", "a/b"}} {
-		if webAction(args[0], args[1], args[2]) == nil {
-			t.Fatal(strings.Join(args, " "))
-		}
 	}
 }
 
@@ -210,18 +182,6 @@ func TestSingleProfileExpiry(t *testing.T) {
 			}
 			if list(t, provider, false).Accounts[0].Reauth != want {
 				t.Fatalf("%s %q", provider, status)
-			}
-		}
-	}
-}
-
-func TestManagementTerminalArguments(t *testing.T) {
-	for _, platform := range []string{"windows", "darwin", "linux"} {
-		args := []string{"/test path/it's takt", "accounts", "manage", "login", "codex", "work"}
-		cmd := managementTerminal(platform, args)
-		for i, arg := range args {
-			if cmd.Args[len(cmd.Args)-len(args)+i] != arg {
-				t.Fatalf("%s changed argument %d", platform, i)
 			}
 		}
 	}

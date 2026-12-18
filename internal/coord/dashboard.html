@@ -1251,16 +1251,6 @@ html.m-dragging, html.m-dragging * { cursor: grabbing !important; }
 
 <script>
 const params = new URLSearchParams(location.search);
-// Account credentials and controls belong to the desktop user, never
-// to the fleet service. Shared and embedded dashboards omit the link.
-if (window.top === window && ['127.0.0.1','localhost','[::1]'].includes(location.hostname) && location.port === '7742') {
-  const link = document.createElement('a');
-  link.href = 'http://127.0.0.1:7745/';
-  link.textContent = 'Accounts';
-  link.title = 'Start takt accounts web on this computer';
-  link.className = 'live-pill';
-  document.querySelector('.hdr-right').prepend(link);
-}
 if (params.get('theme') === 'dark' || params.get('theme') === 'light') {
   document.documentElement.setAttribute('data-theme', params.get('theme'));
 }
