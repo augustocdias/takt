@@ -13,6 +13,7 @@ func TestJoinRestartsTheExternalService(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("APPDATA", home) // os.UserConfigDir on Windows
 	t.Setenv(ExternalServiceEnv, "org.nixos.takt-worker")
 	var restarted []string
 	old := restartExternalService

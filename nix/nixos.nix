@@ -200,6 +200,37 @@ in {
           ];
         }
       ];
+      # Interactive mode (worker.ContainersSliceUnit, worker.PolkitRule): container jobs start in this
+      # slice, and the worker may lower its weights and stop a --here job's slices in it.
+      systemd.slices.takt-containers = {
+        description = "Takt's container jobs";
+        before = ["slices.target"];
+        wantedBy = ["multi-user.target"];
+        sliceConfig = {
+          CPUAccounting = true;
+          IOAccounting = true;
+          MemoryAccounting = true;
+          CPUWeight = 100;
+          IOWeight = 100;
+          ManagedOOMMemoryPressure = "kill";
+          ManagedOOMMemoryPressureLimit = "60%";
+          ManagedOOMMemoryPressureDurationSec = "20s";
+        };
+      };
+      security.polkit.extraConfig = ''
+        polkit.addRule(function(action, subject) {
+            if (action.id == "org.freedesktop.systemd1.manage-units") {
+                var unit = action.lookup("unit"), verb = action.lookup("verb");
+                if (subject.user == "${account}" && unit == "takt-containers.slice" && verb == "set-property") {
+                    return polkit.Result.YES;
+                }
+                if ((subject.user == "${account}" || subject.isInGroup("${account}")) &&
+                    /^takt-containers-[A-Za-z0-9_.]+\.slice$/.test(unit) && verb == "stop") {
+                    return polkit.Result.YES;
+                }
+            }
+        });
+      '';
       systemd.services.takt-worker = {
         description = "Takt worker: runs the jobs the coordinator sends";
         restartTriggers = [marker];
@@ -215,7 +246,7 @@ in {
           Group = account;
           # As root (+), never holding the start up (-): after a removal, take the coordinator's
           # tunnel key out of the people's authorized_keys. takt system repair does this and more,
-          # but the rest of what it writes (sudo and polkit rules, the slice) is this module's.
+          # but the rest of what it writes (the sudo rule, the slices, the containers' polkit rule) is this module's.
           ExecStartPre = "-+${program} system finish-leaving";
           ExecStart = "${program} worker serve";
           Restart = "always";
