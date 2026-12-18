@@ -91,8 +91,8 @@ in {
 
   config = mkIf cfg.enable {
     environment.systemPackages = [cfg.package];
-    # A join stores the credential and leaves the agent to this module.
-    environment.variables = mkIf cfg.worker.enable {TAKT_EXTERNAL_SERVICE = "1";};
+    # A join stores the credential and restarts this module's agent (its nix-darwin label) instead of installing its own.
+    environment.variables = mkIf cfg.worker.enable {TAKT_EXTERNAL_SERVICE = "org.nixos.takt-worker";};
     launchd.user.agents = lib.mkMerge [
       (mkIf cfg.coordinator.enable {
         takt-coordinator = agent "coordinator" [pkgs.git] {

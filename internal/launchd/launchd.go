@@ -20,6 +20,18 @@ const (
 	Wait  = 200 * time.Millisecond
 )
 
+// Kickstart restarts the loaded agent label in domain (gui/UID), or starts
+// it when it isn't running, so it reads a new configuration.
+func Kickstart(domain, label string) error {
+	if out, err := run("kickstart", "-k", domain+"/"+label); err != nil {
+		if s := strings.TrimSpace(string(out)); s != "" {
+			return fmt.Errorf("%s", s)
+		}
+		return err
+	}
+	return nil
+}
+
 // Reload loads the agent label from plist into domain (gui/UID) again, so a
 // new plist or program takes effect, and starts it. It returns launchctl's
 // own words when it can't.

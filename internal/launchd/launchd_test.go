@@ -79,3 +79,13 @@ func TestReloadFirstStart(t *testing.T) {
 		t.Fatalf("calls: %v", *calls)
 	}
 }
+
+func TestKickstartRestartsTheAgent(t *testing.T) {
+	calls := fake(t, true, 0)
+	if err := Kickstart("gui/501", "org.nixos.takt-worker"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(*calls, "\n"); got != "kickstart -k gui/501/org.nixos.takt-worker" {
+		t.Fatalf("calls:\n%s", got)
+	}
+}
