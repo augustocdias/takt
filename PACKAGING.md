@@ -111,4 +111,4 @@ services.takt = {
 A Nix-managed worker joins once by hand, with the URL, pin and token from the line `takt join-command` prints. Put the token in a file only you can read, so it never shows in a process list; the join removes the file:
 
 - NixOS, as root, since the marker makes this a whole-machine install: `sudo takt worker join --url URL --pin PIN --token-file FILE`. The worker service runs as `takt`. Before each start it runs `takt system finish-leaving`, the part of `takt system repair` that takes the coordinator's tunnel key out after a removal; the module declares the rest (the sudo rule for `--here` jobs, `takt.slice`).
-- macOS, as `services.takt.user`: `takt worker join --url URL --pin PIN --token-file FILE`. The module sets `TAKT_EXTERNAL_SERVICE`, so the join installs no LaunchAgent of its own, and its worker agent runs while the credential exists.
+- macOS, as `services.takt.user`: `takt worker join --url URL --pin PIN --token-file FILE`. The module sets `TAKT_EXTERNAL_SERVICE` to its agent's label, so the join installs no LaunchAgent of its own and restarts that agent, which also picks up a rejoin. The agent runs while the credential exists.

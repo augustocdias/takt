@@ -245,8 +245,13 @@ func Join(cfg link.WorkerConfig) error {
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		return err
 	}
-	if os.Getenv(ExternalServiceEnv) != "" {
-		fmt.Printf("takt: %s joined %s. %s is set, so the service manager that runs takt worker serve here starts it; restart it if it is running\n", cfg.Name, cfg.URL, ExternalServiceEnv)
+	if service := os.Getenv(ExternalServiceEnv); service != "" {
+		// A rejoin rewrites the credential under a running worker, which reads it at start.
+		if err := restartExternalService(service); err != nil {
+			fmt.Fprintf(os.Stderr, "takt: %s joined %s, but restarting %s failed (%v); restart it to connect\n", cfg.Name, cfg.URL, service, err)
+			return nil
+		}
+		fmt.Printf("takt: %s joined %s; restarted %s, which connects from now on\n", cfg.Name, cfg.URL, service)
 		return nil
 	}
 	if !HasServiceManager() {
@@ -264,10 +269,25 @@ func Join(cfg link.WorkerConfig) error {
 	return nil
 }
 
-// ExternalServiceEnv, when set, says something other than Takt runs this
-// user's takt worker serve (a nix-darwin LaunchAgent): a join keeps the
-// credential and installs no service of its own.
+// ExternalServiceEnv, when set, names the service something other than Takt
+// runs this user's takt worker serve in: a LaunchAgent label on a Mac (a
+// nix-darwin agent), a systemd user unit on Linux. A join keeps the
+// credential, installs no service of its own and restarts that one.
 const ExternalServiceEnv = "TAKT_EXTERNAL_SERVICE"
+
+// restartExternalService restarts the service ExternalServiceEnv names; tests replace it.
+var restartExternalService = func(service string) error {
+	switch runtime.GOOS {
+	case "darwin":
+		return launchd.Kickstart(fmt.Sprintf("gui/%d", os.Getuid()), service)
+	case "linux":
+		if out, err := exec.Command("systemctl", "--user", "restart", service).CombinedOutput(); err != nil {
+			return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+	return fmt.Errorf("%s names no service manager Takt knows on %s", ExternalServiceEnv, runtime.GOOS)
+}
 
 // HasServiceManager says whether Takt can install its services here: a
 // systemd user manager on Linux, launchd on a Mac. Windows' Scheduled
