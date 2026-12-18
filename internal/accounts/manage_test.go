@@ -1,0 +1,126 @@
+package accounts
+
+import (
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestOmarchySwitchPolicy(t *testing.T) {
+	if os.PathSeparator != '/' {
+		t.Skip("Omarchy shell helpers")
+	}
+	s := sandbox(t)
+	for _, dir := range []string{"accounts", "usage"} {
+		if err := os.MkdirAll(filepath.Join(s.state, dir), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(path, data string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(s.home, "omarchy-agent-account-use"), "#!/bin/sh\necho \"$*\" >> \"$HOME/result\"\n")
+	reg := func(second string) {
+		write(filepath.Join(s.state, "accounts", "claude.json"), fmt.Sprintf(`{"active":"main","accounts":[{"id":"main","accountId":"first"},{"id":"work","accountId":%q}]}`, second))
+	}
+	reset := stamp(time.Now().Add(time.Hour))
+	now := time.Now().UnixMilli()
+	write(filepath.Join(s.state, "usage", "claude.json"), fmt.Sprintf(`{"accounts":[{"id":"main","fetchedAt":%d,"limits":[{"label":"Weekly (7-day)","percent":1,"resetsAt":%q}]},{"id":"work","fetchedAt":%d,"limits":[{"label":"Weekly (7-day)","percent":0,"resetsAt":%q}]}]}`, now, reset, now, reset))
+	reg("first")
+	if list(t, "claude", false).Auto {
+		t.Fatal("enabled by default")
+	}
+	change(t, "auto", "claude", "on")
+	v := list(t, "claude", false)
+	if !v.Auto || v.choose() != "main" || v.Accounts[1].Warning == "" {
+		t.Fatal("duplicate profile eligible")
+	}
+	reg("second")
+	list(t, "claude", false)
+	change(t, "auto", "claude", "off")
+	list(t, "claude", false)
+	if got, _ := os.ReadFile(filepath.Join(s.home, "result")); string(got) != "claude work\n" {
+		t.Fatal("expected exactly one switch")
+	}
+}
+
+func TestWebAccountAccess(t *testing.T) {
+	sandbox(t)
+	for _, tc := range []struct {
+		host, origin, key string
+		status            int
+	}{
+		{webAddr, "http://" + webAddr, "test", 200},
+		{"other", "http://" + webAddr, "test", 403},
+		{webAddr, "https://other.invalid", "test", 403},
+		{webAddr, "http://" + webAddr, "", 403},
+	} {
+		r := httptest.NewRequest("POST", "http://"+tc.host+"/list", nil)
+		r.Header.Set("Origin", tc.origin)
+		r.Header.Set("X-Takt-Accounts", tc.key)
+		w := httptest.NewRecorder()
+		webHandler("test").ServeHTTP(w, r)
+		if w.Code != tc.status {
+			t.Fatalf("status %d", w.Code)
+		}
+	}
+	for _, args := range [][]string{{"add", "--help", "new"}, {"remove", "claude", "--yes"}, {"exec", "claude", "primary"}, {"use", "claude", "a/b"}} {
+		if webAction(args[0], args[1], args[2]) == nil {
+			t.Fatal(strings.Join(args, " "))
+		}
+	}
+}
+
+func TestManageOmarchyConfirmation(t *testing.T) {
+	if os.PathSeparator != '/' {
+		t.Skip("Omarchy shell helpers")
+	}
+	s := sandbox(t)
+	root := filepath.Join(s.state, "accounts")
+	if err := os.MkdirAll(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "claude.json"), []byte(`{"active":"main","accounts":[{"id":"main","primary":true},{"id":"work"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"add", "remove"} {
+		if err := os.WriteFile(filepath.Join(s.home, "omarchy-agent-account-"+name), []byte("#!/bin/sh\necho \""+name+" $*\" >> \"$HOME/result\"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := os.Stdin
+	t.Cleanup(func() { os.Stdin = old })
+	run := func(id, answer string) error {
+		t.Helper()
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		os.Stdin = r
+		if _, err := w.WriteString(answer + "\n"); err != nil {
+			t.Fatal(err)
+		}
+		w.Close()
+		return Manage("remove", "claude", id)
+	}
+	if err := Manage("add", "claude", ""); err != nil {
+		t.Fatal(err)
+	}
+	if run("main", "main") == nil || run("work", "other") == nil || run("missing", "missing") == nil {
+		t.Fatal("unconfirmed deletion")
+	}
+	if err := run("work", "work"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(s.home, "result")); string(b) != "add claude\nremove --yes --agent claude work\n" {
+		t.Fatal("wrong helper arguments")
+	}
+}

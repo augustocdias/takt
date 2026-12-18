@@ -211,11 +211,13 @@ func (s store) saveUsage(a agent, p profile, c cache) error {
 // A model-specific cap alone does not mean the whole account is exhausted.
 func (v Provider) choose() string {
 	exhausted := false
+	var identity string
 	for _, a := range v.Accounts {
 		if a.ID == v.Active && !a.Stale {
 			for _, w := range a.Windows {
 				if w.Used >= 100 && w.Reset != "" && general(w.Name) {
 					exhausted = true
+					identity = a.identity
 				}
 			}
 		}
@@ -224,7 +226,7 @@ func (v Provider) choose() string {
 		return v.Active
 	}
 	for _, a := range v.Accounts {
-		if a.ID == v.Active || a.Stale || len(a.Windows) == 0 {
+		if a.ID == v.Active || (identity != "" && identity == a.identity) || a.Stale || len(a.Windows) == 0 {
 			continue
 		}
 		ready := false
@@ -246,7 +248,7 @@ func (v Provider) choose() string {
 
 func general(name string) bool {
 	switch name {
-	case "Session", "Weekly", "Daily", "Monthly", "Spend limit":
+	case "Session", "Session (5-hour)", "Weekly", "Weekly (7-day)", "Daily", "Monthly", "Spend limit":
 		return true
 	}
 	return false
@@ -316,8 +318,8 @@ func List(ctx context.Context, refresh bool) (Snapshot, error) {
 	var group sync.WaitGroup
 	for i, a := range agents {
 		group.Go(func() {
-			if view, ok := s.omarchy(a); ok {
-				views[i] = view
+			if _, ok := s.omarchyProfiles(a); ok {
+				views[i], failures[i] = s.autoOmarchy(a)
 				return
 			}
 			if !s.present(a) {

@@ -137,14 +137,15 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
   If new usage is unavailable, you’ll see saved limits with a warning.
   The desktop panel reads the host’s account data every ten seconds.
   Providers may refresh their own limits less often.
-- **Sign in again** opens a terminal in the selected Herdr space when an
-  Omarchy-managed Claude Code, Codex or Grok profile reports an expired or
-  missing login. For remote Codex and Grok accounts, open the address
-  shown in the terminal on your own computer and enter the device code.
-  Your provider must allow device login. Claude uses Omarchy’s sign-in
-  flow, which may open a browser on the host. The panel checks the
-  connected host every two seconds for up to two minutes, then returns
-  to its normal interval. Your local accounts stay unchanged.
+- **Add account** starts setup on the selected host. **Remove** requires
+  typing the inactive profile’s ID in a terminal. Omarchy removes the
+  saved login. Takt-managed profile files stay on disk.
+- **Sign in again** opens a terminal in the selected space, even when
+  usage is current. For Codex and Grok, enter the device code at the
+  address printed in the terminal. The provider must allow device login.
+  Claude may open a browser on the host. Pi uses `/login`. Custom
+  launchers handle their own sign-ins. The panel reads usage from the
+  connected host. Your local accounts stay unchanged when connected remotely.
 - **Clean scratch** at the bottom of Accounts on desktop previews how
   many expired folders qualify on the selected host. Confirm to run
   `takt gc`, which checks eligibility again. This leaves live sessions

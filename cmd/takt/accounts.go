@@ -16,6 +16,31 @@ func runAccounts(args []string) {
 		action, args = args[0], args[1:]
 	}
 	switch action {
+	case "web":
+		noArgs("accounts", args)
+		if err := accounts.ServeWeb(); err != nil {
+			fatal(err)
+		}
+	case "manage":
+		if len(args) == 0 {
+			fmt.Println("Providers: claude, codex, grok, copilot, agy, opencode, pi, cursor, amp")
+			fmt.Print("Add account for provider > ")
+			var name string
+			if _, err := fmt.Scanln(&name); err != nil {
+				return
+			}
+			args = []string{"add", name}
+		}
+		if len(args) == 2 && args[0] == "add" {
+			args = append(args, "")
+		}
+		if len(args) != 3 {
+			fatal(usageErr("accounts", "choose add, login or remove and a provider"))
+		}
+		if err := accounts.Manage(args[0], args[1], args[2]); err != nil {
+			fatal(err)
+		}
+
 	case "list", "refresh":
 		fs := newFlags("accounts")
 		asJSON := defineJSONFlag(fs)

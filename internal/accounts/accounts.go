@@ -38,8 +38,9 @@ type Provider struct {
 // Account is the public view. Never serialize the profile, its paths, raw
 // responses, CLI errors, sign-in identity or subprocess environment to clients.
 type Account struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	identity string
+	ID       string `json:"id"`
+	Name     string `json:"name"`
 	Usage
 	Warning string `json:"warning,omitempty"`
 	Stale   bool   `json:"stale"`
@@ -114,9 +115,10 @@ type profile struct {
 }
 
 type registry struct {
-	Active   string    `json:"active"`
-	Auto     bool      `json:"auto"`
-	Profiles []profile `json:"profiles"`
+	Active      string    `json:"active"`
+	Auto        bool      `json:"auto"`
+	OmarchyAuto bool      `json:"omarchy_auto,omitempty"`
+	Profiles    []profile `json:"profiles"`
 }
 
 var validID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$`)
@@ -360,6 +362,12 @@ func Change(action, providerID string, args []string) error {
 		return err
 	}
 	if om, ok := s.omarchy(a); ok {
+		if action == "auto" {
+			if !om.AutoSupported || (args[0] != "on" && args[0] != "off") {
+				return errors.New("choose on or off for a switchable provider")
+			}
+			return s.edit(a, func(r *registry) error { r.OmarchyAuto = args[0] == "on"; return nil })
+		}
 		if action != "use" {
 			return errors.New("manage existing Omarchy accounts with omarchy agent account")
 		}
@@ -428,6 +436,15 @@ func Apply(argv []string) (string, error) {
 		return "", err
 	}
 	if om, found := s.omarchyProfiles(a); found {
+		if _, pinned := os.LookupEnv("OMARCHY_AGENT_" + strings.ToUpper(a.id) + "_HOME"); !pinned && os.Getenv(a.env) == "" {
+			if _, err := s.autoOmarchy(a); err != nil {
+				return "", err
+			}
+			var ok bool
+			if om, ok = s.omarchyProfiles(a); !ok {
+				return "", errors.New("Omarchy profiles changed during launch")
+			}
+		}
 		return s.applyOmarchy(a, om)
 	}
 	if a.env != "" && os.Getenv(a.env) != "" {

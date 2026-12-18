@@ -554,8 +554,8 @@ var commands = []*command{
 		name: "accounts", group: "Agents",
 		summary: "Check usage and select an agent account",
 		about:   "Manage local agent profiles, usage limits and switching.",
-		usage:   []string{"takt accounts [list | refresh] [--json]", "takt accounts add PROVIDER ID [--home PATH | --bin PATH]", "takt accounts use PROVIDER ID", "takt accounts auto PROVIDER on|off", "takt accounts order PROVIDER ID...", "takt accounts remove PROVIDER ID", "takt accounts record PROVIDER [ID]"},
-		details: "New sessions use the selected profile. Takt does not restart conversations. Automatic switching is off by default and stays within a provider. Refresh asks the available usage sources for current limits. Record accepts a usage report on stdin. Removing a profile keeps its files.",
+		usage:   []string{"takt accounts [list | refresh] [--json]", "takt accounts manage [add PROVIDER | login|remove PROVIDER ID]", "takt accounts web", "takt accounts add PROVIDER ID [--home PATH | --bin PATH]", "takt accounts use PROVIDER ID", "takt accounts auto PROVIDER on|off", "takt accounts order PROVIDER ID...", "takt accounts remove PROVIDER ID", "takt accounts record PROVIDER [ID]"},
+		details: "New sessions use the selected profile. Takt does not restart conversations. Automatic switching is off by default and stays within a provider. Refresh asks the available usage sources for current limits. Record accepts a usage report on stdin. Removing a Takt profile keeps its files. Removing an Omarchy account deletes its saved login after confirmation.",
 		flags: func(fs *flag.FlagSet) {
 			defineJSONFlag(fs)
 			fs.String("home", "", "Use an agent profile directory")

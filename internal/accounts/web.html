@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Accounts · Takt</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fafafa,#101114);--fg:light-dark(#202124,#edeff1);--muted:light-dark(#59616b,#a1a7b3);--line:light-dark(#dadde3,#303238);--surface:light-dark(white,#1b1d21);accent-color:#ea632d}
+body{margin:0 auto;padding:24px 16px;max-width:740px;font:15px/1.5 system-ui;background:var(--bg);color:var(--fg)}
+[hidden]{display:none}header,h2,.actions,form{display:flex;flex-wrap:wrap;align-items:center;gap:10px}header,h2{justify-content:space-between}
+h1,h2,p{margin:0}h1{font-size:21px}h2{font-size:17px;margin:24px 0 8px}a{color:inherit}small,label,p{font-size:13px;font-weight:400;color:var(--muted)}
+article{background:var(--surface);padding:14px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
+button,select{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:6px;padding:5px 9px;background:var(--bg);color:inherit;cursor:pointer}
+button:hover,select:hover{border-color:var(--muted)}.actions{margin-top:10px;gap:6px}.meter{display:grid;grid-template-columns: minmax(0,1fr) 35% 44px;align-items:center;gap:8px;margin-top:8px;font-size:13px;font-variant-numeric:tabular-nums}
+progress{width:100%;height:10px}#message{position:sticky;top:0;background:var(--bg);padding:8px 0}strong{color:light-dark(#ad4112,#ff9659)}
+</style>
+<header><h1><strong>⁄⁄⁄⁄</strong> takt &nbsp; Accounts</h1><a href="http://127.0.0.1:7742/">Fleet</a></header>
+<p id="message" role="status"></p>
+<form hidden id="add"><select aria-label="Provider" id="provider"></select><button>Add account</button></form>
+<main></main>
+<script>
+const $=q=>document.querySelector(q), msg=$('#message'), main=$('main');
+if(location.hash){localStorage.setItem('key',location.hash.slice(1));history.replaceState(null,'','/')}
+const key=localStorage.getItem('key')||'';
+function el(tag,text){const node=document.createElement(tag);node.textContent=text;return node}
+for(const id of ['claude','codex','grok','copilot','agy','opencode','pi','cursor','amp']) $('#provider').add(new Option(id,id));
+async function request(path,data){
+ const res=await fetch(path,{method:'POST',headers:{'X-Takt-Accounts':key},body:JSON.stringify(data)});
+ if(!res.ok)throw Error(await res.text());
+ if(res.status!==204)return res.json();
+}
+let busy=false, previous='';
+async function change(action,provider,id){
+ if(busy)return;
+ busy=true;
+ try{
+  await request('/change',{action,provider,id});
+  msg.textContent=['use','auto'].includes(action)?'Updated.':'Continue in the terminal on this computer.';
+ }catch(e){msg.textContent=e.message}
+ finally{previous='';busy=false;refresh()}
+}
+$('#add').onsubmit=e=>{e.preventDefault();change('add',$('#provider').value,'new')};
+function render(data){
+ const fragment=document.createDocumentFragment();
+ for(const p of data.providers){
+ const heading=el('h2',p.name);fragment.append(heading);
+ if(p.auto_supported){
+ const label=el('label',' Auto switch'),box=el('input','');box.type='checkbox';box.checked=p.auto;
+ box.onchange=()=>{box.checked=p.auto;if(confirm((p.auto?'Disable':'Enable')+' automatic switching for '+p.name+'? '+p.impact))change('auto',p.id,p.auto?'off':'on')};
+ label.prepend(box);heading.append(label)
+ }
+ for(const a of p.accounts){
+ const card=el('article',''),active=p.active===a.id;
+ card.append(el('b',a.name),el('small',[a.plan,active?'Selected':''].filter(Boolean).map(s=>' · '+s).join('')));
+ for(const w of a.windows||[]){
+ const row=el('div','');row.className='meter';const bar=el('progress','');bar.max=100;bar.value=w.used;
+ row.append(el('span',w.name),bar,el('span',Math.round(w.used)+'%'));card.append(row);
+ if(w.reset)card.append(el('small','Resets '+new Date(w.reset).toLocaleString()));
+ }
+ if(a.warning)card.append(el('p',a.warning));
+ const actions=el('div','');actions.className='actions';
+ function button(title,action){const b=el('button',title);b.onclick=()=>{if(action!=='use'||confirm('Switch to '+a.name+'? '+p.impact))change(action,p.id,a.id)};actions.append(b)}
+ if(!active&&p.switchable&&!a.reauth)button('Switch','use');
+ button('Sign in again','login');
+ if(!active&&p.switchable)button('Remove','remove');
+ card.append(actions);fragment.append(card)
+ }
+ }
+ main.replaceChildren(fragment)
+}
+async function refresh(){
+ if(busy||document.hidden)return;
+ busy=true;
+ try{
+ const data=await request('/list'),raw=JSON.stringify(data);
+ $('#add').hidden=false;
+ if(previous!==raw){render(data);previous=raw}
+ }catch(e){msg.textContent=e.message;main.replaceChildren();$('#add').hidden=true;previous=''}
+ finally{busy=false}
+}
+refresh();setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh)
+</script></html>

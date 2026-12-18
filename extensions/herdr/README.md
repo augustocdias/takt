@@ -101,11 +101,12 @@ The visible desktop pane checks Fleet every two seconds and Accounts
 every ten. Refreshes never overlap or run over a confirmation. Provider
 rate limits and usage caches are independent of this timer.
 
-For multi-account Claude, Codex and Grok profiles managed by Omarchy,
-**Sign in again** replaces **Switch** on an expired or missing login.
-Herdr opens an interactive terminal in the active space. Remote Codex
-and Grok use `takt panel device-login <provider> <profile>` there,
-then refresh usage on that host. Claude and local sign-ins use
-Omarchy’s own helper, which may open the host’s browser.
-The mod receives no authentication URL,
-login output or code. A stale reading alone never triggers this action.
+All measured profiles have a **Sign in again** action. On an expired
+Omarchy login it replaces **Switch**. **Add account**, **Remove** and
+**Sign in again** run `takt accounts manage` in a terminal on the
+selected host. Herdr never sends login output to the mod. Device codes
+stay in the terminal. Some providers open a browser on the host.
+**Auto switch** is a checkbox with confirmation on the first measured
+profile. Takt skips duplicate Omarchy identities without sending
+account UUIDs to Herdr or the browser. The browser management page
+also lists unmetered profiles so they can be repaired.

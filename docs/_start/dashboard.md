@@ -11,6 +11,8 @@ description: "Find out why a build is waiting, which agent started it and how mu
 
 Open [http://127.0.0.1:7742](http://127.0.0.1:7742) on the computer running the coordinator. If you started Takt on one laptop, that’s your laptop.
 
+For **Accounts**, run `takt accounts web` as your desktop user and open the private file it names. The [account page]({{ '/accounts/' | relative_url }}) runs separately so the coordinator never needs access to your sign-ins.
+
 Using a remote agent host? Open **Fleet** in the [Herdr sidebar]({{ '/herdr-panels/' | relative_url }}). It uses your existing Herdr Core connection, so you can leave the web dashboard on localhost. In a terminal, run `takt panel fleet`.
 
 {% include takt/screenshot.html name="dashboard" format="webp" width="1200" height="680" alt="Takt dashboard with unit tests running on atlas, an Xcode build on mini and integration tests waiting for GPU memory" %}

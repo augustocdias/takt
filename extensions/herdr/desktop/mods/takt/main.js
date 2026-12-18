@@ -642,20 +642,22 @@ export default class Takt extends View {
     this.fetchData(cx, { host: this.host, token: this.token, args: ["gc", "--dry-run", "--json"], preview: true });
   }
 
-  signIn(r) {
-    if (this.busy || this.pending || this.demo || this.data?.demo || this.view !== "accounts" ||
-        this.host === undefined || target() !== this.host || !this.data?.rows.includes(r) ||
-        r.reauth !== true || !["claude", "codex", "grok"].includes(r.provider) ||
-        typeof r.account !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$/.test(r.account) || r.account === "next") return;
-    // The active space owns the interactive terminal. Never capture the
-    // provider's login output, paste codes or launch a local fallback.
+  manage(action, r) {
+    if (this.busy || this.pending || this.demo || !this.data || this.data.demo || this.view !== "accounts" ||
+        this.host === undefined || target() !== this.host) return;
     const space = spaces().find(s => s.active && s.machine === this.host);
     if (!space?.id) return;
-    const argv = this.host !== null && r.provider !== "claude"
-      ? ["takt", "panel", "device-login", r.provider, r.account]
-      : ["omarchy-agent-account-add", "--reauth", r.account, r.provider];
-    run("tab.new", {space: space.id, name: "Sign in again", argv});
-    this.login = {provider: r.provider, account: r.account, until: Date.now() + 120000};
+    const argv = ["takt", "accounts", "manage"];
+    let name = "Add account";
+    if (action !== "add") {
+      if (!["login","remove"].includes(action) || !this.data.rows.includes(r) || !providers.includes(r.provider) ||
+          typeof r.account !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$/.test(r.account) || r.account === "next" ||
+          (action === "remove" && !r.switch && (!r.reauth || r.highlight))) return;
+      argv.push(action, r.provider, r.account);
+      name = action === "login" ? "Sign in again" : "Remove account";
+    }
+    run("tab.new", {space: space.id, name, argv});
+    this.login = {provider: r?.provider, account: r?.account, until: Date.now() + 120000};
     this.due = Date.now() + 2000;
   }
 
@@ -940,15 +942,20 @@ export default class Takt extends View {
       .child(label(r.title).text_size(13.5).font_semibold())
       .when(!!r.subtitle, e => e.child(label(r.subtitle).text_size(12).text_color(t.muted))));
     if (r.badge) top.child(label(r.badge).text_size(11.5).font_medium().text_color(r.highlight ? t.green : t.muted));
-    if (editable && r.reauth) top.child(button("reauth-" + i, "Sign in again", () => this.signIn(r), t).bg(t.raised));
+    if (editable && r.reauth) top.child(button("reauth-" + i, "Sign in again", () => this.manage("login",r), t).bg(t.raised));
     else if (editable && r.switch) top.child(button("switch-" + i, "Switch", cx => this.ask(r, false, cx), t).bg(t.raised));
     item.child(top);
     for (const m of r.meters ?? []) item.child(meter(m, tint, slim, t));
     if (r.detail) item.child(label(r.detail).tooltip(r.hint || r.detail).text_size(12).text_color(t.muted));
     if (r.warning) item.child(div().text_size(12).text_color(t.amber).child(r.warning));
-    if (editable && typeof r.auto === "boolean") {
-      item.child(h_flex().justify_end().child(button("auto-" + i, "Auto switch " + (r.auto ? "on" : "off"),
-        cx => this.ask(r, true, cx), t).text_color(r.auto ? t.green : t.muted)));
+    if (editable) {
+      const actions = h_flex().items_center().text_color(t.muted);
+      if (typeof r.auto === "boolean") actions.child(button("auto-" + i, (r.auto ? "☑" : "☐") + " Auto switch",
+        cx => this.ask(r, true, cx), t).tooltip(r.impact || "Switch when the current account reaches its limit"));
+      actions.child(div().flex_1());
+      if (!r.reauth) actions.child(button("login-" + i, "Sign in again", () => this.manage("login", r), t));
+      if (r.switch || (r.reauth && !r.highlight)) actions.child(button("remove-" + i, "Remove", () => this.manage("remove", r), t));
+      item.child(actions);
     }
     return item;
   }
@@ -990,7 +997,7 @@ export default class Takt extends View {
       .when(this.view === "accounts", root => root.child(h_flex().flex_none().px(15).h(37).items_center().gap(6).border_t(1).border_color(t.border).text_size(12)
         .child(label(this.notice || this.data?.summary || (this.busy ? "Loading…" : "")).flex_1().text_color(t.muted))
         .when(this.view === "accounts" && !!this.data && !this.demo && !this.data.demo && !this.pending && !this.busy,
-          el => el.child(button("scratch", "Clean scratch", cx => this.reviewScratch(cx), t).tooltip("Review expired folders before cleanup")))
+          el => el.child(button("add-account", "Add account", () => this.manage("add"), t)).child(button("scratch", "Clean scratch", cx => this.reviewScratch(cx), t).tooltip("Review expired folders before cleanup")))
         .when(this.demo || !!this.data?.demo, el => el.child(div().text_color(t.amber).child("Demo")))));
   }
 }

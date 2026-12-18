@@ -335,21 +335,20 @@ test("sign-in opens a terminal only for the selected space and a current account
   const {view, host, commands, cx, tasks} = await setup({view: "accounts"});
   const row = view.data.rows[0];
   commands.length = 0;
-  view.signIn(row);
   row.reauth = true;
   host.name = "different";
-  view.signIn(row);
+  view.manage("login", row);
   host.name = "remote";
-  view.signIn({...row});
+  view.manage("login", {...row});
   row.account = "--other";
-  view.signIn(row);
+  view.manage("login", row);
   row.account = "Work";
   view.data.demo = true;
-  view.signIn(row);
+  view.manage("login", row);
   view.data.demo = false;
   assert.equal(commands.length, 0);
-  view.signIn(row);
-  assert.deepEqual(commands, [["tab.new", "s1", "omarchy-agent-account-add", "--reauth", "Work", "claude"]]);
+  view.manage("login", row);
+  assert.deepEqual(commands, [["tab.new", "s1", "takt", "accounts", "manage", "login", "claude", "Work"]]);
   assert.ok(view.login);
   view.fetchData(cx);
   await Promise.all(tasks);
@@ -357,14 +356,21 @@ test("sign-in opens a terminal only for the selected space and a current account
   assert.equal(view.login, null);
 });
 
-test("remote device login stays in the space while local login uses Omarchy", async () => {
-  for (const provider of ["codex", "grok"]) {
-    const {view, host, commands} = await setup({view: "accounts"});
-    const row = Object.assign(view.data.rows[0], {provider, account: "work", reauth: true});
-    view.signIn(row);
-    assert.deepEqual(commands.at(-1), ["tab.new", "s1", "takt", "panel", "device-login", provider, "work"]);
-    view.host = host.name = null;
-    view.signIn(row);
-    assert.deepEqual(commands.at(-1), ["tab.new", "s1", "omarchy-agent-account-add", "--reauth", "work", provider]);
+test("account actions target the current space with fixed argv", async () => {
+  const {view, commands} = await setup({view: "accounts"});
+  const row = view.data.rows[0];
+  for (const provider of ["codex","grok","claude","pi","copilot","agy","cursor","amp","opencode"]) {
+    row.provider = provider;
+    for (const action of ["login","remove"]) {
+      view.manage(action,row);
+      assert.deepEqual(commands.at(-1), ["tab.new","s1","takt","accounts","manage",action,provider,"Work"]);
+    }
   }
+  view.manage("add");
+  assert.deepEqual(commands.at(-1), ["tab.new","s1","takt","accounts","manage"]);
+  const n=commands.length;
+  row.switch=false;
+  view.manage("remove",row);
+  view.manage("other",row);
+  assert.equal(commands.length,n);
 });

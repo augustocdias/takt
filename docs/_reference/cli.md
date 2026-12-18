@@ -856,11 +856,13 @@ Global options:
 
 Manage local agent profiles, usage limits and switching.
 
-New sessions use the selected profile. Takt does not restart conversations. Automatic switching is off by default and stays within a provider. Refresh asks the available usage sources for current limits. Record accepts a usage report on stdin. Removing a profile keeps its files.
+New sessions use the selected profile. Takt does not restart conversations. Automatic switching is off by default and stays within a provider. Refresh asks the available usage sources for current limits. Record accepts a usage report on stdin. Removing a Takt profile keeps its files. Removing an Omarchy account deletes its saved login after confirmation.
 
 ```text
 Usage:
   takt accounts [list | refresh] [--json]
+  takt accounts manage [add PROVIDER | login|remove PROVIDER ID]
+  takt accounts web
   takt accounts add PROVIDER ID [--home PATH | --bin PATH]
   takt accounts use PROVIDER ID
   takt accounts auto PROVIDER on|off

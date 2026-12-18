@@ -81,12 +81,33 @@ The launcher must handle authentication isolation itself. A bare agent
 command can use this launcher. An explicit executable path always wins.
 Takt never sets a different operating system home to simulate a sign-in.
 
-If Omarchy already manages several Claude, Codex or Grok accounts, Takt
-displays its records and delegates explicit switches to
-`omarchy-agent-account-use`. Use Omarchy to add or remove those accounts.
-**Omarchy can change the login for running Claude sessions on their next
-message.** Takt disables its own automatic switching for Omarchy-managed
-accounts.
+## Manage accounts from Herdr or the browser
+
+In Herdr Desktop, open **Accounts** on the connected host. **Add account**
+opens a terminal there. Choose the provider and follow its prompts.
+**Sign in again** renews the selected profile. **Remove** asks you to
+type the inactive profile’s ID. Takt keeps its profile files on disk.
+For Omarchy-managed accounts, removal deletes that saved login.
+
+When Omarchy manages Claude, Codex or Grok profiles, Takt reads its
+usage records and asks the stock Omarchy commands to add, remove and
+switch accounts. Takt stores the **Auto switch** preference separately
+and checks profiles in Omarchy’s order. **Running Claude sessions can
+pick up a new login on their next message.** Two profiles sharing a
+known account ID cannot serve as alternatives to one another.
+
+For a private browser view, run `takt accounts web` as your desktop
+user. Open the private HTML file it names on that computer. Keep this
+file private. It grants access for the life of the server. After a
+restart, reopen the file to authorize your browser again. The page
+listens on `127.0.0.1:7745` and uses a separate key from the Fleet
+dashboard. To end access, stop the command with Ctrl+C.
+
+The browser delegates sign-in, adding and removal to a terminal via
+`xdg-terminal-exec` on Linux. On other platforms use the Herdr terminal
+or `takt accounts manage login PROVIDER ID`. A second profile needs an
+isolated home or a custom launcher. Manage launcher sign-ins through
+that launcher. For Pi, use `/login` in the session that opens.
 
 ## Usage and reset times
 
@@ -148,7 +169,7 @@ general session, daily, weekly, monthly or spending limit reaches 100%.
 Takt looks for the first available profile of the same provider in the
 specified order. Both profiles need fresh readings with a reset time. A
 failed check, expired window or model-specific limit alone cannot trigger
-a switch. There is no background polling service.
+a switch. A visible Accounts page checks every ten seconds. Close it to stop polling.
 
 ## Remove a profile
 
