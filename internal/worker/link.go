@@ -271,7 +271,9 @@ func Join(cfg link.WorkerConfig) error {
 // ExternalServiceEnv, when set, names the service something other than Takt
 // runs this user's takt worker serve in: a LaunchAgent label on a Mac (a
 // nix-darwin agent), a systemd user unit on Linux. A join keeps the
-// credential, installs no service of its own and restarts that one.
+// credential, installs no service of its own and restarts that one. That
+// manager supplies the program too: a revocation still removes Takt's own
+// folders, so the service must not run a takt that lives in them.
 const ExternalServiceEnv = "TAKT_EXTERNAL_SERVICE"
 
 // restartExternalService restarts the service ExternalServiceEnv names; tests replace it.
