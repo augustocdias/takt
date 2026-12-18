@@ -330,7 +330,7 @@ func (s *screen) render(w, h int, interactive bool) string {
 			body = append(body, muted("  "+trim(sub, w-2)))
 		}
 		if r.Credits != nil {
-			body = append(body, "  "+fmt.Sprint(*r.Credits)+" credits left")
+			body = append(body, "  "+fmt.Sprint(int64(*r.Credits))+" credits left")
 		}
 		for _, m := range r.Meters {
 			labelWidth := min(12, w/4)

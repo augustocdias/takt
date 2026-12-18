@@ -418,7 +418,7 @@ func Record(providerID, id string, b []byte) (Usage, error) {
 func (u Usage) String() string {
 	var meters []string
 	if u.Credits != nil {
-		meters = append(meters, fmt.Sprintf("%v credits left", *u.Credits))
+		meters = append(meters, fmt.Sprintf("%d credits left", int64(*u.Credits)))
 	}
 	for _, w := range u.Windows {
 		line := fmt.Sprintf("%s %.0f%%", w.Name, w.Used)

@@ -1021,7 +1021,7 @@ export default class Takt extends View {
       .h(22).tooltip("Start " + r.title + " with this account").accessibility_label("Start " + r.title + " with " + r.account));
     top.child(v_flex().min_w(0).flex_1().child(heading).child(profile));
     item.child(top);
-    if (typeof r.credits === "number") item.child(label(r.credits + " credits left").text_size(12).text_color(t.foreground));
+    if (typeof r.credits === "number") item.child(label(Math.floor(r.credits) + " credits left").text_size(12).text_color(t.foreground));
     for (const m of r.meters ?? []) item.child(meter(m, tint, slim, t));
     if (r.detail) item.child(label(r.detail).tooltip(r.hint || r.detail).text_size(12).text_color(t.muted));
     if (r.warning) item.child(div().text_size(12).text_color(t.amber).child(r.warning));
