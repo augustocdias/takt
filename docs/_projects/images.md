@@ -13,7 +13,7 @@ You don't have to write it. Each agent session starts knowing whether the projec
 
 ## Without one
 
-Portable Git jobs without an image require a Linux worker offering an offline [MXC sandbox](/safety/#execution-choices). If none is available, Takt stops and explains what is missing.
+Portable Git jobs without an image, and without a machine default (below), require a Linux worker offering an offline [MXC sandbox](/safety/#execution-choices). A machine default replaces that sandbox with a container that has network access, and `takt run` says so. If none is available, Takt stops and explains what is missing.
 
 To fix it, ask your agent: "Give this project a devcontainer for Takt." Or write `.devcontainer/devcontainer.json` and `.devcontainer/Dockerfile` yourself, with the tools the project's build and tests use, for amd64 and arm64. Tools only tests need, such as a browser, belong there rather than in a production image.
 
@@ -24,6 +24,7 @@ To fix it, ask your agent: "Give this project a devcontainer for Takt." Or write
 | `image` in [`takt.yml`](/takt-yml/) | An image name, a Dockerfile path, or `.devcontainer`. |
 | `.devcontainer/devcontainer.json` or `.devcontainer.json` | Also `.devcontainer/<name>/devcontainer.json` when there is exactly one. Its compose services start beside the job. |
 | A `Dockerfile` at the repository's root | |
+| Your `takt/devcontainer.json`, then `/etc/takt/devcontainer.json` | The machine's default, for projects with none of the above. Yours is in `$XDG_CONFIG_HOME/takt/` on Linux (`~/.config/takt/` when it is unset), `~/Library/Application Support/takt/` on a Mac and `%AppData%\takt\` on Windows, which has no `/etc` default. It must name an `image`: a build context outside the project never ships with the job. |
 
 One machine builds the image and pushes it to the coordinator. The others pull it from there. A job's output says in one line when the image is ready.
 

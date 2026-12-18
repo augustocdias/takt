@@ -3,12 +3,14 @@ package coord
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"takt.now/takt/internal/container"
 	"takt.now/takt/internal/gitship"
 	"takt.now/takt/internal/model"
 )
@@ -45,6 +47,13 @@ func dedupeKey(j model.Job) string {
 	}, "\x00")
 	if j.WindowsDeclared() { // another Windows image is another run
 		key += "\x00" + j.WindowsSetup + "\x00" + strings.Join(j.WindowsEnv, "\x01")
+	}
+	// A machine default lives outside the snapshot: two submitters, or one
+	// whose default changed, may pick different containers for the same code.
+	if c := j.Container; container.IsMachineDefault(c) {
+		// What the default sets; encoding/json writes Env's keys sorted.
+		spec, _ := json.Marshal([]any{c.Source, c.Image, c.User, c.GPU, c.Env})
+		key += "\x00default\x00" + string(spec)
 	}
 	if len(j.With) > 0 { // the code it builds against, and where it sits
 		key += "\x00with\x00" + j.RepoPath

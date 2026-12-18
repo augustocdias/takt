@@ -4,11 +4,15 @@ package container
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"testing"
 
 	"takt.now/takt/internal/model"
 )
@@ -61,6 +65,69 @@ func detect(repoRoot, image, dockerfile string) (*model.Container, error) {
 			return &model.Container{Source: name, Dockerfile: name, Context: "."}, nil
 		}
 	}
+	return defaultDevcontainer()
+}
+
+// defaultDevcontainerPaths are the machine's own devcontainers, for projects
+// without an image: the user's first, then the whole machine's (not on
+// Windows). A test binary reads neither, so a developer's own default never
+// changes a test's result; tests of the default replace this.
+var defaultDevcontainerPaths = func() []string {
+	if testing.Testing() {
+		return nil
+	}
+	var out []string
+	if dir, err := os.UserConfigDir(); err == nil {
+		out = append(out, filepath.Join(dir, "takt", "devcontainer.json"))
+	}
+	if runtime.GOOS != "windows" {
+		out = append(out, "/etc/takt/devcontainer.json")
+	}
+	return out
+}
+
+// IsMachineDefault says whether c came from a machine default rather than
+// the project: only a default's Source is an absolute path. The coordinator
+// may run another OS than the submitter, so both forms count, in the forward
+// slashes Detect writes: /etc/... and C:/Users/....
+func IsMachineDefault(c *model.Container) bool {
+	if c == nil {
+		return false
+	}
+	s := strings.ReplaceAll(c.Source, `\`, "/")
+	return strings.HasPrefix(s, "/") || len(s) > 2 && s[1] == ':' && s[2] == '/'
+}
+
+// defaultDevcontainer is the first default devcontainer that exists, or nil.
+// It must name an image: a build context outside the project never ships
+// with the job.
+func defaultDevcontainer() (*model.Container, error) {
+	for _, p := range defaultDevcontainerPaths() {
+		// Only a missing default is skipped: one Takt can't read would
+		// silently run the job somewhere other than configured.
+		raw, err := os.ReadFile(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		var dc devcontainerJSON
+		if err := json.Unmarshal(StripJSONC(raw), &dc); err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		// Any dockerComposeFile, even one composeFiles can't read, would be dropped silently.
+		if dc.Image == "" || dc.Build != nil || dc.DockerFile != "" || len(dc.DockerComposeFile) > 0 {
+			return nil, fmt.Errorf("%s: a default devcontainer names an image, with no build, dockerFile or dockerComposeFile", p)
+		}
+		// Converts the document just checked: reading the file again could pick up a build.
+		c, err := devcontainerSpec(filepath.Dir(p), filepath.Base(p), dc)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		c.Source = p
+		return c, nil
+	}
 	return nil, nil
 }
 
@@ -111,6 +178,12 @@ func fromDevcontainer(repoRoot, rel string) (*model.Container, error) {
 	if err := json.Unmarshal(StripJSONC(raw), &dc); err != nil {
 		return nil, fmt.Errorf("%s: %w", rel, err)
 	}
+	return devcontainerSpec(repoRoot, rel, dc)
+}
+
+// devcontainerSpec converts a parsed devcontainer.json at rel in repoRoot.
+func devcontainerSpec(repoRoot, rel string, dc devcontainerJSON) (*model.Container, error) {
+	var err error
 	dir := filepath.Dir(rel)
 	c := &model.Container{Source: rel}
 	resolve := func(p string) (string, error) { return inside(repoRoot, filepath.Join(dir, p)) }
