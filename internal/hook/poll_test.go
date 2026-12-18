@@ -42,16 +42,14 @@ func TestPollingLoopsOnTaktJobsAreDenied(t *testing.T) {
 }
 
 // A loop that greps a job's log for a line (a dev server's ready line)
-// is still denied, and pointed at takt logs --until with its pattern,
-// turned into the regular expression --until takes.
+// is still denied, and pointed at takt logs --until with the job's id:
+// the agent gives its own pattern, which the hook never translates.
 func TestLoopsWaitingForALogLinePointAtUntil(t *testing.T) {
-	for cmd, want := range map[string]string{
-		`until takt logs 20261203-101500-0a1b2c3d | grep -q 'Listening on'; do sleep 2; done`:                                            `takt logs 20261203-101500-0a1b2c3d --until 'Listening on'`,
-		`for i in $(seq 1 17); do takt logs 20261129-161226-144a3d8b 2>&1 | grep -q "test result" && break; sleep 10; done`:              `takt logs 20261129-161226-144a3d8b --until 'test result'`,
-		`timeout 595 bash -c 'until takt logs 20261129-083832-0937a953 | grep -q "Tests: System \(passed\|failed\)"; do sleep 30; done'`: `takt logs 20261129-083832-0937a953 --until 'Tests: System (passed|failed)'`,
-		`while ! takt logs 20261203-101500-0a1b2c3d | grep -qiF "ready (1.2s)"; do sleep 1; done`:                                        `takt logs 20261203-101500-0a1b2c3d --until '(?i)ready \(1\.2s\)'`,
-		`until takt logs 20261203-101500-0a1b2c3d | grep -Eq "it's up|ready"; do sleep 1; done`:                                          `takt logs 20261203-101500-0a1b2c3d --until 'it'\''s up|ready'`,
-		`until takt logs 20261203-101500-0a1b2c3d | grep -q "$READY"; do sleep 1; done`:                                                  `takt logs 20261203-101500-0a1b2c3d --until '<regex>'`,
+	for _, cmd := range []string{
+		`until takt logs 20261203-101500-0a1b2c3d | grep -q 'Listening on'; do sleep 2; done`,
+		`for i in $(seq 1 17); do takt logs 20261203-101500-0a1b2c3d 2>&1 | grep -q "test result" && break; sleep 10; done`,
+		`timeout 595 bash -c 'until takt logs 20261203-101500-0a1b2c3d | grep -q "Tests: System \(passed\|failed\)"; do sleep 30; done'`,
+		`while ! takt logs 20261203-101500-0a1b2c3d | grep -qiF "ready (1.2s)"; do sleep 1; done`,
 	} {
 		f := Check(cmd, nil)
 		if f == nil || !f.Poll || !f.ForLine {
@@ -59,21 +57,14 @@ func TestLoopsWaitingForALogLinePointAtUntil(t *testing.T) {
 			continue
 		}
 		r := Reason(f, "app")
-		if !strings.Contains(r, "`"+want+"`") || !strings.Contains(r, "takt wait "+f.JobID) || strings.Contains(r, "—") {
+		if !strings.Contains(r, "`takt logs 20261203-101500-0a1b2c3d --until '<regex>'`") || !strings.Contains(r, "your own pattern") ||
+			!strings.Contains(r, "takt wait 20261203-101500-0a1b2c3d") || strings.Contains(r, "\u2014") {
 			t.Errorf("%q: reason %s", cmd, r)
 		}
 	}
-}
-
-func TestBasicToExtended(t *testing.T) {
-	for in, want := range map[string]string{
-		`a\(b\|c\)`:  `a(b|c)`,
-		`(x)+`:       `\(x\)\+`,
-		`x\{2\}\.y`:  `x{2}\.y`,
-		`^Listening`: `^Listening`,
-	} {
-		if got := basicToExtended(in); got != want {
-			t.Errorf("%q: %q, want %q", in, got, want)
-		}
+	// Without an id on the line, the command keeps its placeholder.
+	f := Check(`until takt logs "$JOB" | grep -q ready; do sleep 1; done`, nil)
+	if f == nil || !f.ForLine || !strings.Contains(Reason(f, "app"), "`takt logs <job id> --until '<regex>'`") {
+		t.Errorf("no id: %+v", f)
 	}
 }

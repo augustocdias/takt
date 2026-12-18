@@ -121,7 +121,7 @@ Where a line can't be rewritten in place, the hook denies it and gives the exact
 | :--- | :--- |
 | Heavy work inside `bash -c '...'` or a heredoc, or over `ssh` | The `takt run` line to use |
 | A sleep loop that waits on a Takt job | `takt wait <id>` |
-| A loop that greps `takt logs <id>` for a line | `takt logs <id> --until '<regex>'`, with its pattern filled in |
+| A loop that greps `takt logs <id>` for a line | `takt logs <id> --until '<regex>'`, with the job's id, for the agent to put its own pattern in |
 
 ```text
 Takt: this starts a test runner in your session. [...] Run it as:

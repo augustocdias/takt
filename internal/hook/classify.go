@@ -26,12 +26,10 @@ type Finding struct {
 	// Poll is set for a sleep loop that waits on a Takt job (Kind is
 	// kindPoll); JobID is the job it waits on, when it names one. ForLine
 	// is set when the loop greps the job's log for a line partway through
-	// (a ready line); Line is that line's regular expression, "" when the
-	// hook couldn't read it.
+	// (a ready line).
 	Poll    bool
 	JobID   string
 	ForLine bool
-	Line    string
 	// Writes says the work writes into the working tree (a formatter
 	// that fixes files, a snapshot update), which a job on a snapshot
 	// can't bring back: it runs --here, in the checkout.
