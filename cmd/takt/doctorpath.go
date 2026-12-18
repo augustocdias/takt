@@ -34,9 +34,14 @@ func shadowCheck(pkg, home string, lookPath func(string) (string, error)) []chec
 	if abs, err := filepath.Abs(found); err == nil {
 		found = abs
 	}
+	// Both are resolved: the package's own path may run through a link too
+	// (a merged /usr, macOS's /var).
 	same := found == pkg
 	if r, err := filepath.EvalSymlinks(found); err == nil {
 		same = same || r == pkg
+		if rp, err := filepath.EvalSymlinks(pkg); err == nil {
+			same = same || r == rp
+		}
 	}
 	if same {
 		return nil
