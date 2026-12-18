@@ -92,3 +92,35 @@ A complete set signs and notarizes; none ships the builds unsigned; an incomplet
 - For the recipes: `AUR_SSH_KEY`, `AUR_KNOWN_HOSTS` and `HOMEBREW_TAP_SSH_KEY` secrets (`packaging.yml`).
 - For the package repositories: the `NATIVE_PACKAGES_GPG_KEY`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` secrets, then the variable `PUBLISH_HOSTED` set to `true`.
 - For the release key: its public half in `internal/selfupdate/update-public-key.hex` and the secret `TAKT_UPDATE_SIGNING_KEY`.
+
+## Nix flake
+
+[`flake.nix`](flake.nix) builds `takt` from source ([`nix/package.nix`](nix/package.nix)) and offers a devshell (`nix develop`) with Go and the tools `script/check` uses. Its build version starts with `dev-`, which turns off the worker's self-update: Nix replaces the program, not Takt.
+
+The flake also exports a NixOS module ([`nix/nixos.nix`](nix/nixos.nix)) and a nix-darwin module ([`nix/darwin.nix`](nix/darwin.nix)). `services.takt.coordinator.enable` and `services.takt.worker.enable` turn each service on separately. On NixOS they run as system services under a `takt` account, as `takt setup` sets them up, and `services.takt.settings` is written to `/etc/takt/system.json`:
+
+```nix
+services.takt = {
+  enable = true;
+  settings.users = ["alice"];
+  coordinator.enable = true;
+  coordinator.openFirewall = true;
+};
+```
+
+On a Mac they run as LaunchAgents of `system.primaryUser`, as a per-user install does, since nix-darwin installs user agents for that user only:
+
+```nix
+system.primaryUser = "alice";
+services.takt = {
+  enable = true;
+  worker.enable = true;
+};
+```
+
+A Nix-managed worker joins once by hand, with values from the line `takt join-command` prints: `--url` is the address before `/install`, `--pin` the quoted `sha256//…` key, and the token follows `--token`. A line from `takt join-command --replace NAME` ends with `--name NAME`; pass that too, because its token joins only under that name. Put the token in a file only you can read, so it never shows in a process list. The join tries to remove the file but goes on if it cannot, so keep the file in a folder the joining user can write, and delete it yourself if it is still there afterwards:
+
+- NixOS, as root, since the marker makes this a whole-machine install: `sudo takt worker join --url URL --pin PIN --token-file FILE`. The worker service runs as `takt`. Before each start it runs `takt system finish-leaving`, the part of `takt system repair` that takes the coordinator's tunnel key out after a removal; the module declares the rest (the sudo rule for `--here` jobs, `takt.slice`, and `takt-containers.slice` with its polkit rule for Interactive mode).
+- macOS, as `system.primaryUser`: `takt worker join --url URL --pin PIN --token-file FILE`. The module sets `TAKT_EXTERNAL_SERVICE` to its agent's label, so the join installs no LaunchAgent of its own and restarts that agent, which also picks up a rejoin. Run it in a shell started after activation, which has that variable; in an older shell the join installs a second agent. The agent runs while the credential exists. On a Mac that already has a per-user install, retire its worker agent before activating the module, so one agent supervises the worker: `launchctl bootout gui/$(id -u)/now.takt.worker` and `rm ~/Library/LaunchAgents/now.takt.worker.plist`. Do the same for `now.takt.coordinator` only when the module runs the coordinator too; its database in `~/Library` stays, and the module's agent uses it. Do not run `takt uninstall` for this: it deletes Takt's state, the coordinator's database included.
+
+To drop a person from `settings.users`, first remove the worker from the fleet (`takt remove NAME`) and check that the coordinator's tunnel key is gone from their `~/.ssh/authorized_keys`: cleanup searches only the people listed at that time. A join also gave each listed person read access to the worker's credential (`<state>/worker.json`) by ACL; remove theirs with `sudo setfacl -x u:NAME <state>/worker.json`. Removing the worker revoked the old credential, so a copy they took no longer works.

@@ -245,6 +245,14 @@ func Join(cfg link.WorkerConfig) error {
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		return err
 	}
+	if service := os.Getenv(ExternalServiceEnv); service != "" {
+		// A rejoin rewrites the credential under a running worker, which reads it at start.
+		if err := restartExternalService(service); err != nil {
+			return fmt.Errorf("%s joined %s and kept its credential, but restarting %s failed (%v): restart it to connect", cfg.Name, cfg.URL, service, err)
+		}
+		fmt.Printf("takt: %s joined %s; restarted %s, which connects from now on\n", cfg.Name, cfg.URL, service)
+		return nil
+	}
 	if !HasServiceManager() {
 		fmt.Printf("takt: %s joined %s. This machine has no systemd user manager (a container, say), so nothing starts its worker: run takt worker serve, and keep it running\n", cfg.Name, cfg.URL)
 		return nil
@@ -258,6 +266,28 @@ func Join(cfg link.WorkerConfig) error {
 	}
 	fmt.Printf("takt: %s joined %s; the worker service connects on its own from now on\n", cfg.Name, cfg.URL)
 	return nil
+}
+
+// ExternalServiceEnv, when set, names the service something other than Takt
+// runs this user's takt worker serve in: a LaunchAgent label on a Mac (a
+// nix-darwin agent), a systemd user unit on Linux. A join keeps the
+// credential, installs no service of its own and restarts that one. That
+// manager supplies the program too: a revocation still removes Takt's own
+// folders, so the service must not run a takt that lives in them.
+const ExternalServiceEnv = "TAKT_EXTERNAL_SERVICE"
+
+// restartExternalService restarts the service ExternalServiceEnv names; tests replace it.
+var restartExternalService = func(service string) error {
+	switch runtime.GOOS {
+	case "darwin":
+		return launchd.Kickstart(fmt.Sprintf("gui/%d", os.Getuid()), service)
+	case "linux":
+		if out, err := exec.Command("systemctl", "--user", "restart", service).CombinedOutput(); err != nil {
+			return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+	return fmt.Errorf("%s names no service manager Takt knows on %s", ExternalServiceEnv, runtime.GOOS)
 }
 
 // HasServiceManager says whether Takt can install its services here: a
@@ -738,6 +768,14 @@ func uninstall(exe string) {
 		fmt.Fprintln(os.Stderr, "takt worker: "+n)
 	}
 	cancel()
+	if service := os.Getenv(ExternalServiceEnv); service != "" {
+		// The service is its manager's: stop it, but keep it installed and enabled for a later join.
+		// launchd's KeepAlive follows the credential, which is gone; a systemd unit would restart.
+		if runtime.GOOS == "linux" {
+			_ = exec.Command("systemctl", "--user", "stop", "--no-block", service).Run()
+		}
+		return
+	}
 	switch runtime.GOOS {
 	case "linux":
 		_ = os.Remove(filepath.Join(home, ".config", "systemd", "user", serviceName+".service"))
@@ -775,6 +813,9 @@ func removeWorkerFiles(ctx context.Context, home, exe string) (notes []string) {
 		if _, err := os.Stat(containersSliceUnitPath); err == nil {
 			notes = append(notes, fmt.Sprintf("the system slice and polkit rule takt machine setup-interactive made stay (root's): sudo rm -f %s %s && sudo systemctl daemon-reload", containersSliceUnitPath, containersPolkitPath))
 		}
+	}
+	if os.Getenv(ExternalServiceEnv) != "" {
+		return notes // the external service runs this program at the next join
 	}
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
 		if rel, err := filepath.Rel(home, real); err == nil && !strings.HasPrefix(rel, "..") && rel != "." {
