@@ -1,0 +1,33 @@
+package hook
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+func TestHerdrResume(t *testing.T) {
+	const id = "00000000-1234-5678-abcd-000000000001"
+	for agent, tail := range map[string]string{"Codex": "codex --no-daemon resume ", "Claude Code": "claude --resume "} {
+		got := resumeReport("/bin/takt", agent, 42, id, "/a b", "test", 123)
+		args := strings.Fields("/bin/takt agent -- " + tail + id)
+		for i, a := range args {
+			args[i] = base64.StdEncoding.EncodeToString([]byte(a))
+		}
+		body := "pid=42:time=123:argv=" + strings.Join(args, ",") + ":cwd=L2EgYg=="
+		want := fmt.Sprintf("\033]7577;%s:mac=%x\033\\", body, sha256.Sum256([]byte(body+":test")))
+		if got != want {
+			t.Errorf("%s resume report mismatch", agent)
+		}
+	}
+	for _, bad := range []string{"", "--last", id + ";sh", id + "\n"} {
+		if resumeReport("/bin/takt", "Codex", 42, bad, "/a", "test", 123) != "" {
+			t.Error("accepted invalid ID")
+		}
+	}
+	if resumeReport("/bin/takt", "other", 42, id, "/a", "test", 123) != "" || resumeReport("/bin/takt", "Codex", 42, id, "/a", "", 123) != "" {
+		t.Error("unexpected report")
+	}
+}

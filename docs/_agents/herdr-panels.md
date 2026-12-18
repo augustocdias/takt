@@ -33,6 +33,24 @@ on other workers without adding each one to Herdr. You can close the
 desktop window and return to the same terminal from
 [Herdr on iPhone, iPad or Android](https://herdr.dev/mobile/).
 
+### Reopen a conversation after a restart
+
+Closing the Desktop window leaves the agents running. If the host reboots
+or Herdr Core loses a terminal, Core needs a resume command to reopen the
+same conversation. A folder alone can contain several conversations.
+
+On Linux, Takt’s Claude Code and Codex session-start hook sends Core the
+conversation ID and folder through the terminal’s authenticated OSC 7577
+channel. Use Herdr Core 0.1.23 or later and a kept terminal (the Desktop
+default, or `hc run --keep`). The hook needs a controlling terminal and
+the provider’s session ID. It applies to sessions started after installation.
+Set `TAKT_HERDR_RESUME=off` before launch to disable Takt’s report.
+
+Recovery starts a new process through `takt agent` with the saved ID.
+It does not replay the prompt, restore running jobs or copy permission
+overrides. The original conversation must still be accessible on the host.
+Without a resume command, Core opens a shell in the last folder.
+
 ## Fleet and Accounts
 
 Keep the [job dashboard]({{ '/dashboard/' | relative_url }}) and [agent usage limits]({{ '/accounts/' | relative_url }}) beside your code. In Herdr Desktop, choose **Takt Sidebar** to share one pane across tabs. Open separate Fleet and Accounts splits to see both at once. Accounts works on a single computer without a coordinator.

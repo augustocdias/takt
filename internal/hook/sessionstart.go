@@ -56,6 +56,7 @@ func SessionStart(r io.Reader, w io.Writer, getenv func(string) string, s Sessio
 	agent, pid := "", 0
 	if s.Agent != nil {
 		agent, pid = s.Agent()
+		herdrResume(getenv, agent, pid, in)
 	}
 	if dir := openScratch(getenv, in, agent, pid); dir != "" {
 		text = strings.TrimPrefix(text+"\n"+scratchLine(dir), "\n")
