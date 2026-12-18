@@ -223,6 +223,12 @@ in {
         polkit.addRule(function(action, subject) {
             if (action.id == "org.freedesktop.systemd1.manage-units") {
                 var unit = action.lookup("unit"), verb = action.lookup("verb");
+                // As sysinstall.PolkitRule, for the named people only.
+                if (${builtins.toJSON people}.indexOf(subject.user) >= 0 &&
+                    (unit == "takt.service" || unit == "takt-worker.service") &&
+                    (verb == "start" || verb == "stop" || verb == "restart")) {
+                    return polkit.Result.YES;
+                }
                 if (subject.user == "${account}" && unit == "takt-containers.slice" && verb == "set-property") {
                     return polkit.Result.YES;
                 }

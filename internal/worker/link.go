@@ -248,8 +248,7 @@ func Join(cfg link.WorkerConfig) error {
 	if service := os.Getenv(ExternalServiceEnv); service != "" {
 		// A rejoin rewrites the credential under a running worker, which reads it at start.
 		if err := restartExternalService(service); err != nil {
-			fmt.Fprintf(os.Stderr, "takt: %s joined %s, but restarting %s failed (%v); restart it to connect\n", cfg.Name, cfg.URL, service, err)
-			return nil
+			return fmt.Errorf("%s joined %s and kept its credential, but restarting %s failed (%v): restart it to connect", cfg.Name, cfg.URL, service, err)
 		}
 		fmt.Printf("takt: %s joined %s; restarted %s, which connects from now on\n", cfg.Name, cfg.URL, service)
 		return nil
@@ -767,8 +766,13 @@ func uninstall(exe string) {
 		fmt.Fprintln(os.Stderr, "takt worker: "+n)
 	}
 	cancel()
-	if os.Getenv(ExternalServiceEnv) != "" {
-		return // the service is its manager's: without the credential it stays stopped
+	if service := os.Getenv(ExternalServiceEnv); service != "" {
+		// The service is its manager's: stop it, but keep it installed and enabled for a later join.
+		// launchd's KeepAlive follows the credential, which is gone; a systemd unit would restart.
+		if runtime.GOOS == "linux" {
+			_ = exec.Command("systemctl", "--user", "stop", "--no-block", service).Run()
+		}
+		return
 	}
 	switch runtime.GOOS {
 	case "linux":
@@ -807,6 +811,9 @@ func removeWorkerFiles(ctx context.Context, home, exe string) (notes []string) {
 		if _, err := os.Stat(containersSliceUnitPath); err == nil {
 			notes = append(notes, fmt.Sprintf("the system slice and polkit rule takt machine setup-interactive made stay (root's): sudo rm -f %s %s && sudo systemctl daemon-reload", containersSliceUnitPath, containersPolkitPath))
 		}
+	}
+	if os.Getenv(ExternalServiceEnv) != "" {
+		return notes // the external service runs this program at the next join
 	}
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
 		if rel, err := filepath.Rel(home, real); err == nil && !strings.HasPrefix(rel, "..") && rel != "." {

@@ -113,10 +113,13 @@ in {
         };
       })
       (mkIf cfg.worker.enable {
-        takt-worker = agent "worker" cfg.worker.path {
+        takt-worker = lib.recursiveUpdate (agent "worker" cfg.worker.path {
           ProgramArguments = [program "worker" "serve"];
           # Runs while the user's credential exists: a join starts it, a removal (which deletes it) stops it.
           KeepAlive.PathState."${cfg.home}/Library/Application Support/takt/worker.json" = true;
+        }) {
+          # A revocation, which the worker itself runs, then leaves this agent in place.
+          environment.TAKT_EXTERNAL_SERVICE = config.launchd.user.agents.takt-worker.serviceConfig.Label;
         };
       })
     ];
