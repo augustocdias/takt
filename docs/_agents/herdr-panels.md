@@ -184,6 +184,11 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
   If new usage is unavailable, you’ll see saved limits with a warning.
   The desktop panel reads the host’s account data every ten seconds.
   Providers may refresh their own limits less often.
+- **▶** starts a protected agent with that profile in a new tab on the
+  connected host. The default profile stays unchanged. Remaining credits
+  appear separately from time-based limits when the provider supplies them.
+- **Edit AGENTS.md** opens the connected host’s shared instructions
+  or existing Codex instructions in its editor.
 - **Add account** starts setup on the selected host. Hover over the
   profile icon to reveal **Remove**. Confirm by typing the inactive profile’s ID in a terminal. Omarchy removes the
   saved login. Takt-managed profile files stay on disk.

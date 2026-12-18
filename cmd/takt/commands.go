@@ -190,12 +190,14 @@ func defineMachineDrainFlags(fs *flag.FlagSet) *machineDrainOptions {
 }
 
 type agentOptions struct {
+	account               *string
 	name, memHigh, memMax *string
 	herdr                 *bool
 }
 
 func defineAgentFlags(fs *flag.FlagSet) *agentOptions {
 	return &agentOptions{
+		account: fs.String("account", "", "Use this account for this session without changing the default"),
 		herdr:   fs.Bool("herdr", false, "Start a kept Herdr Core terminal and attach when interactive"),
 		name:    fs.String("name", "", "Name its scope (default: the command's name)"),
 		memHigh: fs.String("mem-high", "", "On Linux, slow the session down above this much memory, such as 12G (default: a fifth of the machine's memory, at least 4G)"),
@@ -554,7 +556,7 @@ var commands = []*command{
 		name: "accounts", group: "Agents",
 		summary: "Check usage and select an agent account",
 		about:   "Manage local agent profiles, usage limits and switching.",
-		usage:   []string{"takt accounts [list | refresh] [--json]", "takt accounts manage [add PROVIDER | login|remove PROVIDER ID]", "takt accounts web", "takt accounts add PROVIDER ID [--home PATH | --bin PATH]", "takt accounts use PROVIDER ID", "takt accounts auto PROVIDER on|off", "takt accounts skip-permissions AGENT on|off", "takt accounts order PROVIDER ID...", "takt accounts remove PROVIDER ID", "takt accounts record PROVIDER [ID]"},
+		usage:   []string{"takt accounts [list | refresh] [--json]", "takt accounts manage [add PROVIDER | login|remove PROVIDER ID]", "takt accounts web", "takt accounts edit-instructions", "takt accounts add PROVIDER ID [--home PATH | --bin PATH]", "takt accounts use PROVIDER ID", "takt accounts auto PROVIDER on|off", "takt accounts skip-permissions AGENT on|off", "takt accounts order PROVIDER ID...", "takt accounts remove PROVIDER ID", "takt accounts record PROVIDER [ID]"},
 		details: "New sessions use the selected profile. Takt does not restart conversations. Automatic switching is off by default and stays within a provider. Refresh asks the available usage sources for current limits. Record accepts a usage report on stdin. Removing a Takt profile keeps its files. Removing an Omarchy account deletes its saved login after confirmation.",
 		flags: func(fs *flag.FlagSet) {
 			defineJSONFlag(fs)
@@ -592,7 +594,7 @@ var commands = []*command{
 		examples: []string{"takt agent -- claude", "takt agent --mem-max 16G -- codex", "takt agent --herdr -- codex --no-daemon"},
 		usage:    []string{"takt agent [options] -- COMMAND..."},
 		flags:    func(fs *flag.FlagSet) { defineAgentFlags(fs) },
-		options:  []optionGroup{{"The session", []string{"name NAME", "mem-high SIZE", "mem-max SIZE", "herdr"}}},
+		options:  []optionGroup{{"The session", []string{"name NAME", "mem-high SIZE", "mem-max SIZE", "account ID", "herdr"}}},
 	},
 	{
 		name: "protect", group: "Agents",

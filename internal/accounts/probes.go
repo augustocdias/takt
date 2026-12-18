@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -80,6 +81,8 @@ func (s store) probe(ctx context.Context, a agent, p profile) (Usage, error) {
 		if err != nil || status.Run() != nil {
 			return Usage{}, unavailable
 		}
+		fallthrough
+	case "grok":
 		cmd, err := cli(ctx, s, a, p, "usage", "--json")
 		if err != nil {
 			return Usage{}, unavailable
@@ -88,6 +91,9 @@ func (s store) probe(ctx context.Context, a agent, p profile) (Usage, error) {
 		cmd.Stdout = &output
 		if cmd.Run() != nil {
 			return Usage{}, unavailable
+		}
+		if a.id == "grok" {
+			return grokLimits(output.buf.Bytes())
 		}
 		return antigravity(output.buf.Bytes())
 	}
@@ -165,7 +171,30 @@ type codexWindow struct {
 	Reset   int64    `json:"resetsAt"`
 }
 
+func grokLimits(b []byte) (Usage, error) {
+	var x struct {
+		Status, Plan, Period, ResetsAt string
+		UsedPercent                    *float64
+	}
+	if json.Unmarshal(b, &x) != nil || x.Status != "ok" || x.UsedPercent == nil {
+		return Usage{}, unavailable
+	}
+	name := map[string]string{"daily": "Daily", "weekly": "Weekly", "monthly": "Monthly", "session": "Session"}[strings.ToLower(x.Period)]
+	if name == "" {
+		name = "Plan"
+	}
+	u := Usage{Plan: x.Plan, Windows: []Window{{name, *x.UsedPercent, x.ResetsAt}}}
+	if !u.clean() {
+		return Usage{}, unavailable
+	}
+	return u, nil
+}
+
 type bucket struct {
+	Credits *struct {
+		Unlimited bool
+		Balance   json.RawMessage
+	}
 	PlanType           string
 	Primary, Secondary *codexWindow
 	IndividualLimit    *struct {
@@ -190,9 +219,21 @@ func codexLimits(b []byte) (Usage, error) {
 		if main.IndividualLimit == nil {
 			main.IndividualLimit = x.IndividualLimit
 		}
+		if main.Credits == nil {
+			main.Credits = x.Credits
+		}
 		x = main
 	}
 	u := Usage{Plan: x.PlanType}
+	if c := x.Credits; c != nil && !c.Unlimited {
+		// Codex can send a decimal string or a JSON number.
+		var amount json.Number
+		if json.Unmarshal(c.Balance, &amount) == nil {
+			if n, err := strconv.ParseFloat(amount.String(), 64); err == nil && n >= 0 {
+				u.Credits = &n
+			}
+		}
+	}
 	for _, w := range []*codexWindow{x.Primary, x.Secondary} {
 		if w == nil || w.Used == nil {
 			continue

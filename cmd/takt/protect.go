@@ -56,16 +56,17 @@ func runAgent(args []string) {
 	if stdinIsTerminal() && stdoutIsTerminal() && os.Getenv("TAKT_CODEX_DAEMON") != "shared" {
 		cmdArgs = interactiveArgs(cmdArgs)
 	}
-	if len(cmdArgs) > 1 && cmdArgs[1] == "--no-daemon" {
-		cmdArgs[0] = isolatedCodex(userHome(), cmdArgs[0])
-	}
 	if stdinIsTerminal() && stdoutIsTerminal() {
 		cmdArgs = accounts.ApplyPermissions(cmdArgs)
 	}
-	account, err := accounts.Apply(cmdArgs)
+	account, err := accounts.ApplyProfile(cmdArgs, *o.account)
 	if err != nil {
 		fatal(err)
 	}
+	if len(cmdArgs) > 1 && cmdArgs[1] == "--no-daemon" {
+		cmdArgs[0] = isolatedCodex(userHome(), cmdArgs[0])
+	}
+	os.Setenv("TAKT_HERDR_PROFILE", *o.account)
 	os.Setenv("TAKT_AGENT_NAME", identity)
 	if ok, err := startScratch(id, identity, account); err != nil {
 		fmt.Fprintln(os.Stderr, "takt: could not prepare agent scratch:", err)
@@ -100,6 +101,9 @@ func startHerdrAgent(o *agentOptions, argv []string) error {
 		return err
 	}
 	args := []string{"run", "--bg", "--keep", "--json", "--", exe, "agent"}
+	if o.account != nil && *o.account != "" {
+		args = append(args, "--account", *o.account)
+	}
 	for _, opt := range []struct{ name, value string }{{"name", *o.name}, {"mem-high", *o.memHigh}, {"mem-max", *o.memMax}} {
 		if opt.value != "" {
 			args = append(args, "--"+opt.name+"="+opt.value)

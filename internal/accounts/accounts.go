@@ -49,6 +49,7 @@ type Account struct {
 }
 
 type Usage struct {
+	Credits *float64 `json:"credits,omitempty"`
 	Plan    string   `json:"plan,omitempty"`
 	Windows []Window `json:"windows"`
 	Updated string   `json:"updated,omitempty"`
@@ -424,19 +425,52 @@ func Change(action, providerID string, args []string) error {
 
 // Apply pins a selected profile for this launch only. A CLI launched from a
 // running session inherits that session's explicit provider environment.
-func Apply(argv []string) (string, error) {
+func Apply(argv []string) (string, error) { return ApplyProfile(argv, "") }
+
+// ApplyProfile overrides selection for this process only. An explicit request
+// must never silently launch the default account.
+func ApplyProfile(argv []string, selected string) (string, error) {
+	if selected != "" && (!validID.MatchString(selected) || len(argv) == 0 || os.Getenv("TAKT_JOB_ID") != "" || os.Getenv("TAKT_ACCOUNT_PROBE") != "") {
+		return "", errors.New("invalid account or launch context")
+	}
 	if len(argv) == 0 || os.Getenv("TAKT_JOB_ID") != "" || os.Getenv("TAKT_ACCOUNT_PROBE") != "" {
 		return "", nil
 	}
 	a, ok := lookup(argv[0])
 	if !ok {
+		if selected != "" {
+			return "", errors.New("unknown account provider")
+		}
 		return "", nil
 	}
 	s, err := open()
 	if err != nil {
 		return "", err
 	}
+	if selected != "" {
+		if a.env != "" {
+			os.Unsetenv(a.env)
+		}
+		os.Unsetenv("OMARCHY_AGENT_" + strings.ToUpper(a.id) + "_HOME")
+		switch a.id {
+		case "codex":
+			os.Unsetenv("CODEX_ACCESS_TOKEN")
+			os.Unsetenv("OPENAI_API_KEY")
+		case "claude":
+			os.Unsetenv("CLAUDE_CODE_OAUTH_TOKEN")
+			os.Unsetenv("ANTHROPIC_API_KEY")
+			os.Unsetenv("ANTHROPIC_AUTH_TOKEN")
+		}
+	}
 	if om, found := s.omarchyProfiles(a); found {
+		if selected != "" {
+			om.Active = selected
+			id, err := s.applyOmarchy(a, om)
+			if err == nil && id != selected {
+				return "", errors.New("unknown Omarchy account")
+			}
+			return id, err
+		}
 		if _, pinned := os.LookupEnv("OMARCHY_AGENT_" + strings.ToUpper(a.id) + "_HOME"); !pinned && os.Getenv(a.env) == "" {
 			if _, err := s.autoOmarchy(a); err != nil {
 				return "", err
@@ -455,7 +489,12 @@ func Apply(argv []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if r.Auto {
+	if selected != "" {
+		if r.index(selected) < 0 {
+			return "", errors.New("unknown account")
+		}
+		r.Active = selected
+	} else if r.Auto {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if _, err := s.inspect(ctx, a, r, false); err != nil {
@@ -472,7 +511,7 @@ func Apply(argv []string) (string, error) {
 	}
 	p := r.Profiles[r.index(r.Active)]
 	if p.Bin != "" {
-		if argv[0] != filepath.Base(argv[0]) {
+		if selected == "" && argv[0] != filepath.Base(argv[0]) {
 			return "", nil
 		}
 		if err := s.checkLauncher(p.Bin); err != nil {

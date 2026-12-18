@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -50,7 +51,10 @@ func instant(value string) time.Time {
 }
 
 func (u *Usage) clean() bool {
-	if len(u.Windows) == 0 || len(u.Windows) > 32 {
+	if u.Credits != nil && (*u.Credits < 0 || math.IsNaN(*u.Credits) || math.IsInf(*u.Credits, 0)) {
+		return false
+	}
+	if (len(u.Windows) == 0 && u.Credits == nil) || len(u.Windows) > 32 {
 		return false
 	}
 	u.Plan = display(u.Plan)
@@ -70,7 +74,7 @@ func (u *Usage) clean() bool {
 
 func (u Usage) fresh(now time.Time) bool {
 	age := now.Sub(instant(u.Updated))
-	if age < 0 || age >= freshness || len(u.Windows) == 0 {
+	if age < 0 || age >= freshness || (len(u.Windows) == 0 && u.Credits == nil) {
 		return false
 	}
 	for _, w := range u.Windows {
@@ -113,7 +117,10 @@ func (s store) collect(ctx context.Context, a agent, p profile, force bool) Acco
 	now := time.Now()
 	if p.ID == "primary" {
 		if x, ok := s.omarchyUsage(a); ok {
-			if instant(x.Updated).After(instant(c.Updated)) {
+			if instant(x.Updated).After(instant(c.Updated)) && !(a.id == "codex" && c.Credits != nil && c.fresh(now)) {
+				if a.id == "codex" {
+					x.Checked = c.Checked
+				}
 				c = x
 			}
 			if x.expired && (!c.fresh(now) || c.Failed) {
@@ -122,7 +129,7 @@ func (s store) collect(ctx context.Context, a agent, p profile, force bool) Acco
 			}
 		}
 	}
-	canProbe := a.id == "codex" || a.id == "agy"
+	canProbe := a.id == "grok" || a.id == "codex" || a.id == "agy"
 	age := now.Sub(instant(c.Checked))
 	if canProbe && (force || age < 0 || age >= freshness) {
 		path := s.cachePath(a, p.ID)
@@ -151,8 +158,10 @@ func (s store) collect(ctx context.Context, a agent, p profile, force bool) Acco
 	}
 	acct := c.account(p.ID, p.ID, now)
 	acct.Reauth = c.expired && c.Failed && p.Bin == ""
-	if len(acct.Windows) == 0 {
+	if len(acct.Windows) == 0 && acct.Credits == nil {
 		switch a.id {
+		case "grok":
+			acct.Warning = "Open Grok and run /usage to check limits."
 		case "claude":
 			acct.Warning = "Waiting for Claude status line usage."
 		case "codex":
@@ -185,7 +194,7 @@ func (c cache) account(id, name string, now time.Time) Account {
 			}
 		}
 	}
-	if len(c.Windows) == 0 {
+	if len(c.Windows) == 0 && c.Credits == nil {
 		acct.Warning = "Waiting for usage."
 	}
 	return acct
@@ -302,7 +311,7 @@ func (s store) present(a agent) bool {
 			return true
 		}
 	}
-	if x, ok := s.omarchyUsage(a); ok && len(x.Windows) > 0 {
+	if _, ok := s.omarchyUsage(a); ok {
 		return true
 	}
 	bin := a.id
@@ -349,6 +358,13 @@ func List(ctx context.Context, refresh bool) (Snapshot, error) {
 			return Snapshot{}, fmt.Errorf("%s: %w", agents[i].name, failures[i])
 		}
 		if v.ID != "" {
+			if v.ID == "claude" {
+				for j, a := range v.Accounts {
+					if strings.EqualFold(a.Plan, "Max 20x") || strings.EqualFold(a.Plan, "Max 20×") {
+						v.Accounts[j].Plan = "Ultra"
+					}
+				}
+			}
 			snap.Providers = append(snap.Providers, v)
 		}
 	}
@@ -389,7 +405,7 @@ func Record(providerID, id string, b []byte) (Usage, error) {
 	if err != nil {
 		return Usage{}, err
 	}
-	if len(u.Windows) == 0 && a.id == "claude" {
+	if len(u.Windows) == 0 && u.Credits == nil && a.id == "claude" {
 		return Usage{}, nil
 	}
 	if !u.clean() {
@@ -401,6 +417,9 @@ func Record(providerID, id string, b []byte) (Usage, error) {
 
 func (u Usage) String() string {
 	var meters []string
+	if u.Credits != nil {
+		meters = append(meters, fmt.Sprintf("%v credits left", *u.Credits))
+	}
 	for _, w := range u.Windows {
 		line := fmt.Sprintf("%s %.0f%%", w.Name, w.Used)
 		if w.Reset != "" {

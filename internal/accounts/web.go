@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"time"
 )
 
@@ -116,11 +117,11 @@ func webAction(action, providerID, id string) error {
 		if err != nil {
 			return err
 		}
-		args := []string{"-e", exe, "accounts", "manage", action, a.id}
+		args := []string{exe, "accounts", "manage", action, a.id}
 		if action != "add" {
 			args = append(args, id)
 		}
-		cmd := exec.Command("xdg-terminal-exec", args...)
+		cmd := managementTerminal(runtime.GOOS, args)
 		if err = cmd.Start(); err != nil {
 			return err
 		}
@@ -128,4 +129,27 @@ func webAction(action, providerID, id string) error {
 		return nil
 	}
 	return errors.New("invalid action")
+}
+
+// Pass only the executable and validated account arguments. Terminal.app
+// accepts a shell command, so quote every item inside the fixed script.
+func managementTerminal(platform string, argv []string) *exec.Cmd {
+	switch platform {
+	case "darwin":
+		const script = `on run argv
+set lineText to ""
+repeat with arg in argv
+set lineText to lineText & quoted form of (contents of arg) & " "
+end repeat
+tell application "Terminal"
+activate
+do script lineText
+end tell
+end run`
+		return exec.Command("/usr/bin/osascript", append([]string{"-e", script, "--"}, argv...)...)
+	case "windows":
+		return exec.Command("wt.exe", append([]string{"new-tab"}, argv...)...)
+	default:
+		return exec.Command("xdg-terminal-exec", append([]string{"-e"}, argv...)...)
+	}
 }

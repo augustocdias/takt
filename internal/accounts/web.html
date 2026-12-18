@@ -78,6 +78,7 @@ function render(data){
  remove.title=remove.disabled?'Switch to another profile before removing this one':'Remove account…';
  remove.setAttribute('aria-label','Remove '+a.name);remove.onclick=()=>change('remove',p.id,a.id);card.append(remove);
  card.append(el('b',a.name),el('small',[a.plan,active?'Selected':''].filter(Boolean).map(s=>' · '+s).join('')));
+ if(typeof a.credits==='number')card.append(el('div',a.credits+' credits left'));
  for(const w of a.windows||[]){
  const row=el('div','');row.className='meter';const bar=el('progress','');bar.max=100;bar.value=w.used;
  row.append(el('span',w.name),bar,el('span',Math.round(w.used)+'%'));card.append(row);

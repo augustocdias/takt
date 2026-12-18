@@ -69,7 +69,7 @@ transfers its contents.
 | Codex (`codex`) | `CODEX_HOME` | Codex app-server or Omarchy |
 | Antigravity (`agy`) | Account launcher | `agy usage --json` or Omarchy |
 | Pi (`pi`) | `PI_CODING_AGENT_DIR` | Local usage record |
-| Grok (`grok`) | `GROK_HOME` | Omarchy or local usage record |
+| Grok (`grok`) | `GROK_HOME` | `grok usage --json` when supported, Omarchy or local usage record |
 | Copilot (`copilot`) | `COPILOT_HOME` | Omarchy or local usage record |
 | OpenCode (`opencode`), Cursor (`cursor`), Amp (`amp`) | Account launcher | Omarchy when available or local usage record |
 
@@ -85,6 +85,18 @@ Takt never sets a different operating system home to simulate a sign-in.
 
 In Herdr Desktop, open **Accounts** on the connected host. **Add account**
 opens a terminal there. Choose the provider and follow its prompts.
+
+Use **▶** beside a profile to start a protected agent in a new tab in the
+active space. It uses that profile for this launch, even with automatic
+switching enabled. The default stays unchanged. The CLI equivalent is
+`takt agent --account work -- codex`.
+
+**Edit AGENTS.md** runs `takt accounts edit-instructions` on the connected
+computer. It opens `~/.agents/AGENTS.md`, falling back to an existing
+`~/.codex/AGENTS.md` when there is no shared file. Choose a terminal editor
+by setting `VISUAL` or `EDITOR` to an executable. Takt does not configure
+agents to import the file or send its contents to the coordinator.
+
 **Sign in again** appears only for an expired login. It renews the
 existing identity. If the saved login differs from an old Claude profile
 label, choose **Add account** to use a different identity.
@@ -108,7 +120,8 @@ listens on `127.0.0.1:7745` and uses a separate key from the Fleet
 dashboard. To end access, stop the command with Ctrl+C.
 
 The browser delegates sign-in, adding and removal to a terminal via
-`xdg-terminal-exec` on Linux. On other platforms use the Herdr terminal
+`xdg-terminal-exec` on Linux, Terminal on macOS, or Windows Terminal
+(`wt.exe`) on Windows. If unavailable, use the Herdr terminal
 or `takt accounts manage login PROVIDER ID`. A second profile needs an
 isolated home or a custom launcher. Manage launcher sign-ins through
 that launcher. For Pi, use `/login` in the session that opens.
@@ -123,6 +136,15 @@ their existing sign-ins. No model prompt is sent. Takt does not read OAuth
 token files. It keeps usage samples for five minutes before checking again.
 If a check fails, the last known numbers are marked stale. `refresh` asks
 available CLI sources again and rereads local records.
+
+Codex reports remaining credits separately from time-based limits. Takt
+shows the balance when supplied, including zero. A balance alone never
+triggers an automatic switch. Other adapters can supply a numeric
+`credits` field. Claude’s former Max 20x plan appears as Ultra.
+
+Takt also tries `grok usage --json`. Some Grok installations only offer
+`/usage` within an interactive session. A paused window with no new
+measurement does not count as a fresh zero.
 
 For Claude Code, you can add this [status line](https://code.claude.com/docs/en/statusline)
 to the profile's `settings.json` if you have no status line yet.
@@ -148,12 +170,12 @@ to identify the profile explicitly.
 
 ```sh
 takt accounts record pi work <<'JSON'
-{"plan":"Pro","windows":[{"name":"Weekly","used":42,"reset":"2030-01-08T00:00:00Z"}]}
+{"plan":"Pro","credits":120,"windows":[{"name":"Weekly","used":42,"reset":"2030-01-08T00:00:00Z"}]}
 JSON
 ```
 
 Use display labels only. The panel and JSON output can show profile IDs,
-names, plans, percentages and timestamps to your Herdr clients. Keep tokens,
+names, plans, credit balances, percentages and timestamps to your Herdr clients. Keep tokens,
 private account identifiers and login responses out of these fields.
 
 ## Automatic switching

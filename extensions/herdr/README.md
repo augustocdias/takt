@@ -118,3 +118,18 @@ Core host. This list is separate from the usage meters so it can include
 agents without readings. The private Accounts web page uses a disclosure
 instead of a separate view. Neither surface sends executable arguments or
 environment values to the host. The CLI maps the agent ID to its launch mode.
+
+### Account actions on the connected computer
+
+Desktop uses the active space’s terminal for **▶** and **Edit AGENTS.md**
+on Linux, macOS and Windows. Start pins a profile for one protected
+launch. Edit opens shared instructions or existing Codex instructions
+in the host editor. Neither requires Omarchy. Terminal-only clients
+can use `takt agent --account ID -- codex` and
+`takt accounts edit-instructions` directly. Linux session recovery
+retains explicit Claude and Codex profile choices.
+
+A numeric credit balance appears separately from usage meters, even at
+zero. An expired login can still offer **Sign in again** without a meter.
+Other profiles without a reading are hidden. The mod receives balances
+and display labels, never provider credentials or instruction file contents.

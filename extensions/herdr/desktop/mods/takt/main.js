@@ -650,12 +650,22 @@ export default class Takt extends View {
         this.host === undefined || target() !== this.host) return;
     const space = spaces().find(s => s.active && s.machine === this.host);
     if (!space?.id) return;
+    if (action === "instructions") {
+      run("tab.new", {space: space.id, name: "Edit AGENTS.md", argv: ["takt","accounts","edit-instructions"]});
+      return;
+    }
     const argv = ["takt", "accounts", "manage"];
     let name = "Add account";
     if (action !== "add") {
-      if (!["login","remove"].includes(action) || !this.data.rows.includes(r) || !providers.includes(r.provider) ||
+      if (!["login","remove","start"].includes(action) || !this.data.rows.includes(r) || !providers.includes(r.provider) ||
           typeof r.account !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$/.test(r.account) || r.account === "next" ||
           (action === "login" && r.reauth !== true) || (action === "remove" && (r.highlight || (!r.switch && !r.reauth)))) return;
+      if (action === "start") {
+        if (r.reauth) return;
+        const command = r.provider === "cursor" ? "agent" : r.provider;
+        run("tab.new", {space: space.id, name: r.title, argv: ["takt","agent","--account",r.account,"--",command]});
+        return;
+      }
       argv.push(action, r.provider, r.account);
       name = action === "login" ? "Sign in again" : "Remove account";
     }
@@ -1007,8 +1017,11 @@ export default class Takt extends View {
     profile.child(label(r.subtitle || r.account).flex_1().text_size(12).text_color(r.highlight ? t.foreground : t.muted));
     if (editable && r.reauth) profile.child(button("reauth-" + i, "Sign in again", () => this.manage("login",r), t).h(22).bg(t.raised));
     else if (editable && r.switch) profile.child(button("switch-" + i, "Switch", cx => this.ask(r, false, cx), t).h(22).bg(t.raised));
+    if (editable && !r.reauth) profile.child(button("start-" + i, "▶", () => this.manage("start",r), t)
+      .h(22).tooltip("Start " + r.title + " with this account").accessibility_label("Start " + r.title + " with " + r.account));
     top.child(v_flex().min_w(0).flex_1().child(heading).child(profile));
     item.child(top);
+    if (typeof r.credits === "number") item.child(label(r.credits + " credits left").text_size(12).text_color(t.foreground));
     for (const m of r.meters ?? []) item.child(meter(m, tint, slim, t));
     if (r.detail) item.child(label(r.detail).tooltip(r.hint || r.detail).text_size(12).text_color(t.muted));
     if (r.warning) item.child(div().text_size(12).text_color(t.amber).child(r.warning));
@@ -1029,6 +1042,8 @@ export default class Takt extends View {
     if (this.pending) content.child(this.confirmation(t));
     const message = this.problem ?? this.data?.empty ?? (host === undefined ? "Choose a Herdr space to see Takt." : null);
     const settings = this.view === "accounts" && !this.demo && !this.data?.demo && !!this.data?.permissions?.length;
+    if (!this.pending && this.view === "accounts" && this.data && !this.demo && !this.data.demo && !this.showPermissions)
+      content.child(h_flex().justify_end().child(button("instructions", "Edit AGENTS.md", () => this.manage("instructions"), t).text_size(12).text_color(t.muted)));
     if (!this.pending && settings && this.showPermissions) this.permissions(content,t);
     if (!this.pending && !(settings && this.showPermissions) && message) content.child(div().py(18).text_color(this.problem ? t.amber : t.muted).child(message));
     if (!this.pending && !(settings && this.showPermissions) && this.data?.rows?.length) {

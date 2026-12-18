@@ -863,6 +863,7 @@ Usage:
   takt accounts [list | refresh] [--json]
   takt accounts manage [add PROVIDER | login|remove PROVIDER ID]
   takt accounts web
+  takt accounts edit-instructions
   takt accounts add PROVIDER ID [--home PATH | --bin PATH]
   takt accounts use PROVIDER ID
   takt accounts auto PROVIDER on|off
@@ -946,6 +947,8 @@ The session:
                       memory, at least 4G)
   --mem-max SIZE      Cap the session at this much memory, such as 16G
                       (default: a quarter of it, at least 2G more)
+  --account ID        Use this account for this session without changing the
+                      default
   --herdr             Start a kept Herdr Core terminal and attach when
                       interactive
 

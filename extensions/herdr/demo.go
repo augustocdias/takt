@@ -12,10 +12,10 @@ func sampleAccountData(now time.Time) []byte {
 	t := func(d time.Duration) string { return now.Add(d).Format(time.RFC3339) }
 	return []byte(fmt.Sprintf(`{"providers":[
       {"id":"claude","name":"Claude Code","active":"work","accounts":[
-        {"id":"work","name":"Work","plan":"Max 20x","windows":[{"name":"Session","used":68,"reset":"%s"},{"name":"Fable Weekly","used":72},{"name":"Weekly","used":42,"reset":"%s"}]},
+        {"id":"work","name":"Work","plan":"Ultra","windows":[{"name":"Session","used":68,"reset":"%s"},{"name":"Fable Weekly","used":72},{"name":"Weekly","used":42,"reset":"%s"}]},
         {"id":"home","name":"Personal","plan":"Pro","windows":[{"name":"Session","used":14,"reset":"%s"},{"name":"Weekly","used":23,"reset":"%s"}]}]},
       {"id":"codex","name":"Codex","active":"studio","accounts":[
-        {"id":"studio","name":"Studio","plan":"Business","windows":[{"name":"Session","used":92,"reset":"%s"},{"name":"Weekly","used":52,"reset":"%s"}]}]},
+        {"id":"studio","name":"Studio","plan":"Business","credits":124.5,"windows":[{"name":"Session","used":92,"reset":"%s"},{"name":"Weekly","used":52,"reset":"%s"}]}]},
       {"id":"agy","name":"Antigravity","active":"home","accounts":[
         {"id":"home","name":"Personal","plan":"Pro","windows":[{"name":"Gemini","used":32,"reset":"%s"},{"name":"Claude","used":17,"reset":"%s"}]}]}
     ]}`, t(134*time.Minute), t(75*time.Hour), t(222*time.Minute), t(132*time.Hour), t(23*time.Minute), t(40*time.Hour), t(186*time.Minute), t(76*time.Minute)))

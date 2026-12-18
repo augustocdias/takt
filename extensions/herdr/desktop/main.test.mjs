@@ -396,3 +396,24 @@ test("permission changes require a supported agent and stay on the confirmed hos
   view.fetchData(cx,action);
   assert.equal(commands.length,1);
 });
+
+test("start pins one profile and opens instructions on the active host", async () => {
+  const {view, commands} = await setup({view:"accounts"});
+  commands.length = 0;
+  const row = view.data.rows[0];
+  row.provider = "codex";
+  row.reauth = false;
+  view.manage("start",row);
+  view.manage("instructions");
+  row.reauth = true;
+  view.manage("start",row);
+  row.reauth = false;
+  row.account = "--other";
+  view.manage("start",row);
+  view.demo = true;
+  view.manage("instructions");
+  assert.deepEqual(commands, [
+    ["tab.new","s1","takt","agent","--account","Work","--","codex"],
+    ["tab.new","s1","takt","accounts","edit-instructions"]
+  ]);
+});

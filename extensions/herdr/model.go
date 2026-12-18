@@ -81,22 +81,23 @@ type row struct {
 	Cores       int           `json:"cores,omitempty"`
 	TotalMB     int           `json:"total_mb,omitempty"`
 
-	Title     string  `json:"title"`
-	Subtitle  string  `json:"subtitle,omitempty"`
-	Detail    string  `json:"detail,omitempty"`
-	Hint      string  `json:"hint,omitempty"`
-	Badge     string  `json:"badge,omitempty"`
-	Highlight bool    `json:"highlight,omitempty"`
-	WaitShort string  `json:"wait_short,omitempty"`
-	Warning   string  `json:"warning,omitempty"`
-	Stats     []stat  `json:"stats,omitempty"`
-	Meters    []meter `json:"meters,omitempty"`
-	Provider  string  `json:"provider,omitempty"`
-	Account   string  `json:"account,omitempty"`
-	Switch    bool    `json:"switch,omitempty"`
-	Reauth    bool    `json:"reauth,omitempty"`
-	Auto      *bool   `json:"auto,omitempty"`
-	Impact    string  `json:"impact,omitempty"`
+	Title     string   `json:"title"`
+	Subtitle  string   `json:"subtitle,omitempty"`
+	Detail    string   `json:"detail,omitempty"`
+	Hint      string   `json:"hint,omitempty"`
+	Badge     string   `json:"badge,omitempty"`
+	Highlight bool     `json:"highlight,omitempty"`
+	WaitShort string   `json:"wait_short,omitempty"`
+	Warning   string   `json:"warning,omitempty"`
+	Stats     []stat   `json:"stats,omitempty"`
+	Credits   *float64 `json:"credits,omitempty"`
+	Meters    []meter  `json:"meters,omitempty"`
+	Provider  string   `json:"provider,omitempty"`
+	Account   string   `json:"account,omitempty"`
+	Switch    bool     `json:"switch,omitempty"`
+	Reauth    bool     `json:"reauth,omitempty"`
+	Auto      *bool    `json:"auto,omitempty"`
+	Impact    string   `json:"impact,omitempty"`
 }
 type meter struct {
 	Markers []marker `json:"markers,omitempty"`
@@ -186,7 +187,7 @@ func accountRows(data accounts.Snapshot, now time.Time, demo bool) snapshot {
 	for _, p := range data.Providers {
 		first := len(s.Rows)
 		for _, a := range p.Accounts {
-			if len(a.Windows) == 0 {
+			if len(a.Windows) == 0 && a.Credits == nil && !a.Reauth {
 				continue
 			}
 			if len(s.Rows) == first {
@@ -194,6 +195,7 @@ func accountRows(data accounts.Snapshot, now time.Time, demo bool) snapshot {
 			}
 			active := a.ID == p.Active
 			r := row{Title: clean(p.Name), Provider: p.ID, Account: a.ID, Subtitle: join(a.Name, a.Plan), Warning: clean(a.Warning), Impact: clean(p.Impact)}
+			r.Credits = a.Credits
 			r.Reauth = a.Reauth && !demo
 			if active {
 				r.Badge = "Selected"

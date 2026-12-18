@@ -431,3 +431,14 @@ func TestReauthReplacesSwitchOnlyWhenAvailable(t *testing.T) {
 		t.Fatal("demo offered sign-in")
 	}
 }
+
+func TestCreditOnlyAccount(t *testing.T) {
+	a := sampleAccounts()
+	zero := 0.0
+	a.Providers[0].Accounts[0].Usage = accounts.Usage{Credits: &zero}
+	a.Providers[0].Accounts[1].Usage = accounts.Usage{}
+	s := accountRows(a, time.Now(), false)
+	if len(s.Rows) != 1 || s.Rows[0].Credits == nil || *s.Rows[0].Credits != 0 {
+		t.Fatal(s)
+	}
+}

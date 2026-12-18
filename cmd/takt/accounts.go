@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 
 	"takt.now/takt/internal/accounts"
@@ -16,6 +19,11 @@ func runAccounts(args []string) {
 		action, args = args[0], args[1:]
 	}
 	switch action {
+	case "edit-instructions":
+		noArgs("accounts", args)
+		if err := editInstructions(); err != nil {
+			fatal(err)
+		}
 	case "skip-permissions":
 		if len(args) != 2 {
 			fatal(usageErr("accounts", "give the agent and on or off"))
@@ -82,7 +90,7 @@ func runAccounts(args []string) {
 				if a.Plan != "" {
 					fmt.Print(" ", a.Plan)
 				}
-				if len(a.Windows) > 0 {
+				if len(a.Windows) > 0 || a.Credits != nil {
 					fmt.Print("  ", a.Usage.String())
 				}
 				if a.Stale && a.Updated != "" {
@@ -140,10 +148,54 @@ func runAccounts(args []string) {
 		if err != nil {
 			fatal(err)
 		}
-		if len(usage.Windows) > 0 {
+		if len(usage.Windows) > 0 || usage.Credits != nil {
 			fmt.Println(usage.String())
 		}
 	default:
 		fatal(usageErr("accounts", "choose list, refresh, add, remove, use, auto, order or record"))
 	}
+}
+
+// Prefer shared instructions when installed, otherwise edit existing Codex rules.
+func instructionsPath(home string) (string, error) {
+	shared := filepath.Join(home, ".agents", "AGENTS.md")
+	for _, file := range []string{shared, filepath.Join(home, ".codex", "AGENTS.md")} {
+		if _, err := os.Stat(file); err == nil {
+			return file, nil
+		} else if !os.IsNotExist(err) {
+			return "", err
+		}
+	}
+	return shared, nil
+}
+
+func editInstructions() error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	path, err := instructionsPath(home)
+	if err != nil {
+		return err
+	}
+	editors := []string{os.Getenv("VISUAL"), os.Getenv("EDITOR"), "nvim", "vim", "nano", "vi"}
+	if runtime.GOOS == "windows" {
+		editors = append(editors, "edit.exe", "notepad.exe")
+	}
+	for _, editor := range editors {
+		if editor == "" {
+			continue
+		}
+		bin, err := exec.LookPath(editor)
+		if err != nil || !filepath.IsAbs(bin) {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			return err
+		}
+		cmd := exec.Command(bin, path)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		return cmd.Run()
+	}
+	return fmt.Errorf("set EDITOR to a terminal editor executable on this computer")
 }

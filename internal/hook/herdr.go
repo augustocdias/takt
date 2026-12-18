@@ -31,7 +31,7 @@ func herdrResume(getenv func(string) string, agent string, pid int, in input) {
 	if err != nil {
 		return
 	}
-	report := resumeReport(exe, agent, pid, in.SessionID, in.Cwd, token, time.Now().Unix())
+	report := resumeReport(exe, agent, pid, in.SessionID, in.Cwd, token, time.Now().Unix(), getenv("TAKT_HERDR_PROFILE"))
 	if report == "" {
 		return
 	}
@@ -44,11 +44,20 @@ func herdrResume(getenv func(string) string, agent string, pid int, in input) {
 	_, _ = tty.WriteString(report)
 }
 
-func resumeReport(exe, agent string, pid int, id, cwd, token string, now int64) string {
+var accountID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$`)
+
+func resumeReport(exe, agent string, pid int, id, cwd, token string, now int64, profile string) string {
 	if pid <= 1 || !conversationID.MatchString(id) || !strings.HasPrefix(cwd, "/") || strings.ContainsRune(cwd, 0) || token == "" {
 		return ""
 	}
-	argv := []string{exe, "agent", "--"}
+	argv := []string{exe, "agent"}
+	if profile != "" {
+		if !accountID.MatchString(profile) {
+			return ""
+		}
+		argv = append(argv, "--account", profile)
+	}
+	argv = append(argv, "--")
 	switch agent {
 	case "Codex":
 		argv = append(argv, "codex", "--no-daemon", "resume", id)

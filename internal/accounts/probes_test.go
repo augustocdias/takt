@@ -41,6 +41,11 @@ func TestMain(m *testing.M) {
 				fmt.Printf(`{"id":2,"result":{"rateLimits":{"planType":"pro","primary":{"usedPercent":35.1,"windowDurationMins":300,"resetsAt":%d},"secondary":{"usedPercent":50,"windowDurationMins":10080}}}}`+"\n", time.Now().Add(time.Hour).Unix())
 			}
 		}
+	case "grok":
+		if strings.Join(os.Args[1:], " ") != "usage --json" {
+			os.Exit(1)
+		}
+		fmt.Printf(`{"status":"ok","period":"session","usedPercent":0,"resetsAt":"%s"}`, stamp(time.Now().Add(time.Hour)))
 	case "agy":
 		if strings.Join(os.Args[1:], " ") == "login --status" {
 			os.Exit(0)
@@ -63,7 +68,7 @@ func TestMain(m *testing.M) {
 }
 
 func TestProviderCLI(t *testing.T) {
-	for _, id := range []string{"codex", "agy"} {
+	for _, id := range []string{"codex", "agy", "grok"} {
 		t.Run(id, func(t *testing.T) {
 			s := sandbox(t)
 			bin, err := os.Executable()
@@ -170,5 +175,78 @@ func TestFirstFailureIsCachedAndExplicitRefreshRetries(t *testing.T) {
 	}
 	if a := list(t, "codex", true).Accounts[1]; a.Stale || len(a.Windows) == 0 || a.Warning != "" {
 		t.Fatal("refresh didn't recover")
+	}
+}
+
+func TestCodexCreditBalance(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{`{"balance":"0.00","hasCredits":false}`, "0 credits left"},
+		{`{"balance":12.75}`, "12.75 credits left"},
+		{`{"balance":null}`, ""}, {`{"balance":"bad"}`, ""}, {`{"balance":-2}`, ""}, {`{"balance":0,"unlimited":true}`, ""},
+	} {
+		u, err := codexLimits([]byte(`{"rateLimits":{"credits":` + tc.input + `},"rateLimitsByLimitId":{"codex":{}}}`))
+		if err != nil || u.String() != tc.want || u.clean() != (tc.want != "") {
+			t.Errorf("%s: %v %v", tc.input, u, err)
+		}
+	}
+}
+
+func TestGrokPausedWindow(t *testing.T) {
+	for _, b := range []string{`{"status":"ok"}`, `{"status":"paused","usedPercent":0}`, `{"status":"ok","usedPercent":101}`} {
+		if _, err := grokLimits([]byte(b)); err == nil {
+			t.Fatal(b)
+		}
+	}
+	var r usageRecord
+	if err := json.Unmarshal([]byte(`{"usageStatusText":"Limits paused","limits":[{"title":"Weekly","percent":0}]}`), &r); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.meter().Windows) != 0 {
+		t.Fatal("unmeasured zero")
+	}
+	r.UsageStatusText = ""
+	if len(r.meter().Windows) != 1 {
+		t.Fatal("missing measured zero")
+	}
+}
+
+func TestExplicitAccount(t *testing.T) {
+	s := sandbox(t)
+	home := filepath.Join(s.home, "alternate")
+	if err := os.Mkdir(home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Add("codex", "work", home, ""); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CODEX_HOME", "inherited")
+	t.Setenv("CODEX_ACCESS_TOKEN", "test")
+	t.Setenv("OPENAI_API_KEY", "test")
+	argv := []string{"codex"}
+	if id, err := ApplyProfile(argv, "work"); err != nil || id != "work" || os.Getenv("CODEX_HOME") != home || os.Getenv("CODEX_ACCESS_TOKEN") != "" {
+		t.Fatal(id, err)
+	}
+	a, _ := lookup("codex")
+	if r, err := s.load(a); err != nil || r.Active != "primary" {
+		t.Fatal("selection persisted", err)
+	}
+	if _, err := ApplyProfile(argv, "removed"); err == nil {
+		t.Fatal("accepted removed account")
+	}
+}
+
+func TestClaudeUltra(t *testing.T) {
+	sandbox(t)
+	for _, plan := range []string{"Max 5x", "Max 20x"} {
+		if _, err := Record("claude", "primary", []byte(`{"plan":"`+plan+`","credits":0}`)); err != nil {
+			t.Fatal(err)
+		}
+		want := plan
+		if plan == "Max 20x" {
+			want = "Ultra"
+		}
+		if got := list(t, "claude", false).Accounts[0].Plan; got != want {
+			t.Fatal(got)
+		}
 	}
 }

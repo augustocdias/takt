@@ -31,7 +31,8 @@ func (r usageRecord) needsLogin() bool {
 }
 
 func (r usageRecord) meter() cache {
-	c := cache{Failed: r.Stale || r.LimitsStale || r.needsLogin() || r.UsageStatusText == "Waiting for auth"}
+	paused := r.UsageStatusText == "Limits paused"
+	c := cache{Failed: paused || r.Stale || r.LimitsStale || r.needsLogin() || r.UsageStatusText == "Waiting for auth"}
 	fetched := max(r.FetchedAt, r.LimitsFetchedAt)
 	if fetched > 0 {
 		c.Updated = stamp(time.UnixMilli(fetched))
@@ -42,7 +43,8 @@ func (r usageRecord) meter() cache {
 		c.Plan = r.TierLabel
 	}
 	for _, limit := range r.Limits {
-		if limit.Percent == nil {
+		// A paused provider can substitute a resetless zero after a window expires.
+		if limit.Percent == nil || (paused && *limit.Percent == 0 && limit.ResetsAt == "") {
 			continue
 		}
 		name := limit.Title

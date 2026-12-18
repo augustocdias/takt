@@ -160,3 +160,15 @@ func TestSingleProfileExpiry(t *testing.T) {
 		}
 	}
 }
+
+func TestManagementTerminalArguments(t *testing.T) {
+	for _, platform := range []string{"windows", "darwin", "linux"} {
+		args := []string{"/test path/it's takt", "accounts", "manage", "login", "codex", "work"}
+		cmd := managementTerminal(platform, args)
+		for i, arg := range args {
+			if cmd.Args[len(cmd.Args)-len(args)+i] != arg {
+				t.Fatalf("%s changed argument %d", platform, i)
+			}
+		}
+	}
+}
