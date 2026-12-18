@@ -189,7 +189,7 @@ func TestRunHelpShape(t *testing.T) {
 			t.Errorf("lacks %q:\n%s", want, out)
 		}
 	}
-	for _, not := range []string{"--canary", "--from-hook", "Usage of", "\n  -mem"} {
+	for _, not := range []string{"--canary", "--from-hook", "--machine", "Usage of", "\n  -mem"} {
 		if strings.Contains(out, not) {
 			t.Errorf("shows %q:\n%s", not, out)
 		}

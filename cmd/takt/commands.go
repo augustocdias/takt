@@ -248,12 +248,12 @@ var commands = []*command{
 		flags: func(fs *flag.FlagSet) { defineRunFlags(fs) },
 		options: []optionGroup{
 			{"What the job needs", []string{"name NAME", "mem SIZE", "cores N", "gpu-mem MB", "feature LIST", "isolation MODE", "priority CLASS", "timeout SECONDS"}},
-			{"Where it runs", []string{"here", "machine NAME", "cwd DIR", "with DIR"}},
+			{"Where it runs", []string{"here", "cwd DIR", "with DIR"}},
 			{"What it takes and brings back", []string{"env NAME[=VALUE]", "artifact PATH"}},
 			{"Alongside other jobs", []string{"group ID", "no-cache"}},
 			{"Waiting", []string{"detach", "json", "q"}},
 		},
-		internal: []string{"canary", "from-hook"},
+		internal: []string{"canary", "from-hook", "machine"},
 	},
 	{
 		name: "wait", group: "Jobs",

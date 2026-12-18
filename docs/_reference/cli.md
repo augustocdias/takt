@@ -125,8 +125,6 @@ Where it runs:
                       attached devices. Uses the worker environment and a
                       rebuilt PATH, plus this session's display and bus.
                       Pass shell variables with --env
-  --machine NAME      Run on this machine only, to test it. Jobs otherwise
-                      say what they need, never a machine
   --cwd DIR           Run from this directory instead of the current one
   --with DIR          Build against another local git repository,
                       uncommitted changes included, placed beside the job's
