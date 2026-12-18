@@ -61,6 +61,15 @@ func TestDefaultDevcontainerWithImageAndBuildFails(t *testing.T) {
 	}
 }
 
+func TestDefaultDevcontainerWithMalformedComposeFails(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "devcontainer.json", `{"image": "alpine", "dockerComposeFile": {"db": "compose.yml"}}`)
+	useDefaults(t, filepath.Join(dir, "devcontainer.json"))
+	if _, err := Detect(t.TempDir(), "", ""); err == nil || !strings.Contains(err.Error(), "names an image") {
+		t.Fatalf("want the image rule, got %v", err)
+	}
+}
+
 func TestUnreadableDefaultDevcontainerFails(t *testing.T) {
 	dir := t.TempDir()
 	// A directory where the file belongs: reading it fails on every OS, as root too.

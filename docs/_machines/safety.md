@@ -44,10 +44,13 @@ Use `takt run --isolation MODE`, the named job’s `isolation` key, or the MCP
 the target for a native or sandbox job is Linux.
 
 - `auto` uses the project's image for portable builds and respects OS settings.
-  Portable Git jobs without images require a Linux MXC sandbox. Automatic macOS and Windows
+  Portable Git jobs without images require a Linux MXC sandbox, unless the
+  submitting machine has a [default devcontainer]({{ '/images/' | relative_url }}):
+  then they run in its container, with network access. Automatic macOS and Windows
   jobs use offline MXC when eligible, otherwise a configured VM. Windows
   project setup requires a VM. Outside Git, local commands require `--here`.
-- `isolated` requires the project container or a VM for macOS or Windows.
+- `isolated` requires the project container, or the submitting machine's default
+  devcontainer when the project has none, or a VM for macOS or Windows.
   Missing infrastructure stops submission or leaves the job waiting for a suitable worker.
 - `native` uses tools installed on the worker. It skips Windows guest setup.
   Only enable `TAKT_LINUX_NATIVE=1` in a non-root Linux worker's environment if

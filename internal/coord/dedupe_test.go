@@ -321,3 +321,23 @@ func TestCancellingTheSharedJobRunsAnAttachedOne(t *testing.T) {
 	_ = client.Cancel(ctx, second.ID)
 	_ = client.Cancel(ctx, first.ID)
 }
+
+// A machine default sits outside the snapshot, so two jobs share a run only
+// when their defaults agree; a project's own container is in the snapshot.
+func TestDedupeKeyFollowsTheMachineDefault(t *testing.T) {
+	job := func(c *model.Container) model.Job {
+		return model.Job{Command: "make test", GitCommit: "abc", Container: c}
+	}
+	nix := &model.Container{Source: "/etc/takt/devcontainer.json", Image: "nixos/nix"}
+	alpine := &model.Container{Source: "/etc/takt/devcontainer.json", Image: "alpine"}
+	if dedupeKey(job(nix)) == dedupeKey(job(alpine)) {
+		t.Fatal("jobs with different machine defaults share a run")
+	}
+	if dedupeKey(job(nix)) != dedupeKey(job(&model.Container{Source: "/etc/takt/devcontainer.json", Image: "nixos/nix"})) {
+		t.Fatal("jobs with the same machine default don't share a run")
+	}
+	project := &model.Container{Source: ".devcontainer/devcontainer.json", Image: "alpine"}
+	if dedupeKey(job(project)) != dedupeKey(job(nil)) {
+		t.Fatal("a project's container changed the key, though the snapshot already holds it")
+	}
+}

@@ -86,6 +86,12 @@ var defaultDevcontainerPaths = func() []string {
 	return out
 }
 
+// IsMachineDefault says whether c came from a machine default rather than
+// the project: only a default's Source is an absolute path.
+func IsMachineDefault(c *model.Container) bool {
+	return c != nil && filepath.IsAbs(filepath.FromSlash(c.Source))
+}
+
 // defaultDevcontainer is the first default devcontainer that exists, or nil.
 // It must name an image: a build context outside the project never ships
 // with the job.
@@ -104,7 +110,8 @@ func defaultDevcontainer() (*model.Container, error) {
 		if err := json.Unmarshal(StripJSONC(raw), &dc); err != nil {
 			return nil, fmt.Errorf("%s: %w", p, err)
 		}
-		if dc.Image == "" || dc.Build != nil || dc.DockerFile != "" || len(composeFiles(dc.DockerComposeFile)) > 0 {
+		// Any dockerComposeFile, even one composeFiles can't read, would be dropped silently.
+		if dc.Image == "" || dc.Build != nil || dc.DockerFile != "" || len(dc.DockerComposeFile) > 0 {
 			return nil, fmt.Errorf("%s: a default devcontainer names an image, with no build, dockerFile or dockerComposeFile", p)
 		}
 		// Converts the document just checked: reading the file again could pick up a build.
