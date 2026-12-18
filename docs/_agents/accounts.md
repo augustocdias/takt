@@ -149,7 +149,7 @@ marked stale. `refresh` asks available sources again and rereads local
 records.
 
 Codex reports remaining credits separately from time-based limits. Takt
-shows the balance in whole credits when supplied, including zero. A balance alone never
+shows the balance in whole credits (1,234) when supplied, including zero. A balance alone never
 triggers an automatic switch. Other adapters can supply a numeric
 `credits` field. Claude’s former Max 20x plan appears as Ultra.
 

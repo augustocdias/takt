@@ -182,6 +182,7 @@ func TestCodexCreditBalance(t *testing.T) {
 	for _, tc := range []struct{ input, want string }{
 		{`{"balance":"0.00","hasCredits":false}`, "0 credits left"},
 		{`{"balance":12.75}`, "12 credits left"},
+		{`{"balance":"1234567.9"}`, "1,234,567 credits left"},
 		{`{"balance":null}`, ""}, {`{"balance":"bad"}`, ""}, {`{"balance":-2}`, ""}, {`{"balance":0,"unlimited":true}`, ""},
 	} {
 		u, err := codexLimits([]byte(`{"rateLimits":{"credits":` + tc.input + `},"rateLimitsByLimitId":{"codex":{}}}`))

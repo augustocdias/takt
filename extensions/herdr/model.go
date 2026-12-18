@@ -225,6 +225,9 @@ func accountRows(data accounts.Snapshot, now time.Time, demo bool) snapshot {
 			if t, err := time.Parse(time.RFC3339, a.Updated); err == nil {
 				if a.Stale {
 					r.Detail = "Updated " + duration(now.Sub(t)) + " ago"
+					if r.Warning == accounts.SavedLimits {
+						r.Warning = ""
+					}
 					if now.Before(t) {
 						r.Detail = "Check the host clock"
 					}

@@ -8,6 +8,8 @@ const views = ["fleet", "accounts"];
 const providers = ["claude", "codex", "pi", "opencode", "copilot", "grok", "agy", "cursor", "amp"];
 const target = () => spaces().find(space => space.active)?.machine;
 const hostName = host => host === null ? "This computer" : host;
+// 12345.6 → "12,345", the same on every host.
+const thousands = n => String(Math.floor(n)).replace(/\B(?=(\d{3})+$)/g, ",");
 const label = text => div().min_w(0).truncate().child(text);
 const button = (id, text, click, t) => h_flex().id(id).flex_none().items_center()
   .justify_center().rounded(6).px(8).h(25).text_size(12).font_medium().cursor_pointer()
@@ -1021,7 +1023,7 @@ export default class Takt extends View {
       .h(22).tooltip("Start " + r.title + " with this account").accessibility_label("Start " + r.title + " with " + r.account));
     top.child(v_flex().min_w(0).flex_1().child(heading).child(profile));
     item.child(top);
-    if (typeof r.credits === "number") item.child(label(Math.floor(r.credits) + " credits left").text_size(12).text_color(t.foreground));
+    if (typeof r.credits === "number") item.child(label(thousands(r.credits) + " credits left").text_size(12).text_color(t.foreground));
     for (const m of r.meters ?? []) item.child(meter(m, tint, slim, t));
     if (r.detail) item.child(label(r.detail).tooltip(r.hint || r.detail).text_size(12).text_color(t.muted));
     if (r.warning) item.child(div().text_size(12).text_color(t.amber).child(r.warning));

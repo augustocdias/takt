@@ -252,6 +252,7 @@ func TestModelMarkers(t *testing.T) {
 	now := time.Now()
 	p.Updated = now.Add(-14 * time.Minute).Format(time.RFC3339)
 	p.Stale = true
+	p.Warning = accounts.SavedLimits
 	p.Windows = []accounts.Window{{Name: "Fable Weekly", Used: 72}, {Name: "Weekly (7-day)", Used: 35}, {Name: "Other Session", Used: 28}}
 	r := accountRows(a, now, false).Rows[0]
 	if len(r.Meters) != 2 || r.Meters[0].Name != "Weekly" || r.Meters[0].Used != 35 || len(r.Meters[0].Markers) != 1 || r.Meters[0].Markers[0] != (marker{"Fable", 72}) || !strings.Contains(r.Meters[0].Tooltip, "Fable 72") || r.Meters[1].Name != "Other Session" || r.Detail != "Updated 14m ago" || r.Warning != "" {

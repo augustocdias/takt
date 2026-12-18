@@ -182,7 +182,7 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
   model percentage and both reset times. The terminal prints the model
   below the bar. Takt asks each provider once a minute, and shows a
   reading's age only once it is older than five minutes.
-  If new usage is unavailable, you’ll see saved limits with a warning.
+  If new usage is unavailable, you’ll see the saved limits and their age.
   The desktop panel reads the host’s account data every ten seconds.
 - The terminal button starts a protected agent with that profile in a new tab on the
   connected host. The default profile stays unchanged. Remaining credits

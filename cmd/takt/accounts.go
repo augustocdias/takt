@@ -96,7 +96,7 @@ func runAccounts(args []string) {
 				if a.Stale && a.Updated != "" {
 					fmt.Print("  Last reading " + a.Updated)
 				}
-				if a.Warning != "" {
+				if a.Warning != "" && !(a.Warning == accounts.SavedLimits && a.Updated != "") {
 					fmt.Print("  ", a.Warning)
 				}
 				fmt.Println()

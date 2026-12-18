@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -98,6 +99,19 @@ type cache struct {
 	Failed  bool   `json:"failed,omitempty"`
 	// Retry: the provider refused a check and asked Takt to wait until then.
 	Retry string `json:"retry,omitempty"`
+}
+
+// SavedLimits warns that the last check failed. A surface that prints the
+// reading's age beside it says the same thing, and shows the age alone.
+const SavedLimits = "Latest usage unavailable. Showing saved limits."
+
+// Thousands writes a whole number with separators: 12,345.
+func Thousands(n int64) string {
+	s := strconv.FormatInt(n, 10)
+	for i := len(s) - 3; i > 0 && s[i-1] != '-'; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }
 
 // due says whether the provider may be asked again at now.
@@ -213,7 +227,7 @@ func (c cache) account(id, name string, now time.Time) Account {
 	if acct.Stale {
 		switch {
 		case c.Failed:
-			acct.Warning = "Latest usage unavailable. Showing saved limits."
+			acct.Warning = SavedLimits
 		case c.Updated == "":
 			acct.Warning = "Last update time unknown."
 		}
@@ -449,7 +463,7 @@ func Record(providerID, id string, b []byte) (Usage, error) {
 func (u Usage) String() string {
 	var meters []string
 	if u.Credits != nil {
-		meters = append(meters, fmt.Sprintf("%d credits left", int64(*u.Credits)))
+		meters = append(meters, Thousands(int64(*u.Credits))+" credits left")
 	}
 	for _, w := range u.Windows {
 		line := fmt.Sprintf("%s %.0f%%", w.Name, w.Used)
