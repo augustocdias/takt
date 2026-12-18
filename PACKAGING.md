@@ -118,7 +118,21 @@ services.takt = {
 };
 ```
 
-`services.takt.wholeMachine.enable` installs it for the whole Mac instead, as `takt setup --whole-machine` does: a hidden `takt` account, `/etc/takt/system.json`, and LaunchDaemons with takt's own labels (`now.takt.worker`, `now.takt.coordinator`) that start at boot with nobody logged in. macOS VMs need a login session, so such a Mac runs Linux container jobs only. Its worker joins as root, like the NixOS one.
+`services.takt.wholeMachine.enable` installs it for the whole Mac instead, as `takt setup --whole-machine` does: a hidden `takt` account, `/etc/takt/system.json`, and LaunchDaemons with takt's own labels (`now.takt.worker`, `now.takt.coordinator`) that start at boot with nobody logged in. macOS VMs need a login session, so such a Mac runs Linux container jobs only. Its worker joins as root, like the NixOS one. `uid` has no default, because macOS's hidden accounts use ids in the same range and differ by release. Pick one that is free as both a user and a group id (`dscl . -list /Users UniqueID`, `dscl . -list /Groups PrimaryGroupID`):
+
+```nix
+system.primaryUser = "alice";
+services.takt = {
+  enable = true;
+  wholeMachine = {
+    enable = true;
+    uid = 394;
+  };
+  worker.enable = true;
+};
+```
+
+`wholeMachine` starts with empty state in `/var/db/takt/state`. It does not move a per-user coordinator's fleet; to keep one, run takt's own installer (`sudo takt setup --whole-machine`), which moves it, before switching to the module.
 
 On either, `services.takt.devcontainer` writes `/etc/takt/devcontainer.json`, the image for projects without one.
 
@@ -128,4 +142,4 @@ A Nix-managed worker joins once by hand, with values from the line `takt join-co
 - macOS with `wholeMachine`, as root: `sudo takt worker join --url URL --pin PIN --token-file FILE`. The join bootstraps the module's `now.takt.worker` daemon.
 - macOS per user, as `system.primaryUser`: `takt worker join --url URL --pin PIN --token-file FILE`. The module sets `TAKT_EXTERNAL_SERVICE` to its agent's label, so the join installs no LaunchAgent of its own and restarts that agent, which also picks up a rejoin. Run it in a shell started after activation, which has that variable; in an older shell the join installs a second agent. The agent runs while the credential exists. On a Mac that already has a per-user install, retire its worker agent before activating the module, so one agent supervises the worker: `launchctl bootout gui/$(id -u)/now.takt.worker` and `rm ~/Library/LaunchAgents/now.takt.worker.plist`. Do the same for `now.takt.coordinator` only when the module runs the coordinator too; its database in `~/Library` stays, and the module's agent uses it. Do not run `takt uninstall` for this: it deletes Takt's state, the coordinator's database included.
 
-To drop a person from `settings.users`, first remove the worker from the fleet (`takt remove NAME`) and check that the coordinator's tunnel key is gone from their `~/.ssh/authorized_keys`: cleanup searches only the people listed at that time. A join also gave each listed person read access to the worker's credential (`<state>/worker.json`) by ACL; remove theirs with `sudo setfacl -x u:NAME <state>/worker.json`. Removing the worker revoked the old credential, so a copy they took no longer works.
+To drop a person from `settings.users` (`wholeMachine.users` on macOS), first remove the worker from the fleet (`takt remove NAME`) and check that the coordinator's tunnel key is gone from their `~/.ssh/authorized_keys`: cleanup searches only the people listed at that time. A join also gave each listed person read access to the worker's credential (`<state>/worker.json`) by ACL; remove theirs with `sudo setfacl -x u:NAME <state>/worker.json` on Linux, or `sudo chmod -a "user:NAME allow read" <state>/worker.json` on macOS (`/bin/chmod`, not GNU chmod). Removing the worker revoked the old credential, so a copy they took no longer works.
