@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"testing"
 
 	"takt.now/takt/internal/model"
 )
@@ -65,14 +67,21 @@ func detect(repoRoot, image, dockerfile string) (*model.Container, error) {
 }
 
 // defaultDevcontainerPaths are the machine's own devcontainers, for projects
-// without an image: the user's first, then the whole machine's. Tests
-// replace it.
+// without an image: the user's first, then the whole machine's (not on
+// Windows). A test binary reads neither, so a developer's own default never
+// changes a test's result; tests of the default replace this.
 var defaultDevcontainerPaths = func() []string {
+	if testing.Testing() {
+		return nil
+	}
 	var out []string
 	if dir, err := os.UserConfigDir(); err == nil {
 		out = append(out, filepath.Join(dir, "takt", "devcontainer.json"))
 	}
-	return append(out, "/etc/takt/devcontainer.json")
+	if runtime.GOOS != "windows" {
+		out = append(out, "/etc/takt/devcontainer.json")
+	}
+	return out
 }
 
 // defaultDevcontainer is the first default devcontainer that exists, or nil.
