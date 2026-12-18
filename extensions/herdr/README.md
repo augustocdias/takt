@@ -94,8 +94,8 @@ The timestamp uses the Core host's local time in Herdr and the browser's
 local time on the web.
 
 Compare Accounts with Omarchy's `shell/plugins/agents/Panel.qml`. Takt
-omits profiles without limit readings. The CLI keeps every profile
-available for management. Herdr supplies the theme and provider icons.
+lists every signed-in profile: one without a limit reading says why on a
+muted line. Herdr supplies the theme and provider icons.
 
 The visible desktop pane checks Fleet every two seconds and Accounts
 every ten. Refreshes never overlap or run over a confirmation. Provider
@@ -136,5 +136,5 @@ retains explicit Claude and Codex profile choices.
 
 A numeric credit balance appears separately from usage meters, even at
 zero. An expired login can still offer **Sign in again** without a meter.
-Other profiles without a reading are hidden. The mod receives balances
+A signed-in profile without a reading keeps its row and says why. The mod receives balances
 and display labels, never provider credentials or instruction file contents.
