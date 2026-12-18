@@ -65,7 +65,7 @@ transfers its contents.
 
 | Agent | Profile directory selected by Takt | Usage source |
 | --- | --- | --- |
-| Claude Code (`claude`) | `CLAUDE_CONFIG_DIR` | Claude status line or Omarchy |
+| Claude Code (`claude`) | `CLAUDE_CONFIG_DIR` | Anthropic's usage endpoint, Claude status line or Omarchy |
 | Codex (`codex`) | `CODEX_HOME` | Codex app-server or Omarchy |
 | Antigravity (`agy`) | Account launcher | `agy usage --json` or Omarchy |
 | Pi (`pi`) | `PI_CODING_AGENT_DIR` | Local usage record |
@@ -132,10 +132,21 @@ Takt reads Omarchy's local display records when available. It can also ask
 the installed [Codex app-server](https://developers.openai.com/codex/app-server/)
 for `account/rateLimits/read` and [Antigravity](https://antigravity.google/docs/cli/reference/)
 for `agy login --status` followed by `agy usage --json` when signed in. These commands can contact their own services under
-their existing sign-ins. No model prompt is sent. Takt does not read OAuth
-token files. It keeps usage samples for five minutes before checking again.
-If a check fails, the last known numbers are marked stale. `refresh` asks
-available CLI sources again and rereads local records.
+their existing sign-ins. No model prompt is sent.
+
+Claude Code has no command that prints an account's limits, so Takt asks
+`api.anthropic.com/api/oauth/usage`, the endpoint Claude Code's own `/usage`
+reads, with the sign-in in the profile's `.credentials.json`. The token goes
+into that request and nowhere else: Takt never saves, logs, refreshes or
+shows it. It is the only sign-in file Takt reads. On a Mac, where Claude Code
+keeps its sign-in in the keychain, Takt reads the status line instead.
+
+Takt asks each provider once a minute while a panel is open. When Anthropic
+refuses a check, Takt waits as long as the answer says (five minutes when it
+names no wait) and keeps showing the last reading, or Omarchy's when that is
+newer. A reading older than five minutes, or one whose check failed, is
+marked stale. `refresh` asks available sources again and rereads local
+records.
 
 Codex reports remaining credits separately from time-based limits. Takt
 shows the balance in whole credits when supplied, including zero. A balance alone never

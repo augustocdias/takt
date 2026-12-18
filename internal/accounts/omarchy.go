@@ -185,6 +185,14 @@ func (s store) omarchy(a agent) (Provider, bool) {
 				break
 			}
 		}
+		// Takt's own answer from Anthropic wins when it is the newer one.
+		var own cache
+		if a.id == "claude" && read(s.omarchyCache(a, profile.ID), &own) == nil && own.clean() && instant(own.Updated).After(instant(c.Updated)) {
+			if own.Plan == "" {
+				own.Plan = c.Plan
+			}
+			c = own
+		}
 		if c.Plan == "" {
 			c.Plan = display(profile.Plan)
 		}

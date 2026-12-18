@@ -1,0 +1,214 @@
+package accounts
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"takt.now/takt/internal/filelock"
+)
+
+// Claude Code has no command that prints an account's limits, so Takt asks
+// the endpoint Claude Code's own /usage reads, with the sign-in Claude Code
+// keeps in the profile's folder. The token goes into that one request's
+// header and nowhere else: never into the cache, a log or the panel. Takt
+// never refreshes a sign-in: an expired one waits for Claude Code to run.
+var claudeUsageURL = "https://api.anthropic.com/api/oauth/usage"
+
+// Anthropic refuses frequent checks. A refusal without its own wait keeps
+// Takt away this long.
+const claudeBackoff = 5 * time.Minute
+
+// limited is a check Takt could not make: the provider asked it to come back
+// after a wait, or there is no sign-in here to ask with (a Mac keeps Claude's
+// in its keychain). The saved reading still describes the account.
+type limited struct{ after time.Duration }
+
+func (limited) Error() string { return "usage could not be checked" }
+
+var claudeTier = regexp.MustCompile(`(?i)max_(\d+)x`)
+
+func claudeLimits(ctx context.Context, home string) (Usage, error) {
+	var login struct {
+		OAuth struct {
+			Token   string `json:"accessToken"`
+			Expires int64  `json:"expiresAt"`
+			Plan    string `json:"subscriptionType"`
+			Tier    string `json:"rateLimitTier"`
+		} `json:"claudeAiOauth"`
+	}
+	// A Mac keeps the sign-in in its keychain, which Takt doesn't open.
+	file, err := os.Open(filepath.Join(home, ".credentials.json"))
+	if err != nil {
+		return Usage{}, limited{}
+	}
+	err = json.NewDecoder(io.LimitReader(file, 1<<16)).Decode(&login)
+	file.Close()
+	token := login.OAuth.Token
+	if err != nil || token == "" || strings.ContainsAny(token, "\r\n") {
+		return Usage{}, limited{}
+	}
+	// Claude Code renews this the next time it runs.
+	if login.OAuth.Expires > 0 && !time.UnixMilli(login.OAuth.Expires).After(time.Now()) {
+		return Usage{}, limited{}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, claudeUsageURL, nil)
+	if err != nil {
+		return Usage{}, unavailable
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("anthropic-beta", "oauth-2025-04-20")
+	req.Header.Set("Accept", "application/json")
+	client := http.Client{Timeout: 6 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	if err != nil {
+		return Usage{}, unavailable
+	}
+	defer res.Body.Close()
+	if res.StatusCode == http.StatusTooManyRequests {
+		wait := claudeBackoff
+		if seconds, err := strconv.Atoi(res.Header.Get("Retry-After")); err == nil && seconds > 0 {
+			wait = min(max(time.Duration(seconds)*time.Second, time.Minute), time.Hour)
+		}
+		return Usage{}, limited{wait}
+	}
+	if res.StatusCode != http.StatusOK {
+		return Usage{}, unavailable
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil {
+		return Usage{}, unavailable
+	}
+	u, err := claudeUsage(body)
+	if err != nil {
+		return Usage{}, err
+	}
+	u.Plan = strings.ToUpper(login.OAuth.Plan[:min(1, len(login.OAuth.Plan))]) + login.OAuth.Plan[min(1, len(login.OAuth.Plan)):]
+	if m := claudeTier.FindStringSubmatch(login.OAuth.Tier); m != nil {
+		u.Plan = "Max " + m[1] + "x"
+	}
+	return u, nil
+}
+
+// claudeUsage reads the windows out of the endpoint's answer: the session
+// and weekly ones every account has, and the ones a single model draws from.
+func claudeUsage(body []byte) (Usage, error) {
+	type window struct {
+		Used  *float64 `json:"utilization"`
+		Reset string   `json:"resets_at"`
+	}
+	var answer struct {
+		Session *window `json:"five_hour"`
+		Weekly  *window `json:"seven_day"`
+		Limits  []struct {
+			Kind    string   `json:"kind"`
+			Percent *float64 `json:"percent"`
+			Reset   string   `json:"resets_at"`
+			Scope   *struct {
+				Model *struct {
+					ID   string `json:"id"`
+					Name string `json:"display_name"`
+				} `json:"model"`
+			} `json:"scope"`
+		} `json:"limits"`
+	}
+	if json.Unmarshal(body, &answer) != nil {
+		return Usage{}, unavailable
+	}
+	var u Usage
+	add := func(name string, used *float64, reset string) {
+		if used == nil || *used < 0 || display(name) == "" {
+			return
+		}
+		for _, w := range u.Windows {
+			if w.Name == name {
+				return
+			}
+		}
+		u.Windows = append(u.Windows, Window{name, min(*used, 100), stamp(instant(reset))})
+	}
+	if answer.Session != nil {
+		add("Session (5-hour)", answer.Session.Used, answer.Session.Reset)
+	}
+	if answer.Weekly != nil {
+		add("Weekly (7-day)", answer.Weekly.Used, answer.Weekly.Reset)
+	}
+	for _, l := range answer.Limits {
+		if l.Scope == nil || l.Scope.Model == nil {
+			continue
+		}
+		model := l.Scope.Model.Name
+		if model == "" {
+			model = l.Scope.Model.ID
+		}
+		span := ""
+		switch kind := strings.ToLower(l.Kind); {
+		case strings.Contains(kind, "month"):
+			span = " Monthly"
+		case strings.Contains(kind, "week"), strings.Contains(kind, "day"):
+			span = " Weekly"
+		case strings.Contains(kind, "hour"), strings.Contains(kind, "session"):
+			span = " Session"
+		}
+		add(strings.TrimSpace(model)+span, l.Percent, l.Reset)
+	}
+	if !u.clean() {
+		return Usage{}, fmt.Errorf("%w: no limits in Claude's answer", unavailable)
+	}
+	return u, nil
+}
+
+// Omarchy can hold several Claude sign-ins and moves them between folders.
+// Takt asks Anthropic about each from the folder Omarchy keeps it in, and
+// saves the answer beside its own readings, so the panel is as current here
+// as anywhere else. Omarchy's own record is still read: it is the reading
+// shown while Anthropic turns Takt away.
+func (s store) omarchyCache(a agent, id string) string {
+	return filepath.Join(s.dir(a), "usage-omarchy-"+id+".json")
+}
+
+func (s store) refreshOmarchyClaude(ctx context.Context, a agent, force bool) {
+	reg, ok := s.omarchyProfiles(a)
+	if a.id != "claude" || !ok || os.MkdirAll(s.dir(a), 0700) != nil {
+		return
+	}
+	for _, p := range reg.Accounts {
+		home := p.Home
+		switch {
+		case p.ID == reg.Seated:
+			home = s.homeFor(a, profile{})
+		case p.Primary:
+			home = filepath.Join(s.state, "accounts", "claude", ".primary")
+		}
+		path := s.omarchyCache(a, p.ID)
+		var c cache
+		_ = read(path, &c)
+		if !filepath.IsAbs(home) || !c.due(time.Now(), force) {
+			continue
+		}
+		unlock, ok := filelock.TryLock(path + ".lock")
+		if !ok {
+			continue
+		}
+		c = cache{}
+		_ = read(path, &c)
+		if c.due(time.Now(), force) {
+			probe, cancel := context.WithTimeout(ctx, 8*time.Second)
+			v, err := claudeLimits(probe, home)
+			cancel()
+			c.checked(v, err, time.Now())
+			if ctx.Err() == nil {
+				_ = write(path, c)
+			}
+		}
+		unlock()
+	}
+}

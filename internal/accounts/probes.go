@@ -19,7 +19,9 @@ import (
 
 // Usage probes run the agent's own account commands outside the checkout.
 // They don't read login databases or OAuth tokens, invoke a model, pass an
-// agent prompt, or leave subprocess responses in the panel's logs.
+// agent prompt, or leave subprocess responses in the panel's logs. Claude
+// Code is the exception: it has no such command, so its probe reads the
+// profile's own sign-in and asks Anthropic (claude.go).
 var unavailable = errors.New("usage unavailable")
 
 func cli(ctx context.Context, s store, a agent, p profile, args ...string) (*exec.Cmd, error) {
@@ -56,6 +58,11 @@ func (s store) probe(ctx context.Context, a agent, p profile) (Usage, error) {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	switch a.id {
+	case "claude":
+		if p.Bin != "" {
+			return Usage{}, unavailable
+		}
+		return claudeLimits(ctx, s.homeFor(a, p))
 	case "codex":
 		// Avoid starting app-server (and its plugin sync) just because a
 		// binary exists on PATH. Only check for the existence of the native

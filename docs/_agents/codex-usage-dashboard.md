@@ -44,8 +44,8 @@ private because it can contain profile names and timestamps.
 ## Why is my usage missing or out of date?
 
 Takt can ask the installed Codex app-server for the rate limits of the
-signed-in profile. The check sends no model prompt. Takt caches readings
-for five minutes and marks the last reading stale if a check fails.
+signed-in profile. The check sends no model prompt. Takt asks once a
+minute and marks the last reading stale if a check fails.
 
 1. Open Codex on the same host and confirm which account is signed in.
 2. Run `takt accounts refresh` there. If you use Herdr Core, the host may be your desktop even while you work on a laptop.

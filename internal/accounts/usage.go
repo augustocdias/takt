@@ -17,7 +17,13 @@ import (
 	"takt.now/takt/internal/filelock"
 )
 
-const freshness = 5 * time.Minute
+// A reading older than freshness is shown as old and never decides an
+// automatic switch. probeEvery is how often Takt asks a provider it can ask,
+// so a reading it keeps up is always well inside freshness.
+const (
+	freshness  = 5 * time.Minute
+	probeEvery = time.Minute
+)
 
 // Only short display fields can reach a remote client. Values elsewhere in
 // provider output, including authentication errors, stay out of both cache
@@ -90,6 +96,37 @@ type cache struct {
 	Usage
 	Checked string `json:"checked"`
 	Failed  bool   `json:"failed,omitempty"`
+	// Retry: the provider refused a check and asked Takt to wait until then.
+	Retry string `json:"retry,omitempty"`
+}
+
+// due says whether the provider may be asked again at now.
+func (c cache) due(now time.Time, force bool) bool {
+	if now.Before(instant(c.Retry)) {
+		return false
+	}
+	age := now.Sub(instant(c.Checked))
+	return force || age < 0 || age >= probeEvery
+}
+
+// checked records a probe's answer in the cache at now.
+func (c *cache) checked(v Usage, err error, now time.Time) {
+	c.Checked = stamp(now)
+	c.Retry = ""
+	var wait limited
+	if errors.As(err, &wait) {
+		// The saved reading stands; it turns old by its own age.
+		if wait.after > 0 {
+			c.Retry = stamp(now.Add(wait.after))
+		}
+		return
+	}
+	c.Failed = err != nil || !v.clean()
+	if !c.Failed {
+		c.expired = false
+		v.Updated = c.Checked
+		c.Usage = v
+	}
 }
 
 func (s store) cachePath(a agent, id string) string {
@@ -129,9 +166,8 @@ func (s store) collect(ctx context.Context, a agent, p profile, force bool) Acco
 			}
 		}
 	}
-	canProbe := a.id == "grok" || a.id == "codex" || a.id == "agy"
-	age := now.Sub(instant(c.Checked))
-	if canProbe && (force || age < 0 || age >= freshness) {
+	canProbe := a.id == "grok" || a.id == "codex" || a.id == "agy" || a.id == "claude"
+	if canProbe && c.due(now, force) {
 		path := s.cachePath(a, p.ID)
 		if os.MkdirAll(s.dir(a), 0700) == nil {
 			if unlock, ok := filelock.TryLock(path + ".lock"); ok {
@@ -139,16 +175,10 @@ func (s store) collect(ctx context.Context, a agent, p profile, force bool) Acco
 				if newer := s.cached(a, p.ID); instant(newer.Checked).After(instant(c.Checked)) {
 					c = newer
 				}
-				if force || time.Since(instant(c.Checked)) >= freshness {
+				if c.due(time.Now(), force) {
 					v, err := s.probe(ctx, a, p)
 					now = time.Now()
-					c.Checked = stamp(now)
-					c.Failed = err != nil || !v.clean()
-					if !c.Failed {
-						c.expired = false
-						v.Updated = c.Checked
-						c.Usage = v
-					}
+					c.checked(v, err, now)
 					if ctx.Err() == nil {
 						_ = s.saveUsage(a, p, c)
 					}
@@ -337,6 +367,7 @@ func List(ctx context.Context, refresh bool) (Snapshot, error) {
 	for i, a := range agents {
 		group.Go(func() {
 			if _, ok := s.omarchyProfiles(a); ok {
+				s.refreshOmarchyClaude(ctx, a, refresh)
 				views[i], failures[i] = s.autoOmarchy(a)
 				return
 			}
