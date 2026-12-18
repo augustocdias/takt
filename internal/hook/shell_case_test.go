@@ -15,12 +15,12 @@ esac`
 
 	src = `case "$name" in
   (chromium|chrome) case "$mode" in
-    test) npm test ;;
+    test) cargo test ;;
     *) : ;;
   esac ;;
 esac`
 	got := Check(src, nil)
-	if got == nil || got.Run != "npm test" {
+	if got == nil || got.Run != "cargo test" {
 		t.Fatalf("real command inside a nested case: %+v", got)
 	}
 }

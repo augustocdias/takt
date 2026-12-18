@@ -471,27 +471,6 @@ const (
 	kindEmulator  = "an emulator"
 )
 
-// buildTargets are make and just targets that build or test.
-var buildTargets = map[string]bool{"all": true, "build": true, "test": true, "tests": true, "check": true, "ci": true,
-	"e2e": true, "spec": true, "specs": true, "system": true, "bench": true, "release": true, "docker": true, "integration": true}
-
-// scriptKind is what a package.json script with this name starts.
-func scriptKind(s string) string {
-	switch {
-	case s == "test" || s == "t" || s == "tst" || strings.HasPrefix(s, "test:") || strings.HasPrefix(s, "test-") || strings.HasPrefix(s, "e2e") || strings.HasPrefix(s, "cy:") || strings.HasPrefix(s, "playwright"):
-		return kindTest
-	case s == "build" || strings.HasPrefix(s, "build:") || strings.HasPrefix(s, "build-"):
-		return kindBuild
-	case s == "dev" || s == "start" || s == "serve" || s == "preview" || s == "storybook" || strings.HasPrefix(s, "dev:"):
-		return kindServer
-	case s == "eval" || s == "evals" || strings.HasPrefix(s, "eval:"):
-		return kindEval
-	case s == "render" || strings.HasPrefix(s, "render:"):
-		return kindRender
-	}
-	return ""
-}
-
 // classify says what prog with args starts, and a short name for it; ""
 // when it is light.
 func classify(prog string, args []string) (kind, what string) {
@@ -552,35 +531,8 @@ func classify(prog string, args []string) (kind, what string) {
 				return tests()
 			}
 		}
-		switch sub {
-		case "test":
+		if sub == "test" {
 			return tests()
-		case "run":
-			if k := scriptKind(first(args[1:])); k != "" {
-				return k, prog + " run " + first(args[1:])
-			}
-		}
-		if prog == "bun" {
-			if k := scriptKind(sub); k != "" {
-				return k, prog + " " + sub
-			}
-		}
-	case "npm":
-		switch sub {
-		case "test", "t", "tst", "start":
-			return scriptKind(sub), "npm " + sub
-		case "run", "run-script":
-			if s := first(args[1:]); scriptKind(s) != "" {
-				return scriptKind(s), "npm run " + s
-			}
-		}
-	case "yarn", "pnpm":
-		s := sub
-		if s == "run" {
-			s = first(args[1:])
-		}
-		if k := scriptKind(s); k != "" {
-			return k, prog + " " + s
 		}
 	case "vitest":
 		if sub == "" || sub == "run" || sub == "watch" || strings.Contains(sub, "/") || strings.Contains(sub, ".") {
@@ -649,49 +601,7 @@ func classify(prog string, args []string) (kind, what string) {
 				return kindServer, "artisan serve"
 			}
 		}
-	case "make", "gmake", "just":
-		target := ""
-		for i := 0; i < len(args); i++ {
-			a := args[i]
-			switch {
-			case a == "-C" || a == "-f" || a == "-I" || a == "-o" || a == "-W" || a == "--justfile" || a == "--working-directory" || a == "-d":
-				i++
-			case a == "-j" && i+1 < len(args) && isNumber(args[i+1]):
-				i++
-			case a == "-n" || a == "--dry-run" || a == "--just-print" || a == "-q" || a == "--question" || a == "-l" || a == "--list" || a == "--summary" || a == "--show" || a == "-s" && prog == "just":
-				return "", "" // only says what it would do
-			case strings.HasPrefix(a, "-") || assignment.MatchString(a):
-			default:
-				if target == "" {
-					target = a
-				}
-			}
-		}
-		if target == "" || buildTargets[target] || strings.HasPrefix(target, "test") || strings.HasPrefix(target, "build") {
-			if target == "" {
-				return kindBuild, prog
-			}
-			return kindBuild, prog + " " + target
-		}
 	case "gradle", "gradlew", "mvn", "mvnw", "sbt", "bazel", "bazelisk", "buck2", "ninja", "xcodebuild", "nix-build", "meson", "scons":
-		if prog == "xcodebuild" {
-			for _, a := range args {
-				if a == "-list" || a == "-showsdks" || a == "-showBuildSettings" || a == "-showdestinations" {
-					return "", ""
-				}
-			}
-		}
-		if prog == "gradle" || prog == "gradlew" {
-			if sub == "tasks" || sub == "--stop" || sub == "projects" || sub == "dependencies" {
-				return "", ""
-			}
-		}
-		if (prog == "bazel" || prog == "bazelisk" || prog == "buck2") && sub != "build" && sub != "test" && sub != "run" && sub != "coverage" {
-			return "", ""
-		}
-		if prog == "meson" && sub != "compile" && sub != "test" {
-			return "", ""
-		}
 		if sub == "test" || strings.Contains(sub, "test") {
 			return tests()
 		}
@@ -846,18 +756,6 @@ func shellSyntaxCheck(w []string, i int) bool {
 		}
 	}
 	return false
-}
-
-func isNumber(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, c := range s {
-		if c < '0' || c > '9' {
-			return false
-		}
-	}
-	return true
 }
 
 // testName names a test job after the first file it runs, else the runner.

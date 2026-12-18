@@ -50,8 +50,8 @@ func TestRewriteInPlace(t *testing.T) {
 			`nohup takt run --name "p: rails server" --from-hook command -- bin/rails server -p 3001 > log/server.log 2>&1 &`},
 		{`xcodebuild -scheme App test`,
 			`takt run --name "p: xcodebuild App" --feature darwin --from-hook command -- xcodebuild -scheme App test`},
-		{`TOKEN=$(cat .token) npm test`,
-			`TOKEN=$(cat .token) takt run --name "p: npm test" --env TOKEN --from-hook command -- npm test`},
+		{`TOKEN=$(cat .token) cargo test`,
+			`TOKEN=$(cat .token) takt run --name "p: cargo test" --env TOKEN --from-hook command -- cargo test`},
 		// Updating snapshots writes into the checkout: --here.
 		{`npx jest -u`, `takt run --name "p: jest" --here --from-hook command -- npx jest -u`},
 		{`UPDATE_SNAPSHOTS=1 go test ./...`, `UPDATE_SNAPSHOTS=1 takt run --name "p: go test" --here --env UPDATE_SNAPSHOTS --from-hook command -- go test ./...`},

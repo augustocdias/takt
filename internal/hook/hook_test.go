@@ -33,8 +33,6 @@ func TestCheckTable(t *testing.T) {
 		{cmd: `go test -v -run TestX ./internal/hook`, kind: kindTest},
 		{cmd: `python -m pytest tests/test_api.py -x`, kind: kindTest},
 		{cmd: `uv run pytest`, kind: kindTest},
-		{cmd: `npm test`, kind: kindTest},
-		{cmd: `pnpm run test:unit`, kind: kindTest},
 		{cmd: `npx -y playwright test e2e/login.spec.ts`, kind: kindTest},
 		{cmd: `timeout 600 bin/rails test`, kind: kindTest},
 		{cmd: `op-cache run --env-file .env -- bin/rails test test/models`, kind: kindTest},
@@ -50,13 +48,10 @@ func TestCheckTable(t *testing.T) {
 		{cmd: `podman run --rm -it alpine sh`, kind: kindContainer},
 		{cmd: `xcodebuild -scheme App test`, kind: kindBuild},
 		{cmd: `./gradlew assembleDebug`, kind: kindBuild},
-		{cmd: `make -j8`, kind: kindBuild},
-		{cmd: `make test`, kind: kindBuild},
 		{cmd: `chromium --headless --screenshot=out.png http://localhost:3000`, kind: kindBrowser},
 		{cmd: `xvfb-run -a npx playwright screenshot http://x out.png`, kind: kindBrowser},
 		{cmd: `bin/dev`, kind: kindServer},
 		{cmd: `nohup bin/rails server -p 3001 > log/server.log 2>&1 &`, kind: kindServer, run: `bin/rails server -p 3001`},
-		{cmd: `npm run dev`, kind: kindServer},
 		{cmd: `npx hyperframes render --output out.mp4`, kind: kindRender},
 		{cmd: `promptfoo eval -c evals.yaml`, kind: kindEval},
 		{cmd: `FOO=1 env BAR=2 sudo -u me nice -n 5 cargo test`, kind: kindTest, run: `env BAR=2 sudo -u me nice -n 5 cargo test`},
@@ -333,6 +328,25 @@ func TestMoveProjectCommands(t *testing.T) {
 	for _, cmd := range []string{"bin/ci --help", "takt run -- bin/ci", "bin/city"} {
 		if f, _, _, _ := deniedCommand(cmd, dir); f != nil {
 			t.Errorf("%s: %+v", cmd, f)
+		}
+	}
+}
+
+// A task runner's target or a package script is the project's own name for
+// its work: the hook doesn't guess what it runs. A project that wants one
+// moved names it under move: in takt.yml.
+func TestTaskRunnersMoveOnlyWhenListed(t *testing.T) {
+	cmds := []string{"make test", "make", "just ci", "npm test", "npm run e2e", "yarn build", "bun run dev"}
+	plain := gitRepo(t, "plain", map[string]string{"takt.yml": "hook: deny\n"})
+	for _, cmd := range cmds {
+		if f, _, _, _ := deniedCommand(cmd, plain); f != nil {
+			t.Errorf("%s: moved without move: (%+v)", cmd, f)
+		}
+	}
+	listed := gitRepo(t, "listed", map[string]string{"takt.yml": "move: [" + strings.Join(cmds, ", ") + "]\nhook: deny\n"})
+	for _, cmd := range cmds {
+		if f, _, _, _ := deniedCommand(cmd, listed); f == nil || f.Run != cmd {
+			t.Errorf("%s: not moved with move: (%+v)", cmd, f)
 		}
 	}
 }

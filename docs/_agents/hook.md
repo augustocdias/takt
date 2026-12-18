@@ -64,10 +64,10 @@ It is a `PreToolUse` hook on the shell tool, `takt hook pre-tool`. In Claude Cod
 
 | Moved into a Takt job | Runs as usual |
 | :--- | :--- |
-| Test runners, even for one file: `bin/rails test`, `rspec`, `cargo test`, `go test`, `pytest`, `npm test`, `vitest`, `playwright test`, `xcodebuild` | `git`, `gh`, `grep`, `cat`, `sed`, `ls` and other reading and searching |
-| Builds: `cargo build`/`check`/`clippy`/`run`, `make` (no target, or `test`, `build`, `check`, `all`, `ci`...), Gradle, Maven, Bazel, `swift build`, `npm run build` | `go build`, `go vet`, `go run`, `gofmt`, `cargo fmt` |
+| Test runners, even for one file: `bin/rails test`, `rspec`, `cargo test`, `go test`, `pytest`, `vitest`, `playwright test`, `xcodebuild` | `git`, `gh`, `grep`, `cat`, `sed`, `ls` and other reading and searching |
+| Builds: `cargo build`/`check`/`clippy`/`run`, Gradle, Maven, Bazel, `swift build` | `go build`, `go vet`, `go run`, `gofmt`, `cargo fmt` |
 | Containers: `docker`/`podman` `build`, `run`, `compose up` | `docker ps`, `docker exec`, `docker logs` |
-| Browsers (`chromium`, `playwright`, `cypress`), servers (`bin/dev`, `rails server`, `npm run dev`), databases, emulators | Linters and formatters on files: `rubocop`, `eslint`, `ruff` |
+| Browsers (`chromium`, `playwright`, `cypress`), servers (`bin/dev`, `rails server`, `vite`), databases, emulators | Linters and formatters on files: `rubocop`, `eslint`, `ruff` |
 | Renders (`hyperframes render`, `blender -b`) and evals (`promptfoo eval`) | `npm ci`, `ffprobe`, `--help` and `--version` of anything, and listings that run nothing (`rake -T`, `bin/rails -T`, `playwright test --list`) |
 | | Anything already through Takt: `takt run ...`, `takt wait` |
 
@@ -81,6 +81,8 @@ What carries over into the job:
 | A run that writes back into the checkout: `jest -u`, `--update-snapshots`, `-update`, `cargo insta`, `UPDATE_SNAPSHOTS=1` | Runs `--here`, in the checkout itself |
 
 The hook looks through `&&`, pipes, `bash -c '...'`, heredocs, `bundle exec`, `npx`, `uv run`, `timeout`, `nohup`, `setsid` and the like.
+
+It judges a command by the program it starts, never by a task-runner target or a package script's name: `make test`, `just ci`, `npm test` and `npm run e2e` run as usual. A project names its own wrappers and targets under [`move`]({{ '/takt-yml/#project-commands-that-need-a-job' | relative_url }}) in `takt.yml`, and the hook moves those.
 
 It also reads the local scripts a command runs, up to 64 KB: a shell script by the same rules, and a `node` or `python3` script as a browser when it launches one through Playwright, Puppeteer or Selenium. A script that sends its work to Takt itself runs as usual.
 
