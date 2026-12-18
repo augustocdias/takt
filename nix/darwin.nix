@@ -106,7 +106,7 @@ in {
       source = (pkgs.formats.json {}).generate "takt-devcontainer.json" cfg.devcontainer;
     };
     # A join stores the credential and restarts this module's agent (its nix-darwin label) instead of installing its own.
-    environment.variables = mkIf cfg.worker.enable {TAKT_EXTERNAL_SERVICE = "org.nixos.takt-worker";};
+    environment.variables = mkIf cfg.worker.enable {TAKT_EXTERNAL_SERVICE = config.launchd.user.agents.takt-worker.serviceConfig.Label;};
     launchd.user.agents = lib.mkMerge [
       (mkIf cfg.coordinator.enable {
         takt-coordinator = agent "coordinator" [pkgs.git] {
