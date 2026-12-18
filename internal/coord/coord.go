@@ -698,7 +698,7 @@ func (c *Coordinator) CheckAgain(name string) (model.MachineStatus, error) {
 	return model.MachineStatus{}, fmt.Errorf("no machine named %q", name)
 }
 
-// Submit registers a job, handling supersede and in-flight dedupe.
+// Submit registers a job, handling in-flight dedupe.
 func (c *Coordinator) Submit(j model.Job) (model.Job, error) {
 	now := time.Now()
 	if j.ID == "" {
@@ -790,15 +790,10 @@ func (c *Coordinator) Submit(j model.Job) (model.Job, error) {
 	active, _ := c.store.ListJobsByStates(model.StateQueued, model.StateRunning)
 
 	if localOnly {
-		// Neither supersede nor attach to another submitter's jobs.
+		// Never attach to another submitter's jobs.
 		active = slices.DeleteFunc(active, func(other model.Job) bool { return other.Submitter != j.Submitter })
 	}
-	// 1. Supersede older jobs with the same supersede key.
-	for _, act := range sched.SupersedeTargets(j, active) {
-		c.cancelLocked(act.JobID, act.Reason, "superseded")
-	}
-
-	// 2. Check in-flight deduplication.
+	// Check in-flight deduplication.
 	if dup, ok := sched.FindInFlightDuplicate(j, active); ok {
 		j.AttachedTo = dup.ID
 		j.State = dup.State

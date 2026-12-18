@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS jobs (
 	state TEXT NOT NULL,
 	priority INTEGER NOT NULL,
 	group_id TEXT NOT NULL DEFAULT '',
-	supersede_key TEXT NOT NULL DEFAULT '',
+	supersede_key TEXT NOT NULL DEFAULT '', -- unused since --supersede went; kept so an older takt can still write jobs
 	dedupe_key TEXT NOT NULL DEFAULT '',
 	machine TEXT NOT NULL DEFAULT '',
 	created_at INTEGER NOT NULL,
@@ -337,13 +337,12 @@ func (s *Store) SaveJob(j model.Job) error {
 		ended = j.EndedAt.Unix()
 	}
 	_, err = s.db.Exec(
-		`INSERT INTO jobs(id, state, priority, group_id, supersede_key, dedupe_key, machine, created_at, ended_at, data)
-		 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO jobs(id, state, priority, group_id, dedupe_key, machine, created_at, ended_at, data)
+		 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET
-		   state=excluded.state, priority=excluded.priority, group_id=excluded.group_id,
-		   supersede_key=excluded.supersede_key, dedupe_key=excluded.dedupe_key,
+		   state=excluded.state, priority=excluded.priority, group_id=excluded.group_id, dedupe_key=excluded.dedupe_key,
 		   machine=excluded.machine, ended_at=excluded.ended_at, data=excluded.data`,
-		j.ID, string(j.State), int(j.Priority), j.GroupID, j.SupersedeKey, j.DedupeKey,
+		j.ID, string(j.State), int(j.Priority), j.GroupID, j.DedupeKey,
 		j.Machine, j.CreatedAt.Unix(), ended, string(raw),
 	)
 	return err

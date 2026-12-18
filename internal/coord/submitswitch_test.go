@@ -49,7 +49,6 @@ func TestSubmitOffKeepsAMachinesCommandsToItself(t *testing.T) {
 		t.Fatalf("the job doesn't say which machine submitted it: %q", first.Submitter)
 	}
 	other := fleetJob
-	other.SupersedeKey = "shared"
 	theirs, err := c.Submit(other) // from the coordinator's own machine
 	if err != nil {
 		t.Fatal(err)

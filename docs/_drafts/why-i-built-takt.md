@@ -43,4 +43,4 @@ Takt puts one small scheduler in front of the machines you already own:
 - **Place by needs, never by machine.** A job says what it needs; Takt runs it in the project's own image on the machine with the most room.
 - **Reserve cores and RAM, plus a live `MemAvailable`/PSI floor.** No two jobs race for the same idle box, and non-Takt processes (desktop, Postgres, agents) stay safe.
 - **Priority classes (`P0` to `P3`).** Shipping work goes ahead of an agent checking itself.
-- **Stop waste early.** Shared `group_id` with `fail_fast` cancels sibling jobs across machines immediately; `supersede_key` cancels stale runs; identical in-flight jobs merge into one run.
+- **Stop waste early.** Shared `group_id` with `fail_fast` cancels sibling jobs across machines immediately; identical in-flight jobs merge into one run.

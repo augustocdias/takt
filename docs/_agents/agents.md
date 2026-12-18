@@ -200,7 +200,6 @@ A project's jobs run on any machine only when it has an image: a `.devcontainer/
   takt wait "$UNIT" & takt wait "$LINT" & wait
   ```
 
-- **Supersede.** A newer job with the same `--supersede` key cancels the older one, queued or running.
 - **Sizing feedback.** The result line says what the job used against what it asked, with a hint when it asked for far too much. Leave the size out and Takt sizes the job from its history. `--cores` only tells the job's tools how many workers to start (`TAKT_CORES`): on Linux a job runs on every core.
 - **Artifacts.** `--artifact <path, glob or folder>` copies files back to the working directory when the job ends, passed or failed. A failed job also brings back up to 10 screenshots its log names under `tmp/screenshots/` or `tmp/capybara/`.
 - **Execution environment.** The CLI, `takt wait --json` and MCP results identify the selected environment after placement. For example, `execution` can say `container from .devcontainer/devcontainer.json` or `native macOS`. Read the original error in that context. Fix project dependencies in the image. Ask the owner about missing host tools or VM downloads before changing the machine.

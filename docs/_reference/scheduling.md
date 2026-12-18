@@ -185,7 +185,6 @@ Cores work the same way, with one more rule: since CPU is a weight, a job that u
 ## Not wasting work
 
 - **Fail-fast groups.** When a job in a `--group` fails, the group's other jobs are cancelled on every machine.
-- **Supersede.** A newer job with the same `--supersede` key cancels the older one.
 - **In-flight deduplication.** An identical job already queued or running is joined instead of run twice: the same snapshot (uncommitted and untracked files included), command, subdirectory, features, environment, artifact patterns and `--with` snapshots. The joined job names the run it joined, gets its result, and gets its artifacts in its own checkout. If that run is cancelled, it runs on its own. `--no-cache` opts out.
 
 `takt status` reports wasted machine-hours by cause, and submit-to-result latency at p50 and p90.
@@ -200,7 +199,7 @@ Cores work the same way, with one more rule: since CPU is a weight, a job that u
 | [Slurm](https://slurm.schedmd.com/priority_multifactor.html) | multi-resource accounting, priority classes | backfill, fair-share trees |
 | [Sparrow](https://cs.stanford.edu/~matei/papers/2013/sosp_sparrow.pdf) | late binding | random probing |
 | [Bazel remote execution](https://github.com/bazelbuild/remote-apis) | in-flight deduplication | hermetic action caching |
-| [Zuul](https://zuul-ci.org/docs/zuul/latest/gating.html), merge queues | fail-fast groups, supersede | rebasing inside the scheduler |
+| [Zuul](https://zuul-ci.org/docs/zuul/latest/gating.html), merge queues | fail-fast groups | rebasing inside the scheduler |
 
 ## Reproducing the scheduler benchmarks
 

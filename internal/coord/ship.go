@@ -18,6 +18,9 @@ import (
 type SubmitRequest struct {
 	model.Job
 	SealedSecrets map[string]string `json:"sealed_secrets,omitempty"`
+	// SupersedeKey is what a takt from before --supersede was removed may
+	// still send. Accepted so the submit isn't refused, and ignored.
+	SupersedeKey string `json:"supersede_key,omitempty"`
 }
 
 // shipBundle sends the worker a git bundle of j's snapshot (and the default

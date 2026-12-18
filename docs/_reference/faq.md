@@ -23,7 +23,7 @@ Nomad and Takt have a similar shape: a coordinator, a worker on each machine, co
 - **Sessions come first.** Jobs run inside limits the system enforces, so they can't take the memory your session needs; on Linux, sessions also get a guaranteed floor, and under pressure jobs go back to the queue or are stopped first. Nomad assumes the machine is its own.
 - **Machines that sleep.** Takt sleeps idle machines and wakes them for work. To Nomad, a sleeping machine is a lost node.
 - **Macs and Windows.** Automatic jobs run in offline MXC sandboxes or fresh VMs.
-- **Agent semantics.** Shipping uncommitted changes, MCP, groups that fail fast, supersede keys and in-flight deduplication are built in.
+- **Agent semantics.** Shipping uncommitted changes, MCP, groups that fail fast and in-flight deduplication are built in.
 - **Licence.** Nomad moved to the Business Source License in 2023. Takt is AGPL-3.0.
 
 ## What does the AGPL mean for me?

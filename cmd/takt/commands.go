@@ -12,10 +12,10 @@ import (
 // its help and the CLI reference list them.
 
 type runOptions struct {
-	isolation, priority, mem, features, name, cwd, group, supersede, canary, fromHook, machine *string
-	cores, gpuMem, timeout                                                                     *int
-	here, noCache, detach, asJSON, quiet                                                       *bool
-	artifacts, env, with                                                                       stringListFlag
+	isolation, priority, mem, features, name, cwd, group, canary, fromHook, machine *string
+	cores, gpuMem, timeout                                                          *int
+	here, noCache, detach, asJSON, quiet                                            *bool
+	artifacts, env, with                                                            stringListFlag
 }
 
 func defineRunFlags(fs *flag.FlagSet) *runOptions {
@@ -35,7 +35,6 @@ func defineRunFlags(fs *flag.FlagSet) *runOptions {
 	fs.Var(&o.env, "env", "Pass NAME, or NAME=VALUE, to the job. Repeatable. Secrets go in takt.yml")
 	fs.Var(&o.artifacts, "artifact", "Copy a file, folder or glob back after the job, passed or failed. Repeatable. A failed job also brings back up to 10 screenshots its log names under tmp/screenshots/ or tmp/capybara/")
 	o.group = fs.String("group", "", "Share a group ID with related jobs: when one fails, Takt cancels the others")
-	o.supersede = fs.String("supersede", "", "Cancel older queued or running jobs with this key")
 	o.noCache = fs.Bool("no-cache", false, "Run afresh: join no identical running job, and run a project's Windows setup again even if it failed")
 	o.detach = fs.Bool("detach", false, "Queue it, print its ID and state on stdout, and return")
 	o.asJSON = fs.Bool("json", false, "With --detach: print the job as JSON instead")
@@ -251,7 +250,7 @@ var commands = []*command{
 			{"What the job needs", []string{"name NAME", "mem SIZE", "cores N", "gpu-mem MB", "feature LIST", "isolation MODE", "priority CLASS", "timeout SECONDS"}},
 			{"Where it runs", []string{"here", "machine NAME", "cwd DIR", "with DIR"}},
 			{"What it takes and brings back", []string{"env NAME[=VALUE]", "artifact PATH"}},
-			{"Alongside other jobs", []string{"group ID", "supersede KEY", "no-cache"}},
+			{"Alongside other jobs", []string{"group ID", "no-cache"}},
 			{"Waiting", []string{"detach", "json", "q"}},
 		},
 		internal: []string{"canary", "from-hook"},

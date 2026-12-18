@@ -869,26 +869,6 @@ func GroupFailFast(failed model.Job, active []model.Job) []Action {
 	return actions
 }
 
-// SupersedeTargets returns Cancel actions for older active jobs sharing the same supersede key.
-func SupersedeTargets(incoming model.Job, active []model.Job) []Action {
-	if incoming.SupersedeKey == "" {
-		return nil
-	}
-	var actions []Action
-	for _, j := range active {
-		if j.ID == incoming.ID || j.SupersedeKey != incoming.SupersedeKey || j.State.Terminal() {
-			continue
-		}
-		actions = append(actions, Action{
-			Kind:    ActionCancel,
-			JobID:   j.ID,
-			Machine: j.Machine,
-			Reason:  "superseded by " + incoming.ID,
-		})
-	}
-	return actions
-}
-
 // FindInFlightDuplicate returns an active queued/running job with the same
 // dedupe key. A canary job never attaches: it exists to run the staged build.
 func FindInFlightDuplicate(incoming model.Job, active []model.Job) (model.Job, bool) {

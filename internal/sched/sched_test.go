@@ -91,22 +91,16 @@ func TestShipWaitsForCapacityWithoutFreezingRunningJobs(t *testing.T) {
 	}
 }
 
-func TestGroupFailFastSupersedeAndDedupe(t *testing.T) {
+func TestGroupFailFastAndDedupe(t *testing.T) {
 	active := []model.Job{
 		{ID: "g1-a", GroupID: "g1", State: model.StateFailed},
 		{ID: "g1-b", GroupID: "g1", State: model.StateRunning, Machine: "mba"},
-		{ID: "sup-old", SupersedeKey: "branch:foo", State: model.StateRunning, Machine: "workstation"},
 		{ID: "dup-1", DedupeKey: "abc123", State: model.StateRunning, Machine: "workstation"},
 	}
 
 	ff := GroupFailFast(active[0], active)
 	if len(ff) != 1 || ff[0].JobID != "g1-b" || ff[0].Kind != ActionCancel {
 		t.Fatalf("expected fail-fast cancel of g1-b, got %+v", ff)
-	}
-
-	sup := SupersedeTargets(model.Job{ID: "sup-new", SupersedeKey: "branch:foo"}, active)
-	if len(sup) != 1 || sup[0].JobID != "sup-old" {
-		t.Fatalf("expected supersede cancel of sup-old, got %+v", sup)
 	}
 
 	dup, ok := FindInFlightDuplicate(model.Job{ID: "dup-2", DedupeKey: "abc123"}, active)

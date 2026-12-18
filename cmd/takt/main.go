@@ -755,7 +755,7 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 	fs := newFlags(sub)
 	o := defineRunFlags(fs)
 	prioStr, cores, mem, gpuMem, features, here := o.priority, o.cores, o.mem, o.gpuMem, o.features, o.here
-	jobName, cwd, groupID, supersede, noCache, canary := o.name, o.cwd, o.group, o.supersede, o.noCache, o.canary
+	jobName, cwd, groupID, noCache, canary := o.name, o.cwd, o.group, o.noCache, o.canary
 	timeoutSec, detach, fromHook := o.timeout, o.detach, o.fromHook
 	// Testing one machine (a new one, before it takes fleet jobs; Takt's
 	// own canary) needs a job sent there by name (--machine). Everything
@@ -836,7 +836,6 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 		RequestedBy:  requester(),
 		Priority:     prio,
 		GroupID:      *groupID,
-		SupersedeKey: *supersede,
 		Canary:       *canary,
 		NoCache:      *noCache,
 		TimeoutSec:   *timeoutSec,

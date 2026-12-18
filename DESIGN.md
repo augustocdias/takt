@@ -76,7 +76,7 @@ an agent by its ancestor process and start time.
 | :--- | :--- |
 | `cmd/takt` | CLI flags and dispatch |
 | `internal/coord` | Coordinator: the client API (Unix socket, and HTTPS for other machines), the worker links, placement loop, retries, the installer, sleep and wake, the dashboard |
-| `internal/sched` | Pure-function scheduler: filter, spread, wake, sizing, fail-fast, supersede, dedupe |
+| `internal/sched` | Pure-function scheduler: filter, spread, wake, sizing, fail-fast, dedupe |
 | `internal/store` | SQLite schema, jobs, machines, history, pruning |
 | `internal/worker` | The worker service: probe, containers, Tart VMs, `--here` scopes, telemetry, readiness |
 | `internal/link` | The worker connection: the coordinator calls commands the worker runs in its own process |

@@ -19,24 +19,23 @@ import (
 const queueNeverVetoes = "Takt queues work across your machines; it never vetoes a task. Submit work and wait for the result rather than skipping verification."
 
 type SubmitInput struct {
-	Isolation    string   `json:"isolation,omitempty" jsonschema:"auto (default), isolated (project image or VM), native (trusted host), sandbox (MXC)"`
-	Command      string   `json:"command,omitempty" jsonschema:"Shell command to execute (or give job instead)"`
-	Job          string   `json:"job,omitempty" jsonschema:"A job named in the project's takt.yml (e.g. test), instead of command: runs its command with its needs, size, env and secrets; other arguments given here win"`
-	WorkDir      string   `json:"work_dir,omitempty" jsonschema:"Working directory on the target machine"`
-	Name         string   `json:"name,omitempty" jsonschema:"Job name for speed/RAM history and the dashboard (e.g. rails-unit, rails-system)"`
-	Cores        int      `json:"cores,omitempty" jsonschema:"CPU cores needed; omit to size from history (1 for a new kind)"`
-	MemMB        int      `json:"mem_mb,omitempty" jsonschema:"RAM needed in MB; omit to size from history (2048 for a new kind)"`
-	GPUMemMB     int      `json:"gpu_mem_mb,omitempty" jsonschema:"GPU memory needed in MB; omit it and Takt goes by what the job's past runs used"`
-	Features     []string `json:"features,omitempty" jsonschema:"What the job needs, never a machine: e.g. darwin (macOS), xcode or ios-simulator, arm64 or amd64, or the GPU capability the job uses: cuda, nvenc, vaapi, vulkan, opengl, rocm or metal (plain gpu means cuda). Leave empty by default: jobs go wherever there is room"`
-	Here         bool     `json:"here,omitempty" jsonschema:"Run on this machine in the working directory as it is. Only for this machine's running services (a dev server you look at, the local database, a browser against the local app) or attached devices; never for tests or builds"`
-	Priority     string   `json:"priority,omitempty" jsonschema:"Priority class: P0 (urgent/ship), P1 (check, default), P2 (explore), or P3 (idle)"`
-	GroupID      string   `json:"group_id,omitempty" jsonschema:"Shared group ID for related jobs: when one fails, the others are cancelled"`
-	SupersedeKey string   `json:"supersede_key,omitempty" jsonschema:"Cancel older queued/running jobs with the same key"`
-	NoCache      bool     `json:"no_cache,omitempty" jsonschema:"Run afresh: attach to no identical job already running, and run a project's Windows setup again even if it failed before"`
-	TimeoutSec   int      `json:"timeout_sec,omitempty" jsonschema:"Hard timeout in seconds"`
-	Env          []string `json:"env,omitempty" jsonschema:"Plain environment variables (NAME or NAME=VALUE) to forward; secrets stay in [secrets]"`
-	Artifacts    []string `json:"artifacts,omitempty" jsonschema:"Output artifact paths or globs to copy back to work_dir after completion"`
-	With         []string `json:"with,omitempty" jsonschema:"Other local git repositories the job builds against (paths relative to work_dir, or absolute), uncommitted changes included: each is checked out beside the job's own where it sits relative to it here, so relative paths between them (a Cargo [patch] path) resolve"`
+	Isolation  string   `json:"isolation,omitempty" jsonschema:"auto (default), isolated (project image or VM), native (trusted host), sandbox (MXC)"`
+	Command    string   `json:"command,omitempty" jsonschema:"Shell command to execute (or give job instead)"`
+	Job        string   `json:"job,omitempty" jsonschema:"A job named in the project's takt.yml (e.g. test), instead of command: runs its command with its needs, size, env and secrets; other arguments given here win"`
+	WorkDir    string   `json:"work_dir,omitempty" jsonschema:"Working directory on the target machine"`
+	Name       string   `json:"name,omitempty" jsonschema:"Job name for speed/RAM history and the dashboard (e.g. rails-unit, rails-system)"`
+	Cores      int      `json:"cores,omitempty" jsonschema:"CPU cores needed; omit to size from history (1 for a new kind)"`
+	MemMB      int      `json:"mem_mb,omitempty" jsonschema:"RAM needed in MB; omit to size from history (2048 for a new kind)"`
+	GPUMemMB   int      `json:"gpu_mem_mb,omitempty" jsonschema:"GPU memory needed in MB; omit it and Takt goes by what the job's past runs used"`
+	Features   []string `json:"features,omitempty" jsonschema:"What the job needs, never a machine: e.g. darwin (macOS), xcode or ios-simulator, arm64 or amd64, or the GPU capability the job uses: cuda, nvenc, vaapi, vulkan, opengl, rocm or metal (plain gpu means cuda). Leave empty by default: jobs go wherever there is room"`
+	Here       bool     `json:"here,omitempty" jsonschema:"Run on this machine in the working directory as it is. Only for this machine's running services (a dev server you look at, the local database, a browser against the local app) or attached devices; never for tests or builds"`
+	Priority   string   `json:"priority,omitempty" jsonschema:"Priority class: P0 (urgent/ship), P1 (check, default), P2 (explore), or P3 (idle)"`
+	GroupID    string   `json:"group_id,omitempty" jsonschema:"Shared group ID for related jobs: when one fails, the others are cancelled"`
+	NoCache    bool     `json:"no_cache,omitempty" jsonschema:"Run afresh: attach to no identical job already running, and run a project's Windows setup again even if it failed before"`
+	TimeoutSec int      `json:"timeout_sec,omitempty" jsonschema:"Hard timeout in seconds"`
+	Env        []string `json:"env,omitempty" jsonschema:"Plain environment variables (NAME or NAME=VALUE) to forward; secrets stay in [secrets]"`
+	Artifacts  []string `json:"artifacts,omitempty" jsonschema:"Output artifact paths or globs to copy back to work_dir after completion"`
+	With       []string `json:"with,omitempty" jsonschema:"Other local git repositories the job builds against (paths relative to work_dir, or absolute), uncommitted changes included: each is checked out beside the job's own where it sits relative to it here, so relative paths between them (a Cargo [patch] path) resolve"`
 }
 
 type WaitInput struct {

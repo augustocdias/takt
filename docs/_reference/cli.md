@@ -143,7 +143,6 @@ What it takes and brings back:
 Alongside other jobs:
   --group ID          Share a group ID with related jobs: when one fails,
                       Takt cancels the others
-  --supersede KEY     Cancel older queued or running jobs with this key
   --no-cache          Run afresh: join no identical running job, and run a
                       project's Windows setup again even if it failed
 

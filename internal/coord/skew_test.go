@@ -62,3 +62,30 @@ func TestUnknownFieldIsVersionSkew(t *testing.T) {
 		t.Errorf("a refusal is no skew: %v", s)
 	}
 }
+
+// A takt from before --supersede went may still send supersede_key: the
+// coordinator takes the job and ignores the key, so it cancels nothing.
+func TestOlderClientsSupersedeKeyIsIgnored(t *testing.T) {
+	stateDir := socketDir(t)
+	c, err := New(Config{StateDir: stateDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = c.ServeUnix(ctx) }()
+	time.Sleep(100 * time.Millisecond)
+
+	client := NewClient(stateDir)
+	var first, second model.Job
+	for _, out := range []*model.Job{&first, &second} {
+		job := map[string]any{"command": "true", "kind": "old-client", "supersede_key": "branch:foo"}
+		if err := client.doJSON(ctx, "POST", "/submit", job, out); err != nil {
+			t.Fatalf("refused an older takt's job: %v", err)
+		}
+	}
+	if j, _, _ := c.store.GetJob(first.ID); j.State.Terminal() {
+		t.Fatalf("the key cancelled the older job: %+v", j)
+	}
+}

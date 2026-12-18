@@ -35,7 +35,7 @@ With that single computer and nothing else, you get:
 - **Your agent sessions survive.** On Linux, each agent session gets memory that jobs can't take. When memory runs short, jobs stop first. Start a session with `takt agent -- claude`, or run `takt protect --self` in one that's already open.
 - **Where jobs run.** Portable jobs use the project image or an offline Linux MXC sandbox. Automatic macOS and Windows jobs use MXC or a configured VM. See [Run Takt safely](/safety/).
 - **Interactive mode.** Takt keeps cores and memory free for you while you use the machine, and runs its jobs at the lowest priority. See [Sleep and wake machines](/sleep-and-wake/#interactive-mode).
-- **Learned sizing, shared runs, fail-fast groups and supersede keys.** See [Use Takt with agents](/agents/#what-an-agent-gets).
+- **Learned sizing, shared runs and fail-fast groups.** See [Use Takt with agents](/agents/#what-an-agent-gets).
 
 More machines add room and kinds of jobs, not protection: each machine protects itself the same way.
 
