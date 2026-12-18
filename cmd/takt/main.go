@@ -625,10 +625,11 @@ func runApprove(stateDir, sub string, args []string) {
 // runHereWithoutCoordinator says whether takt run may run a job in place
 // after its submit failed with err: only when no coordinator answered at
 // all, never when one refused it (its reason is the answer), and never
-// when the job names another machine with --machine.
-func runHereWithoutCoordinator(err error, j model.Job, here []string) bool {
-	if !j.Here {
-		return false // never replace a shipped environment with the live checkout
+// when the job names another machine with --machine. A portable job runs
+// in place only when its line asked for that with --or-here.
+func runHereWithoutCoordinator(err error, j model.Job, here []string, orHere bool) bool {
+	if !j.Here && !orHere {
+		return false // never replace a shipped environment with the live checkout unasked
 	}
 	pin := j.PinMachine
 	if !coord.Unreachable(err) || errors.Is(err, coord.ErrNotJoined) {
@@ -870,8 +871,33 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 	if hint := coord.HereHint(jobReq); hint != "" && *fromHook == "" {
 		fmt.Fprintln(os.Stderr, "takt: "+hint)
 	}
+	// runInPlace runs the job here under a scope with the same memory cap,
+	// and says so, when no coordinator answered: the work still gets done.
+	runInPlace := func(err error) {
+		fmt.Fprintln(os.Stderr, runsHereLine(err, jobReq.Needs.MemMB, verbose))
+		res := worker.Exec(context.Background(), worker.ExecRequest{
+			JobID:      fmt.Sprintf("local-%d", time.Now().Unix()),
+			Command:    jobReq.Command,
+			WorkDir:    *cwd,
+			Env:        jobReq.Env,
+			Cores:      jobReq.Needs.Cores,
+			MemMB:      jobReq.Needs.MemMB,
+			Priority:   prio,
+			TimeoutSec: jobReq.TimeoutSec,
+		}, os.Stdout)
+		if res.FailReason != "" {
+			fmt.Fprintln(os.Stderr, "takt: "+worker.CapStopped(res.FailReason))
+		}
+		if res.ExitCode != 0 {
+			os.Exit(res.ExitCode)
+		}
+	}
 	if !jobReq.Here {
 		if err := client.Ship(context.Background(), &jobReq); err != nil {
+			if block && runHereWithoutCoordinator(err, jobReq, thisMachineNames(), *o.orHere) {
+				runInPlace(err)
+				return
+			}
 			fatal(err)
 		}
 	}
@@ -888,26 +914,8 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 
 	j, err := client.Submit(context.Background(), jobReq)
 	if err != nil {
-		if block && runHereWithoutCoordinator(err, jobReq, thisMachineNames()) {
-			// With no coordinator, run it here under a scope with the same
-			// memory cap, and say so: the work still gets done.
-			fmt.Fprintln(os.Stderr, runsHereLine(err, jobReq.Needs.MemMB, verbose))
-			res := worker.Exec(context.Background(), worker.ExecRequest{
-				JobID:      fmt.Sprintf("local-%d", time.Now().Unix()),
-				Command:    jobReq.Command,
-				WorkDir:    *cwd,
-				Env:        jobReq.Env,
-				Cores:      jobReq.Needs.Cores,
-				MemMB:      jobReq.Needs.MemMB,
-				Priority:   prio,
-				TimeoutSec: jobReq.TimeoutSec,
-			}, os.Stdout)
-			if res.FailReason != "" {
-				fmt.Fprintln(os.Stderr, "takt: "+worker.CapStopped(res.FailReason))
-			}
-			if res.ExitCode != 0 {
-				os.Exit(res.ExitCode)
-			}
+		if block && runHereWithoutCoordinator(err, jobReq, thisMachineNames(), *o.orHere) {
+			runInPlace(err)
 			return
 		}
 		fatal(err)

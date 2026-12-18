@@ -125,6 +125,9 @@ Where it runs:
                       attached devices. Uses the worker environment and a
                       rebuilt PATH, plus this session's display and bus.
                       Pass shell variables with --env
+  --or-here           If no coordinator answers, run it in your checkout
+                      instead of failing. For a git hook, where an
+                      unreachable fleet must not block a commit
   --machine NAME      Run on this machine only, to test it. Jobs otherwise
                       say what they need, never a machine
   --cwd DIR           Run from this directory instead of the current one

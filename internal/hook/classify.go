@@ -32,10 +32,6 @@ type Finding struct {
 	JobID   string
 	ForLine bool
 	Line    string
-	// GitHook is set when a git command (commit, push...) runs a
-	// repository hook that starts Kind: the hook's name, pre-commit.
-	GitHook, GitVerb string
-	HookCommand      string // the heavy command that triggered detection
 	// Writes says the work writes into the working tree (a formatter
 	// that fixes files, a snapshot update), which a job on a snapshot
 	// can't bring back: it runs --here, in the checkout.
@@ -161,10 +157,10 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 		case prog == "takt":
 			return nil // already through Takt
 		case prog == "git":
-			if over != "" || allowedLocally(w[i:], k.local) {
-				return nil
-			}
-			return k.gitHooks(c, i, start, env, depth)
+			// Git and the hooks it runs need the checkout, the index and
+			// its own arguments. A project sends a hook's heavy step to
+			// Takt itself, with takt run in the hook.
+			return nil
 		case k.move != nil && start >= 0 && prog != "ssh" && prog != "autossh" && allowedLocally(w[i:], k.move(k.dir)):
 			if over == "" && (allowedLocally(w[i:], k.local) || allowedLocally(w[start:], k.local)) {
 				return nil

@@ -104,7 +104,7 @@ func PreTool(r io.Reader, w io.Writer, getenv func(string) string) {
 			}
 			updated["command"], _ = json.Marshal(MovedNotice(f) + line)
 			context := movedContext(f)
-			if noImage && f.GitHook == "" {
+			if noImage {
 				context += "\n\n" + noImageContext(project)
 			}
 			if warning != "" {
@@ -265,9 +265,6 @@ func Reason(f *Finding, project string) string {
 	if f.Poll {
 		return pollReason(f)
 	}
-	if f.GitHook != "" {
-		return gitHookReason(f, project)
-	}
 	var b strings.Builder
 	if f.Over != "" {
 		b.WriteString("Takt: this starts " + f.Kind + " on " + f.Over + " over ssh, where the scheduler can't see it. ")
@@ -288,10 +285,6 @@ func Reason(f *Finding, project string) string {
 	return b.String()
 }
 
-func gitHookReason(f *Finding, project string) string {
-	return "Takt: this git command runs the repository's " + f.GitHook + " hook, which starts " + f.Kind + " in your session (" + strings.TrimSpace(f.HookCommand) + "). Run the original Git command in the checkout so Git can enforce all its hooks:\n\n  " + Suggest(f, project)
-}
-
 // Rewrite is the agent's command line with its heavy command run as a
 // Takt job in place, the rest of the line as it was: its pipes and
 // redirections still act here, and its exit code is the job's. A git
@@ -300,11 +293,7 @@ func Rewrite(command string, f *Finding, project string) (string, bool) {
 	if f.Poll || f.Over != "" || f.End <= f.Start || f.End > len(command) || f.RunAt < f.Start || f.RunAt > f.End {
 		return "", false
 	}
-	from := "command"
-	if f.GitHook != "" {
-		from = f.GitHook + "/" + f.GitVerb
-	}
-	return command[:f.RunAt] + takeLine(f, project, true, from) + command[f.End:], true
+	return command[:f.RunAt] + takeLine(f, project, true, "command") + command[f.End:], true
 }
 
 // MovedNotice opens a rewritten line: it tells the agent, on stderr and
@@ -315,9 +304,6 @@ func Rewrite(command string, f *Finding, project string) (string, bool) {
 // nothing takes it for stuck, stops it and runs it again.
 func MovedNotice(f *Finding) string {
 	what := "this command"
-	if f.GitHook != "" {
-		return "echo " + shellWord("takt: the Takt hook moved git "+f.GitVerb+" and its hooks into one local Takt job.") + " >&2; "
-	}
 	return "echo " + shellWord("takt: the Takt hook moved "+what+" into a Takt job, which runs the working tree as it is now, uncommitted changes included. Its output and exit code come back here when it ends (a first run may take a few minutes to build the project image). Wait for it, do not stop or rerun it: takt status lists it.") + " >&2; "
 }
 
@@ -325,9 +311,6 @@ func MovedNotice(f *Finding) string {
 // harness supports it.
 func movedContext(f *Finding) string {
 	what := "your command"
-	if f.GitHook != "" {
-		return "Takt moved git " + f.GitVerb + " into a local job. Git runs all its hooks in the checkout."
-	}
 	return "Takt: the Takt hook moved " + what + " into a Takt job, which runs on whichever machine has room, on the working tree as it is now, uncommitted changes included. Its output and exit code come back as usual when it ends; output piped through tail or head shows nothing until then, and a first run may spend a few minutes building the project's image. It isn't stuck: wait for it, and don't stop it or run it again. `takt status` lists it, and `takt logs <id>` shows its log so far."
 }
 
@@ -349,7 +332,7 @@ func takeLine(f *Finding, project string, rewrite bool, fromHook string) string 
 	default:
 		parts = append(parts, "--cwd "+shellWord(f.Dir))
 	}
-	if (rewrite && f.Writes) || f.GitHook != "" {
+	if rewrite && f.Writes {
 		parts = append(parts, "--here")
 	}
 	for _, name := range f.Exported {
@@ -366,7 +349,7 @@ func takeLine(f *Finding, project string, rewrite bool, fromHook string) string 
 	// Apple's tools run only on macOS: without the feature, Takt could
 	// place the job on Linux, where it fails as if the code were wrong.
 	for _, w := range strings.Fields(f.Run) {
-		if f.GitHook == "" && (w == "xcodebuild" || w == "xcrun") {
+		if w == "xcodebuild" || w == "xcrun" {
 			parts = append(parts, "--feature darwin")
 			break
 		}

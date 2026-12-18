@@ -3,6 +3,7 @@ package hook
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -171,82 +172,63 @@ func TestPreToolRewritesForClaudeCodeAndCodex(t *testing.T) {
 }
 
 // A git command whose hook runs heavy checks: Git invokes every hook in the job.
-func TestRewriteGitHooks(t *testing.T) {
-	cases := []struct {
-		name  string
-		files map[string]string
-		cmd   string
-		want  string // "" for a deny
-	}{
-		{
-			name:  "a short hook script, inline",
-			files: map[string]string{".git/hooks/pre-commit*": "#!/bin/sh\nset -e\nbundle exec minitest-queue test\n"},
-			cmd:   `git add -A && git commit -q -m "Fix it's upload"`,
 
-			want: `git add -A && takt run --name "proj: pre-commit checks" --here --from-hook pre-commit/commit -- git commit -q -m "Fix it's upload"`,
-		},
-		{
-			name:  "a hook script the repository holds",
-			files: map[string]string{".git/config": "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\thooksPath = githooks\n", "githooks/pre-push*": "#!/bin/sh\ncargo test\n"},
-			cmd:   `GIT_TRACE=0 git push -u origin main`,
-
-			want: `GIT_TRACE=0 takt run --name "proj: pre-push checks" --here --env GIT_TRACE --from-hook pre-push/push -- git push -u origin main`,
-		},
-		{
-			name: "lefthook's commands",
-			files: map[string]string{
-				".git/hooks/pre-commit*": "#!/bin/sh\nlefthook run pre-commit\n",
-				"lefthook.yml":           "pre-commit:\n  commands:\n    lint:\n      run: bundle exec rubocop {staged_files}\n    tests:\n      run: bin/rails test\n",
-			},
-			cmd: `false || git commit -m x`,
-
-			want: `false || takt run --name "proj: pre-commit checks" --here --from-hook pre-commit/commit -- git commit -m x`,
-		},
-		{
-			name: "a hook that fixes files runs --here",
-			files: map[string]string{
-				".git/hooks/pre-commit*": "#!/bin/sh\nlefthook run pre-commit\n",
-				"lefthook.yml":           "pre-commit:\n  commands:\n    fix:\n      run: bundle exec rubocop -a {staged_files}\n    tests:\n      run: bin/rails test\n",
-			},
-			cmd: `git commit -m x`,
-
-			want: `takt run --name "proj: pre-commit checks" --here --from-hook pre-commit/commit -- git commit -m x`,
-		},
-		{
-			name:  "rebase has no --no-verify",
-			files: map[string]string{".git/hooks/pre-commit*": "#!/bin/sh\ngo test ./...\n"},
-			cmd:   `git rebase --continue`,
-
-			want: `takt run --name "proj: pre-commit checks" --here --from-hook pre-commit/rebase -- git rebase --continue`,
-		},
-		{
-			name:  "a hook script too long to hand over inline",
-			files: map[string]string{".git/hooks/pre-commit*": "#!/bin/sh\ncargo test\n" + strings.Repeat("# notes\n", 300)},
-			cmd:   `git commit -m x`,
-			want:  `takt run --name "proj: pre-commit checks" --here --from-hook pre-commit/commit -- git commit -m x`,
-		},
-		{
-			name:  "a hook that reads where it is",
-			files: map[string]string{".git/hooks/pre-commit*": "#!/bin/sh\ncd \"$(dirname \"$0\")/../..\"\ncargo test\n"},
-			cmd:   `git commit -m x`,
-			want:  `takt run --name "proj: pre-commit checks" --here --from-hook pre-commit/commit -- git commit -m x`,
-		},
+// Git and its hooks need the checkout: a git command is never moved, even
+// when its hook starts a test suite. A project sends that step to Takt
+// itself, with takt run in the hook.
+func TestGitCommandsWithHeavyHooksAreLeftAlone(t *testing.T) {
+	dir := gitRepo(t, "proj", map[string]string{".git/hooks/pre-commit*": "#!/bin/sh\nbundle exec rspec\n", ".git/hooks/pre-push*": "#!/bin/sh\ncargo test\n"})
+	for _, cmd := range []string{"git commit -m x", "git add -A && git commit -q -m x", "git push origin main", "git rebase --continue"} {
+		if f, _, _, _ := deniedCommand(cmd, dir); f != nil {
+			t.Errorf("%s: moved as %+v", cmd, f)
+		}
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			repo := gitRepo(t, "proj", nil)
-			writeFiles(t, repo, c.files)
-			h := rewriteHook(t, event(c.cmd, repo), nil)
-			if c.want == "" {
-				if h == nil || h["permissionDecision"] != "deny" {
-					t.Errorf("want a deny, got %v", h)
-				}
-				return
-			}
-			in, _ := h["updatedInput"].(map[string]any)
-			if in == nil || movedCommand(t, in["command"]) != c.want {
-				t.Errorf("\n got %v\nwant %s", in["command"], c.want)
-			}
-		})
+	// The suite typed directly still moves.
+	if f, _, _, _ := deniedCommand("bundle exec rspec", dir); f == nil {
+		t.Error("bundle exec rspec: left in the session")
+	}
+}
+
+func gitRepo(t *testing.T, name string, files map[string]string) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	// Only the repository's own configuration: no hooks path from the
+	// person's global one.
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	dir := filepath.Join(t.TempDir(), name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "init", "-q")
+	writeFiles(t, dir, files)
+	return dir
+}
+
+func git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+func writeFiles(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for name, body := range files {
+		mode := os.FileMode(0o644)
+		if strings.HasSuffix(name, "*") {
+			name, mode = strings.TrimSuffix(name, "*"), 0o755
+		}
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), mode); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

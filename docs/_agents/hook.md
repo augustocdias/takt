@@ -88,15 +88,30 @@ A command inside a Takt job is the job's own work and runs. If the hook can't re
 
 ## Git hooks
 
-A git command that runs a repository hook (`git commit`, `git merge`, `git rebase --continue`, `git am`, `git push`) is checked for what that hook runs. Takt reads the hook file, and the commands of Lefthook, Overcommit, Husky and the pre-commit framework.
+Takt leaves git commands alone. `git commit` and `git push` run as typed, in the checkout, and Git runs every hook with the real index and arguments. Takt does not read hook files or the configuration of Lefthook, Overcommit, Husky or the pre-commit framework.
 
-When a hook would start a test suite or build, Takt moves the original Git command into one local job. Git runs all its hooks with the actual staged files, including checks Takt cannot recognize. A failing hook still blocks the commit or push.
+A hook that starts a test suite or a build sends that step to Takt itself:
 
-```text
-takt run --name "webapp: pre-commit checks" --here --from-hook pre-commit/commit -- git commit -m "Fix upload limit"
+```sh
+#!/bin/sh
+# .git/hooks/pre-commit, or the command of a Lefthook, Overcommit or Husky step
+bundle exec rubocop
+takt run --or-here --name "webapp: pre-commit specs" -- bundle exec rspec
 ```
 
-This requires a working local runner. Use noninteractive Git commands. The worker has its own environment, so pass any required session variables such as `SSH_AUTH_SOCK` with `--env` when running the job manually. Missing, disabled or lightweight hooks leave the Git command unchanged.
+Git and the light checks run in the checkout with the staged files. Only the suite becomes a job, on any machine with room, on a snapshot of the working tree with uncommitted changes included. Its exit code decides the commit as before. This works the same for an agent's commit and for yours.
+
+`--or-here` runs the step in the checkout when no coordinator answers, so an unreachable fleet never blocks a commit. Contributors without Takt need the plain command, so a shared repository wraps the line:
+
+```sh
+if command -v takt >/dev/null; then
+  takt run --or-here -- bundle exec rspec
+else
+  bundle exec rspec
+fi
+```
+
+A hook that keeps its suite to itself runs it wherever Git runs: in an agent's session, under that session's memory cap.
 
 ## When it denies instead
 
