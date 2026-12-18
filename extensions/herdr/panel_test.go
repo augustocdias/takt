@@ -443,3 +443,21 @@ func TestCreditOnlyAccount(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+// Every signed-in agent has a row. One that reports no limits says so on a
+// quiet line; one that is not signed in stays out.
+func TestSignedInAgentsWithoutAMeasurementAreListed(t *testing.T) {
+	a := accounts.Snapshot{Providers: []accounts.Provider{
+		{ID: "grok", Name: "Grok", Active: "primary", Accounts: []accounts.Account{{ID: "primary", Name: "primary", SignedIn: true, Stale: true,
+			Usage: accounts.Usage{Plan: "X Premium"}, Warning: "Open Grok and run /usage to check limits."}}},
+		{ID: "amp", Name: "Amp", Active: "primary", Accounts: []accounts.Account{{ID: "primary", Name: "primary", Stale: true, Warning: "This agent does not report its limits."}}},
+	}}
+	s := accountRows(a, time.Now(), false)
+	if len(s.Rows) != 1 || s.Summary != "1 account · 1 provider" {
+		t.Fatal(s.Rows, s.Summary)
+	}
+	if r := s.Rows[0]; r.Title != "Grok" || r.Subtitle != "primary · X Premium" || len(r.Meters) != 0 || r.Warning != "" ||
+		r.Detail != "No measurement · Open Grok and run /usage to check limits." {
+		t.Fatalf("%+v", r)
+	}
+}

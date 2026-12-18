@@ -202,18 +202,19 @@ func (s store) collect(ctx context.Context, a agent, p profile, force bool) Acco
 	}
 	acct := c.account(p.ID, p.ID, now)
 	acct.Reauth = c.expired && c.Failed && p.Bin == ""
+	acct.SignedIn = acct.Plan != "" || s.signedIn(a, p)
 	if len(acct.Windows) == 0 && acct.Credits == nil {
 		switch a.id {
 		case "grok":
 			acct.Warning = "Open Grok and run /usage to check limits."
 		case "claude":
-			acct.Warning = "Waiting for Claude status line usage."
+			acct.Warning = "Start Claude Code to renew its sign-in."
 		case "codex":
 			acct.Warning = "Usage unavailable. Check Codex sign-in and app-server."
 		case "agy":
 			acct.Warning = "Usage unavailable. Check agy login and agy usage --json."
 		default:
-			acct.Warning = "No usage record. Use takt accounts record."
+			acct.Warning = "This agent does not report its limits."
 		}
 	}
 	return acct

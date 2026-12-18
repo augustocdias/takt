@@ -46,6 +46,21 @@ type Account struct {
 	Warning string `json:"warning,omitempty"`
 	Stale   bool   `json:"stale"`
 	Reauth  bool   `json:"reauth,omitempty"`
+	// SignedIn: the agent has a sign-in on this machine, measured or not.
+	SignedIn bool `json:"signed_in,omitempty"`
+}
+
+// signInFile names the file an agent keeps its sign-in in, inside its home.
+// Takt only looks at whether it is there, to list an agent that is signed
+// in but reports no limits.
+var signInFile = map[string]string{"claude": ".credentials.json", "codex": "auth.json", "grok": "auth.json", "pi": "auth.json", "opencode": "auth.json"}
+
+func (s store) signedIn(a agent, p profile) bool {
+	if signInFile[a.id] == "" || p.Bin != "" {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(s.homeFor(a, p), signInFile[a.id]))
+	return err == nil && info.Mode().IsRegular() && info.Size() > 2
 }
 
 type Usage struct {

@@ -151,8 +151,9 @@ and link.
   together when either changes.
 - Omarchy's Agents panel (`shell/plugins/agents/Panel.qml`) is the source of
   truth for Accounts. Follow its visual hierarchy, meters, model markers
-  and reset display. Keep Takt independent of Omarchy at runtime. Omit
-  accounts without usage readings and preserve measured zeroes.
+  and reset display. Keep Takt independent of Omarchy at runtime. List
+  every signed-in account: one without a usage reading says why on a muted
+  line. Omit agents that are not signed in, and preserve measured zeroes.
 - Compare synthetic screenshots at narrow and wide sizes in both themes.
   Document intentional differences, including host limitations and data
   excluded for privacy, in `extensions/herdr/README.md`.

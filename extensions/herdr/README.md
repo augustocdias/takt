@@ -112,7 +112,9 @@ the computer you are at.
 **Auto switch** sits beside the provider name and requires confirmation.
 A green check marks the selected profile on the line below. Takt skips duplicate Omarchy identities without sending
 account UUIDs to Herdr or the browser. The browser management page
-also lists unmetered profiles so they can be repaired.
+also lists unmetered profiles so they can be repaired. The panels list
+every signed-in agent: one that reports no limits has a row with a muted
+"No measurement" line that says why. Agents that are not signed in stay out.
 
 
 The cog in the Accounts toolbar opens **Permissions** for installed agents on the current

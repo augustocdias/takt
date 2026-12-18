@@ -198,6 +198,7 @@ func (s store) omarchy(a agent) (Provider, bool) {
 		}
 		acct := c.account(profile.ID, name, time.Now())
 		acct.identity = profile.AccountID
+		acct.SignedIn = acct.Plan != ""
 		acct.Reauth = reauth
 		if reauth {
 			acct.Warning = "Sign in to update limits."

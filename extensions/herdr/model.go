@@ -187,7 +187,10 @@ func accountRows(data accounts.Snapshot, now time.Time, demo bool) snapshot {
 	for _, p := range data.Providers {
 		first := len(s.Rows)
 		for _, a := range p.Accounts {
-			if len(a.Windows) == 0 && a.Credits == nil && !a.Reauth {
+			// Every signed-in agent has a row. One without a measurement
+			// says why on a quiet line, where the others show a reading's age.
+			measured := len(a.Windows) > 0 || a.Credits != nil
+			if !measured && !a.Reauth && !a.SignedIn {
 				continue
 			}
 			if len(s.Rows) == first {
@@ -236,6 +239,9 @@ func accountRows(data accounts.Snapshot, now time.Time, demo bool) snapshot {
 					m := &r.Meters[j]
 					m.Tooltip = join(m.Tooltip, "Updated "+duration(now.Sub(t))+" ago")
 				}
+			}
+			if !measured && !a.Reauth {
+				r.Detail, r.Warning = join("No measurement", r.Warning), ""
 			}
 			s.Rows = append(s.Rows, r)
 		}
