@@ -940,7 +940,7 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 	// background reads it from its output, and waits with it. A command
 	// the hook moved here says so, with the id, instead.
 	if *fromHook != "" {
-		fmt.Fprintln(os.Stderr, fromHookLine(*fromHook, j.ID))
+		fmt.Fprintln(os.Stderr, fromHookLine(j.ID))
 	} else {
 		fmt.Fprintln(os.Stderr, submittedLine(j, block))
 	}
