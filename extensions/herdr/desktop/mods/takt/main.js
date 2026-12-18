@@ -262,7 +262,7 @@ function vramBar(card, index, count, width, t) {
 
 function spark(stat, t, compact, detailed = false) {
   const io = stat.name === "DSK" || stat.name === "NET";
-  const width = compact ? 21 : detailed ? (io || stat.name === "GPU" ? 36 : 42) : 39;
+  const width = detailed ? (compact ? 21 : io || stat.name === "GPU" ? 36 : 42) : (compact ? 17 : 33);
   const h = detailed ? 22 : 15;
   const bar = detailed ? 2 : 1;
   const samples = (stat.samples || []).slice(-Math.floor((width+1)/(bar+1)));
@@ -395,12 +395,14 @@ function lane(panel, machine, jobs, width, t) {
     const room = statSpace(width, machine.title);
     const stats = summaryStats(machine.stats, room);
     const compact = room < 306 && (room < 204 || stats.length > 2);
+    const readings = h_flex().flex_none().items_center().gap(12);
     for (const stat of stats) {
       const value = stat.value.split(" · ")[0];
-      title.child(h_flex().flex_none().gap(4).items_center().tooltip([stat.name,stat.value,stat.hint].filter(Boolean).join(" · "))
-        .child(label(stat.name).text_size(10).text_color(t.muted))
-        .when(room >= 86, el => el.child(spark(stat,t,compact))).child(mono(value).flex_none().w(stat.name === "NET" ? 84 : stat.name === "DSK" ? 74 : 28).text_right()));
+      readings.child(h_flex().flex_none().gap(4).items_center().tooltip([stat.name,stat.value,stat.hint].filter(Boolean).join(" · "))
+        .child(mono(stat.name).flex_none().text_color(t.muted))
+        .when(room >= 86, el => el.child(spark(stat,t,compact))).child(mono(value).flex_none().w(stat.name === "NET" ? 84 : stat.name === "DSK" ? 74 : 28)));
     }
+    title.child(readings);
   } else {
     title.child(label(machine.highlight ? jobs.length ? "Running" : "Idle" : machine.badge).text_size(12).text_color(h?.readiness?.length ? t.amber : t.muted));
   }

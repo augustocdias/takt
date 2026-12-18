@@ -789,6 +789,17 @@ document.getElementById('f').addEventListener('load', () => {
         const rect = el => el.getBoundingClientRect();
         const figures = [...lane.querySelectorAll('.fleet-figures .oma-graph')].filter(shown);
         if (!figures.length || (fw.innerWidth >= 1200 && figures.length !== 5)) outside.push('missing history graphs');
+        const metrics = [...lane.querySelectorAll('.fleet-figures > span')].filter(shown);
+        metrics.forEach((metric,i) => {
+          const value = metric.querySelector('b'), graph = metric.querySelector('.history');
+          if (!shown(graph)) return;
+          const digits = fd.createRange();
+          digits.selectNodeContents(value);
+          if (Math.abs(rect(digits).left - rect(graph).right - 4) > 1)
+            outside.push('value detached from '+metric.className);
+          if (i && rect(metric).left - rect(metrics[i-1]).right < 11)
+            outside.push('crowded metrics at '+fw.innerWidth);
+        });
         const why = q.querySelector('.q-why');
         const heading = fd.querySelector('.q-columns span');
         if (busy && (!shown(heading) || Math.abs(rect(heading).left - rect(why).left) > 2))

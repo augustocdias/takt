@@ -1104,18 +1104,18 @@ html.m-dragging, html.m-dragging * { cursor: grabbing !important; }
   .lane-head:not(:hover):not(:focus-within) [data-wake] { opacity: 0; }
 }
 .fleet-figures {
-  display: flex; gap: 6px; align-items: center; margin-left: auto; cursor: pointer;
+  display: flex; gap: 12px; align-items: center; margin-left: auto; cursor: pointer;
   font: 500 11px/1.4 "JetBrains Mono", monospace; color: var(--muted);
 }
 .fleet-figures[data-stats] { min-height: 28px; container: readings / inline-size; flex: 1; justify-content: flex-end; }
 .fleet-figures:hover { color: var(--text); }
 .fleet-figures span { display: flex; gap: 4px; align-items: center; white-space: nowrap; }
 /* Fixed slots keep every graph still as values change digit count or units. */
-.fleet-figures b { width: 28px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); font-weight: 500; }
+.fleet-figures b { width: 28px; text-align: left; font-variant-numeric: tabular-nums; color: var(--text); font-weight: 500; }
 .fleet-figures .disk b { width: 74px; }
 .fleet-figures .net b { width: 84px; }
 .fleet-figures .alert { color: var(--amber); }
-.fleet-figures .history { display: flex; width: 39px; justify-content: flex-end; overflow: hidden; }
+.fleet-figures .history { display: flex; width: 33px; justify-content: flex-end; overflow: hidden; }
 .fleet-figures .oma-graph { width: 39px; height: 15px; max-width: none; }
 .lane-stats { margin-top: 8px; }
 .lane .jobrows, .q-list { gap: 4px; }
@@ -1181,8 +1181,8 @@ html.m-dragging, html.m-dragging * { cursor: grabbing !important; }
 @container readings (max-width: 449px) { .fleet-figures .gpu ~ .disk { display: none; } }
 @container readings (max-width: 354px) { .fleet-figures .net { display: none; } }
 @container readings (max-width: 349px) { .fleet-figures .disk { display: none; } }
-@container readings (min-width: 250px) and (max-width: 305px) { .fleet-figures:has(.gpu) .history { width: 21px; } }
-@container readings (max-width: 203px) { .fleet-figures .history { width: 21px; } }
+@container readings (min-width: 250px) and (max-width: 305px) { .fleet-figures:has(.gpu) .history { width: 17px; } }
+@container readings (max-width: 203px) { .fleet-figures .history { width: 17px; } }
 @container readings (max-width: 249px) { .fleet-figures .gpu { display: none; } }
 @container readings (max-width: 169px) { .fleet-figures .mem { display: none; } }
 @container readings (max-width: 85px) { .fleet-figures .history { display: none; } }
