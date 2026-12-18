@@ -14,7 +14,8 @@ self: {
     lib.optionalAttrs (cfg.settings.state != null) {TAKT_STATE_DIR = cfg.settings.state;}
     // lib.optionalAttrs (cfg.settings.cache != null) {TAKT_CACHE_DIR = cfg.settings.cache;};
   agent = name: args: path: {
-    inherit path;
+    # The worker runs macOS tools (ps, sysctl, launchctl) and native jobs use the system's PATH.
+    path = path ++ [config.environment.systemPath];
     environment = env;
     serviceConfig = {
       ProgramArguments = [program] ++ args;
