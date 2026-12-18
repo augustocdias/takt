@@ -134,6 +134,22 @@ in {
         };
       };
 
+      # As sysinstall.PolkitRule, for the named people only: they may start, stop and restart Takt's services.
+      # Without polkit, NixOS installs no rules.
+      security.polkit.enable = mkIf (people != []) (lib.mkDefault true);
+      security.polkit.extraConfig = mkIf (people != []) ''
+        polkit.addRule(function(action, subject) {
+            if (action.id == "org.freedesktop.systemd1.manage-units" &&
+                ${builtins.toJSON people}.indexOf(subject.user) >= 0) {
+                var unit = action.lookup("unit"), verb = action.lookup("verb");
+                if ((unit == "takt.service" || unit == "takt-worker.service") &&
+                    (verb == "start" || verb == "stop" || verb == "restart")) {
+                    return polkit.Result.YES;
+                }
+            }
+        });
+      '';
+
       # Takt's services yield CPU and IO to everything else on the machine.
       systemd.slices.takt = {
         description = "Takt's services";
@@ -209,12 +225,6 @@ in {
         polkit.addRule(function(action, subject) {
             if (action.id == "org.freedesktop.systemd1.manage-units") {
                 var unit = action.lookup("unit"), verb = action.lookup("verb");
-                // As sysinstall.PolkitRule, for the named people only.
-                if (${builtins.toJSON people}.indexOf(subject.user) >= 0 &&
-                    (unit == "takt.service" || unit == "takt-worker.service") &&
-                    (verb == "start" || verb == "stop" || verb == "restart")) {
-                    return polkit.Result.YES;
-                }
                 if (subject.user == "${account}" && unit == "takt-containers.slice" && verb == "set-property") {
                     return polkit.Result.YES;
                 }

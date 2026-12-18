@@ -40,8 +40,11 @@ in {
     };
     home = mkOption {
       type = types.str;
-      default = "/Users/${user}";
-      defaultText = lib.literalExpression "\"/Users/\${config.system.primaryUser}\"";
+      default = let
+        h = config.users.users.${user}.home or null;
+      in
+        if h != null then h else "/Users/${user}";
+      defaultText = lib.literalExpression "config.users.users.\${config.system.primaryUser}.home, else \"/Users/\${config.system.primaryUser}\"";
       description = "`system.primaryUser`'s home: its Library holds the worker's credential and the agents' logs.";
     };
     settings = mkOption {
