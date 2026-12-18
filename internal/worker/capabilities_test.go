@@ -246,3 +246,23 @@ func TestNativeMacSettingsRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// The coordinator sends the cleanup command with the other settings each
+// time; one it no longer sends is cleared.
+func TestCleanupCommandTravelsWithTheSettings(t *testing.T) {
+	t.Setenv("TAKT_CACHE_DIR", t.TempDir())
+	off := false
+	cmd := "cache-tool gc --max-size=40GiB"
+	if _, err := applyCapabilityArgs(Capabilities{LinuxVM: &off, CleanupCommand: cmd}.Args()); err != nil {
+		t.Fatal(err)
+	}
+	if got := readCapabilities(); got.CleanupCommand != cmd || got.LinuxVM == nil || *got.LinuxVM {
+		t.Fatalf("kept %+v", got)
+	}
+	if _, err := applyCapabilityArgs(Capabilities{LinuxVM: &off}.Args()); err != nil {
+		t.Fatal(err)
+	}
+	if got := readCapabilities().CleanupCommand; got != "" {
+		t.Fatalf("a command no longer sent stayed: %q", got)
+	}
+}

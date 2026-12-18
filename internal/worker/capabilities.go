@@ -19,12 +19,16 @@ import (
 // since the probe, the image keepers and the image build run in processes
 // of their own. nil is not decided yet: the machine does what it did before
 // the settings (see windowsVMsOn); a Mac runs macOS jobs directly, and a Windows
-// machine runs no Linux VM (WSL 2) until someone turns it on.
+// machine runs no Linux VM (WSL 2) until someone turns it on. The cleanup
+// command travels with them (takt machine set --cleanup-command).
 type Capabilities struct {
 	NativeMac  bool  `json:"-"` // reset a previous setting to native
 	WindowsVMs *bool `json:"windows_vms,omitempty"`
 	MacOSVMs   *bool `json:"macos_vms,omitempty"`
 	LinuxVM    *bool `json:"linux_vm,omitempty"`
+	// CleanupCommand is what the disk policy runs when the cache disk is
+	// short of free space (cleanupItems), "" for none.
+	CleanupCommand string `json:"cleanup_command,omitempty"`
 }
 
 // Args are caps as `takt worker capabilities` takes them.
@@ -40,6 +44,9 @@ func (c Capabilities) Args() []string {
 		if kv.on != nil {
 			out = append(out, kv.key+"="+onOff(*kv.on))
 		}
+	}
+	if c.CleanupCommand != "" {
+		out = append(out, "cleanup_command="+c.CleanupCommand)
 	}
 	return out
 }
@@ -157,12 +164,18 @@ func ApplyCapabilities(caps Capabilities) []string {
 }
 
 // applyCapabilityArgs applies "key=on|off" settings (Capabilities.Args) over
-// the stored ones, and returns what it did, a line each.
+// the stored ones, and returns what it did, a line each. The coordinator
+// always sends the cleanup command it has, so none sent clears it.
 func applyCapabilityArgs(args []string) ([]string, error) {
 	caps := readCapabilities()
+	caps.CleanupCommand = ""
 	for _, a := range args {
 		if a == "macos_vms=native" {
 			caps.MacOSVMs = nil
+			continue
+		}
+		if cmd, ok := strings.CutPrefix(a, "cleanup_command="); ok {
+			caps.CleanupCommand = cmd
 			continue
 		}
 		key, val, ok := strings.Cut(a, "=")

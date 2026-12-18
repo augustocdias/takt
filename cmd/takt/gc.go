@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"takt.now/takt/internal/coord"
-	"takt.now/takt/internal/paths"
 	"takt.now/takt/internal/scratch"
 	"takt.now/takt/internal/worker"
 )
@@ -80,10 +79,6 @@ func runGC(stateDir string, args []string) {
 		}
 		cache = &result
 	}
-	mbx, err := collectMBX(os.Getenv("TAKT_MBX_MAX_SIZE"), *o.dry, paths.DiskSpace)
-	if err != nil && !*o.quiet {
-		fatal(err)
-	}
 	switch {
 	case *o.quiet:
 	case *o.asJSON:
@@ -96,12 +91,8 @@ func runGC(stateDir string, args []string) {
 			Folders   []scratch.Swept    `json:"folders"`
 			Worktrees []scratch.Swept    `json:"worktrees,omitempty"`
 			Cache     *worker.CacheSweep `json:"cache,omitempty"`
-			MBX       string             `json:"mbx,omitempty"`
-		}{root, *o.dry, swept, worktrees, cache, mbx})
+		}{root, *o.dry, swept, worktrees, cache})
 	default:
-		if mbx != "" {
-			fmt.Println(mbx)
-		}
 		removed := "removed"
 		if *o.dry {
 			removed = "would remove"
@@ -113,7 +104,7 @@ func runGC(stateDir string, args []string) {
 				fmt.Printf("takt: kept %s: %s\n", s.Dir, s.Kept)
 			}
 		}
-		if len(swept) == 0 && len(worktrees) == 0 && cache == nil && mbx == "" {
+		if len(swept) == 0 && len(worktrees) == 0 && cache == nil {
 			fmt.Println("takt: nothing to remove: no session's scratch folder in " + root + " is past its time")
 		}
 		if cache != nil && *o.dry {

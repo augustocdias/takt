@@ -160,6 +160,8 @@ type machineSetOptions struct {
 	submit *string
 	// The values beside the switches: "" is not asked, "default" Takt's own.
 	autoAfter, keepCores, keepMem *string
+	// cleanup: the command its worker runs when its disk is short.
+	cleanup *string
 }
 
 func defineMachineSetFlags(fs *flag.FlagSet) *machineSetOptions {
@@ -176,6 +178,7 @@ func defineMachineSetFlags(fs *flag.FlagSet) *machineSetOptions {
 		windows:      fs.String("windows", "", "Run Windows jobs there in VMs (x86_64 Linux with KVM, or Windows). Off by default. Off deletes its Windows image"),
 		macos:        fs.String("macos", "", "Use host tools (native), enable the optional Xcode VM alongside MXC (on, about 71 GB), or disable shipped macOS jobs (off)"),
 		linuxVM:      fs.String("linux-vm", "", "Enable a Linux VM for containers on Mac or Windows (off by default)"),
+		cleanup:      fs.String("cleanup-command", "", "Command its worker runs, as the worker's account, when the disk holding Takt's cache has less than 15% free, to free space Takt doesn't own (an empty string clears it). Set on the coordinator's machine only"),
 	}
 }
 
@@ -393,6 +396,7 @@ var commands = []*command{
 			"takt machine set build-box --windows on --auto-sleep on",
 			"takt machine set build-box --auto-sleep-after 30m",
 			"takt machine set guest-laptop --submit off",
+			"takt machine set build-box --cleanup-command 'ccache --cleanup'",
 			"takt machine set burst-1 --wake-command 'gcloud compute instances start burst-1 --zone europe-west4-a' --sleep-command 'gcloud compute instances stop burst-1 --zone europe-west4-a'",
 		},
 		usage: []string{"takt machine set MACHINE OPTION on|off...", "takt machine set MACHINE OPTION VALUE..."},
@@ -401,6 +405,7 @@ var commands = []*command{
 			{"Overflow workers", []string{"wake-command COMMAND", "sleep-command COMMAND"}},
 			{"How Takt uses it", []string{"jobs on|off", "auto-sleep on|off", "auto-sleep-after TIME", "interactive on|off", "interactive-cores N", "interactive-mem SIZE"}},
 			{"What it may ask of the fleet", []string{"submit on|off"}},
+			{"Its disk", []string{"cleanup-command COMMAND"}},
 			{"What it runs in VMs", []string{"windows on|off", "macos native|on|off", "linux-vm on|off"}},
 		},
 	},

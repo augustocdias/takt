@@ -48,7 +48,7 @@ Open **Hardware details** in Fleet on the web or in Herdr. The worker measures i
 
 ![Fleet showing worker storage, a draining Mac mini and the resources blocking four queued jobs]({{ '/assets/images/workspace/storage.png' | relative_url }})
 
-The free space reading covers the worker’s disk. Your own build caches can live elsewhere. See [optional Rust cache cleanup]({{ '/add-machines/' | relative_url }}) if you use mbx.
+The free space reading covers the worker’s disk. Your own build caches can live elsewhere. A [cleanup command]({{ '/add-machines/' | relative_url }}) can free space another tool keeps there.
 
 ## Which agent started this job?
 

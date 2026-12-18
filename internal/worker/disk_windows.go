@@ -20,7 +20,8 @@ import (
 
 func newTidyEnv(_ context.Context, root string, measure bool) *tidyEnv {
 	disks := diskSet{}
-	e := &tidyEnv{now: time.Now(), root: root, jobs: filepath.Dir(JobRuntimeDir("job", 0)), cacheDisk: disks.at("the cache disk", root)}
+	e := &tidyEnv{now: time.Now(), root: root, jobs: filepath.Dir(JobRuntimeDir("job", 0)), cacheDisk: disks.at("the cache disk", root),
+		cleanupCommand: readCapabilities().CleanupCommand}
 	if measure {
 		e.measure(context.Background())
 	}
@@ -28,7 +29,7 @@ func newTidyEnv(_ context.Context, root string, measure bool) *tidyEnv {
 }
 
 func (e *tidyEnv) steps() []tidyStep {
-	return []tidyStep{{"checkouts", e.checkoutItems}, {"mirrors", e.mirrorItems}, {"caches", e.cacheItems}, {"leftovers", e.leftoverItems}}
+	return []tidyStep{{"checkouts", e.checkoutItems}, {"mirrors", e.mirrorItems}, {"caches", e.cacheItems}, {"leftovers", e.leftoverItems}, {"cleanup command", e.cleanupItems}}
 }
 
 // For cleanup, protect any process with the runner's PID, including

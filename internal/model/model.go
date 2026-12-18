@@ -171,6 +171,12 @@ type Machine struct {
 	AutoSleepAfterSec    int `json:"auto_sleep_after_sec,omitempty"`
 	InteractiveKeepCores int `json:"interactive_keep_cores,omitempty"`
 	InteractiveKeepMemMB int `json:"interactive_keep_mem_mb,omitempty"`
+
+	// CleanupCommand is what its worker runs when its disk is short of free
+	// space, to free what isn't Takt's (takt machine set --cleanup-command).
+	// Set only on the coordinator's machine.
+	CleanupCommand string `json:"cleanup_command,omitempty"`
+
 	// SubmitOff: commands on this machine (its CLI and its agents, with its
 	// token) may not send jobs to other machines, cancel others' jobs, or
 	// sleep and wake other machines. Jobs stay on this machine automatically.

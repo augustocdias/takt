@@ -2122,6 +2122,7 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 		writeJSON(w, cfg, err)
 	})))
 	mux.HandleFunc("POST /machines/{name}/power-commands", withVersion(admin(c.configurePower)))
+	mux.HandleFunc("POST /machines/{name}/cleanup-command", withVersion(admin(c.configureCleanup)))
 	mux.HandleFunc("POST /machines/{name}/drain", withVersion(func(w http.ResponseWriter, r *http.Request) {
 		if !onlyItself(w, r, r.PathValue("name")) {
 			return

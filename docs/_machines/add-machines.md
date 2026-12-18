@@ -101,11 +101,15 @@ Takt never touches Docker images or volumes that aren't its own, nor folders in 
 
 In the web dashboard or Herdr, expand a machine and open **Hardware details → Takt storage**. Its hourly reading shows free space on the cache disk, which may differ from the home disk. **Reclaimable** estimates the size of job checkouts and project caches eligible under pressure. **Protected** covers those currently in use or too recent to remove. A lock or shared disk blocks can reduce what cleanup frees. The image registry has its own policy and appears separately. These estimates exclude personal scratch folders, Docker volumes and external build caches.
 
-### Optional local Rust cache cleanup
+### A cleanup command of your own
 
-If you use [mbx](https://mr-boxington.jdx.dev), set `TAKT_MBX_MAX_SIZE=40GiB` in your own shell profile to let Takt ask mbx to trim its shared action store when the disk holding that store has less than 15% free. Choose a positive size in MiB, GiB or TiB. Unset the variable to disable this.
+Takt removes only its own files. To free space that another tool keeps, such as a shared compiler cache, give the machine a cleanup command on the coordinator's machine:
 
-Each session's background cleanup and `takt gc` check `mbx cache dir` as your user. Preview with `TAKT_MBX_MAX_SIZE=40GiB takt gc --dry-run`. Under pressure Takt invokes `mbx gc --max-size 40GiB` in your home directory. The limit applies to this run only. mbx also applies its own rules to incremental state and generated targets, so later builds may need to recompile. The fleet worker never requests access to your account.
+```sh
+takt machine set build-box --cleanup-command 'mbx gc --max-size 40GiB'
+```
+
+When the disk holding Takt's cache has less than 15% free, the worker runs the command in its home directory before it removes anything of Takt's, for at most 10 minutes, and again at most every 5 minutes while the disk stays short. It runs as the worker's account: where Takt runs for the whole machine (by default on Linux and Windows, and on a Mac set up with `--whole-machine`) that is Takt's own account, `takt`, not yours, so point the command at a cache that account uses. What the disk gained counts toward the cleanup in the event log. A command that fails is logged and changes nothing else. `--cleanup-command ''` clears it.
 
 ## Remove a machine
 

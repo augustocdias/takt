@@ -212,7 +212,8 @@ func (c *Coordinator) trackRun(j model.Job) func() {
 
 // keepCoordinatorFields copies onto a freshly probed machine record what
 // the coordinator decides and a probe can't know: whether Takt put it to
-// sleep, its auto-sleep, Interactive and capability settings and whether
+// sleep, its auto-sleep, Interactive and capability settings, its cleanup
+// command and whether
 // someone stopped using it or drained it.
 func keepCoordinatorFields(updated *model.Machine, cur model.Machine) {
 	updated.AsleepSince, updated.AutoSleep, updated.PausedSince = cur.AsleepSince, cur.AutoSleep, cur.PausedSince
@@ -222,6 +223,7 @@ func keepCoordinatorFields(updated *model.Machine, cur model.Machine) {
 	updated.WindowsVMs, updated.MacOSVMs, updated.LinuxVM = cur.WindowsVMs, cur.MacOSVMs, cur.LinuxVM
 	updated.MacNative = cur.MacNative
 	updated.SubmitOff = cur.SubmitOff
+	updated.CleanupCommand = cur.CleanupCommand
 	// A Windows job's own worker says nothing of its job in its probe: lose
 	// this and it shows up as a machine of its own and gets settings.
 	updated.EphemeralJob = cur.EphemeralJob
