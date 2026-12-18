@@ -61,6 +61,38 @@ func detect(repoRoot, image, dockerfile string) (*model.Container, error) {
 			return &model.Container{Source: name, Dockerfile: name, Context: "."}, nil
 		}
 	}
+	return defaultDevcontainer()
+}
+
+// defaultDevcontainerPaths are the machine's own devcontainers, for projects
+// without an image: the user's first, then the whole machine's. Tests
+// replace it.
+var defaultDevcontainerPaths = func() []string {
+	var out []string
+	if dir, err := os.UserConfigDir(); err == nil {
+		out = append(out, filepath.Join(dir, "takt", "devcontainer.json"))
+	}
+	return append(out, "/etc/takt/devcontainer.json")
+}
+
+// defaultDevcontainer is the first default devcontainer that exists, or nil.
+// It must name an image: a build context outside the project never ships
+// with the job.
+func defaultDevcontainer() (*model.Container, error) {
+	for _, p := range defaultDevcontainerPaths() {
+		if !isFile(p) {
+			continue
+		}
+		c, err := fromDevcontainer(filepath.Dir(p), filepath.Base(p))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		if c.Image == "" || len(c.Compose) > 0 {
+			return nil, fmt.Errorf("%s: a default devcontainer names an image, with no build or dockerComposeFile", p)
+		}
+		c.Source = p
+		return c, nil
+	}
 	return nil, nil
 }
 

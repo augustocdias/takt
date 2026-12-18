@@ -24,6 +24,7 @@ To fix it, ask your agent: "Give this project a devcontainer for Takt." Or write
 | `image` in [`takt.yml`](/takt-yml/) | An image name, a Dockerfile path, or `.devcontainer`. |
 | `.devcontainer/devcontainer.json` or `.devcontainer.json` | Also `.devcontainer/<name>/devcontainer.json` when there is exactly one. Its compose services start beside the job. |
 | A `Dockerfile` at the repository's root | |
+| `~/.config/takt/devcontainer.json`, then `/etc/takt/devcontainer.json` | The machine's default, for projects with none of the above. It must name an `image`: a build context outside the project never ships with the job. |
 
 One machine builds the image and pushes it to the coordinator. The others pull it from there. A job's output says in one line when the image is ready.
 
