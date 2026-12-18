@@ -668,7 +668,7 @@ export default class Takt extends View {
     const mode = r.auto ? "off" : "on";
     this.pending = {
       token: this.token, host: this.host, impact: r.impact, expires: Date.now() + 30000,
-      title: auto ? "Turn " + r.title + " auto switch " + mode + "?"
+      title: auto ? "Turn " + mode + " automatic account switching for " + r.title + "?"
         : "Switch " + r.title + " to " + (r.subtitle || r.account) + "?",
       args: auto ? ["accounts", "auto", r.provider, mode] : ["accounts", "use", r.provider, r.account]
     };
@@ -954,20 +954,26 @@ export default class Takt extends View {
       else avatar.child(svg("icons/" + icon + ".svg").size(21).text_color(tint));
       top.child(avatar);
     }
-    top.child(v_flex().min_w(0).flex_1()
-      .child(label(r.title).text_size(13.5).font_semibold())
-      .when(!!r.subtitle, e => e.child(label(r.subtitle).text_size(12).text_color(t.muted))));
+    // Auto switch belongs to the provider. Keep selection and manual
+    // actions beside the profile, even when the first row is inactive.
+    const heading = h_flex().items_center().gap(6)
+      .child(label(r.title).flex_1().text_size(13.5).font_semibold());
     if (editable && typeof r.auto === "boolean") {
-      const rail = h_flex().w(25).h(14).px(2).rounded(7).items_center().bg(r.auto ? t.green : t.muted);
+      const rail = h_flex().w(25).h(14).px(2).rounded(7).items_center().bg(r.auto ? t.accent : t.muted);
       if (r.auto) rail.justify_end();
       rail.child(div().size(10).rounded(5).bg(t.surface));
-      top.child(Switch.new("auto-" + r.provider).checked(r.auto).accessibility_label("Auto switch " + r.title)
-        .cursor_pointer().tooltip("Auto switch at the usage limit").on_change((_,cx) => this.ask(r,true,cx))
-        .child(h_flex().items_center().gap(5).text_size(11.5).text_color(t.muted).child("Auto").child(rail)));
+      heading.child(Switch.new("auto-" + r.provider).checked(r.auto).accessibility_label("Auto switch " + r.title)
+        .cursor_pointer().tooltip("Switch accounts when " + r.title + " reaches its usage limit")
+        .on_change((_,cx) => this.ask(r,true,cx))
+        .child(h_flex().items_center().gap(6).text_size(11.5).text_color(t.muted).child("Auto switch").child(rail)));
     }
-    if (r.badge && !r.reauth) top.child(label(r.badge).text_size(11.5).font_medium().text_color(r.highlight ? t.green : t.muted));
-    if (editable && r.reauth) top.child(button("reauth-" + i, "Sign in again", () => this.manage("login",r), t).bg(t.raised));
-    else if (editable && r.switch) top.child(button("switch-" + i, "Switch", cx => this.ask(r, false, cx), t).bg(t.raised));
+    const profile = h_flex().items_center().gap(5).min_h(23);
+    if (r.highlight) profile.child(div().text_size(13).font_semibold().text_color(t.green)
+      .accessibility_label("Selected account").tooltip("Selected account").child("✓"));
+    profile.child(label(r.subtitle || r.account).flex_1().text_size(12).text_color(r.highlight ? t.foreground : t.muted));
+    if (editable && r.reauth) profile.child(button("reauth-" + i, "Sign in again", () => this.manage("login",r), t).h(22).bg(t.raised));
+    else if (editable && r.switch) profile.child(button("switch-" + i, "Switch", cx => this.ask(r, false, cx), t).h(22).bg(t.raised));
+    top.child(v_flex().min_w(0).flex_1().child(heading).child(profile));
     item.child(top);
     for (const m of r.meters ?? []) item.child(meter(m, tint, slim, t));
     if (r.detail) item.child(label(r.detail).tooltip(r.hint || r.detail).text_size(12).text_color(t.muted));

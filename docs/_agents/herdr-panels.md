@@ -186,14 +186,15 @@ on the machine you intend to add and check it before approving.
 
 ### Switch accounts
 
+A green check beside the profile name marks the selected account.
 Select **Switch**, or select the desired row in the terminal and press
 **Enter**. Review the host, profile and effect on existing sessions
 before confirming. In the terminal, **y** confirms and **n** cancels.
 The panel never restarts a conversation. A provider with a shared sign-in
 can affect existing sessions, so read the displayed warning.
 
-Automatic switching starts off. Where supported, choose the **Auto** toggle
-on the provider's first row or press **a** there, then confirm. It stays
+Automatic switching starts off. Where supported, choose **Auto switch**
+beside the provider name or press **a** there, then confirm. It stays
 within that provider. See [Agent accounts]({{ '/accounts/' | relative_url }}) to add profiles,
 choose their order and understand when Takt can switch.
 

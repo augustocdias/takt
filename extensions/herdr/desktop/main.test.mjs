@@ -77,6 +77,8 @@ test("confirming a switch uses argv on its original host, then refreshes", async
     view.ask(view.data.rows[0], auto, cx);
     const action = view.pending;
     assert.ok(action);
+    if (auto) assert.equal(action.title, "Turn on automatic account switching for Test?");
+    else assert.match(action.title, /Switch Test to Work/);
     view.pending = null;
     view.fetchData(cx, action);
     await Promise.all(tasks);
