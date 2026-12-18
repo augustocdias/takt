@@ -217,6 +217,8 @@ in {
           ManagedOOMMemoryPressureDurationSec = "20s";
         };
       };
+      # Without polkit, NixOS installs no rules and the worker can't set the slice's weights.
+      security.polkit.enable = lib.mkDefault true;
       security.polkit.extraConfig = ''
         polkit.addRule(function(action, subject) {
             if (action.id == "org.freedesktop.systemd1.manage-units") {
