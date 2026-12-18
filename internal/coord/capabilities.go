@@ -2,11 +2,8 @@ package coord
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
-	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -255,7 +252,7 @@ var CapabilitiesApplyTimeout = 2 * time.Minute
 // Windows VMs go only once decided: a worker never hears an off nobody chose.
 func workerCapabilities(m model.Machine) worker.Capabilities {
 	mac, lin := m.MacOSVMsOn(), m.LinuxVMOn()
-	caps := worker.Capabilities{WindowsVMs: m.WindowsVMs, MacOSVMs: &mac, LinuxVM: &lin, CleanupCommand: m.CleanupCommand}
+	caps := worker.Capabilities{WindowsVMs: m.WindowsVMs, MacOSVMs: &mac, LinuxVM: &lin}
 	// Avoid sending a legacy VM default before the first probe. A new
 	// worker defaults to native, older workers retain their own setting.
 	if (m.MacOSVMs == nil && m.OS == "darwin") || m.OS == "" {
@@ -313,57 +310,4 @@ func (c *Coordinator) applyCapabilitiesOn(ctx context.Context, m model.Machine, 
 		fmt.Fprintf(os.Stderr, "takt: %s: %s\n", m.Name, l)
 	}
 	return nil
-}
-
-// SetCleanupCommand sets the command name's worker runs when its disk is
-// short of free space ("" for none), and tells the worker. Its worker runs
-// it outside any job, as its own account, so only the coordinator's
-// machine sets it (configureCleanup).
-func (c *Coordinator) SetCleanupCommand(name, cmd string) error {
-	cmd = strings.TrimSpace(cmd)
-	if strings.ContainsAny(cmd, "\x00\n\r") {
-		return errors.New("the cleanup command takes one line")
-	}
-	m, ok, err := c.store.GetMachine(name)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return fmt.Errorf("no machine named %q", name)
-	}
-	if m.EphemeralJob != "" {
-		return fmt.Errorf("%s is a Windows job's own VM; it has no settings", name)
-	}
-	if m.CleanupCommand == cmd {
-		return nil
-	}
-	m.CleanupCommand = cmd
-	if err := c.store.UpdateMachine(m); err != nil {
-		return err
-	}
-	fmt.Fprintf(c.capabilityLog, "takt: cleanup command for %s: %q\n", name, cmd)
-	go c.applyCapabilities(name, false)
-	return nil
-}
-
-func (c *Coordinator) configureCleanup(w http.ResponseWriter, r *http.Request) {
-	if !commandAdmin(r) {
-		http.Error(w, "configure the cleanup command as the coordinator service account or root", http.StatusForbidden)
-		return
-	}
-	var in struct {
-		Command string `json:"command"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&in); err != nil {
-		http.Error(w, "invalid cleanup command", http.StatusBadRequest)
-		return
-	}
-	err := c.SetCleanupCommand(r.PathValue("name"), in.Command)
-	writeJSON(w, map[string]bool{"ok": err == nil}, err)
-}
-
-// SetCleanupCommand sets the command a machine's worker runs when its disk
-// is short of free space; "" clears it.
-func (c *Client) SetCleanupCommand(ctx context.Context, name, cmd string) error {
-	return c.doJSON(ctx, "POST", "/machines/"+url.PathEscape(name)+"/cleanup-command", map[string]string{"command": cmd}, nil)
 }

@@ -230,65 +230,6 @@ func (e *tidyEnv) leftoverItems(context.Context) []tidyItem {
 	return out
 }
 
-// cleanupCommandTimeout bounds one run of a machine's cleanup command.
-const cleanupCommandTimeout = 10 * time.Minute
-
-// cleanupRanAt is when the cleanup command last ran: at most once every
-// diskCheckEvery, however many passes (one before each job) a short disk
-// starts.
-var cleanupRanAt atomicTime
-
-// cleanupItems: the command set for this machine with takt machine set
-// --cleanup-command, which frees space Takt doesn't own (a shared compiler
-// cache, say). Like Docker's build cache it isn't Takt's, so it runs only
-// while the cache disk is short of free space, and first, before anything
-// of Takt's goes. What it freed is what the disk gained. A command that
-// fails is logged; the pass goes on.
-func (e *tidyEnv) cleanupItems(context.Context) []tidyItem {
-	cmd, d := e.cleanupCommand, e.cacheDisk
-	if cmd == "" || d == nil || e.preview || time.Since(cleanupRanAt.Load()) < diskCheckEvery {
-		return nil
-	}
-	return []tidyItem{{what: "the cleanup command", kind: tidyCleanup, disk: d, shared: true,
-		trim: func(ctx context.Context) (uint64, string, error) {
-			cleanupRanAt.Store(time.Now())
-			d.refresh()
-			before := d.free
-			err := runCleanupCommand(ctx, cmd)
-			d.refresh()
-			var freed uint64
-			if d.free > before {
-				freed = d.free - before
-			}
-			return freed, fmt.Sprintf("ran the cleanup command, which freed %.1f GB on %s", float64(freed)/(1<<30), d.name), err
-		}}}
-}
-
-// runCleanupCommand runs cmd with the system shell in the home directory,
-// for at most cleanupCommandTimeout, and says how it failed.
-var runCleanupCommand = func(ctx context.Context, cmd string) error {
-	ctx, cancel := context.WithTimeout(ctx, cleanupCommandTimeout)
-	defer cancel()
-	c := exec.CommandContext(ctx, "/bin/sh", "-c", cmd)
-	if runtime.GOOS == "windows" {
-		c = exec.CommandContext(ctx, "cmd.exe", "/d", "/s", "/c", cmd)
-	}
-	if home, err := os.UserHomeDir(); err == nil {
-		c.Dir = home // never a checkout's settings
-	}
-	out, err := c.CombinedOutput()
-	if err == nil {
-		return nil
-	}
-	if ctx.Err() != nil {
-		err = ctx.Err()
-	}
-	if last := lastLines(strings.TrimSpace(string(out)), 1); last != "" {
-		return fmt.Errorf("%w: %s", err, last)
-	}
-	return err
-}
-
 // unknownDirs names the directories in the cache dir that aren't Takt's
 // (a project's script may write there), at most a few.
 func unknownDirs(root string) []string {
@@ -381,8 +322,6 @@ type tidyEnv struct {
 	// ownedVM: this is a VM Takt owns, whose Docker is all Takt's.
 	ownedVM bool
 	preview bool // a dry run must not even remove empty project directories
-	// cleanupCommand is this machine's cleanup command, "" for none.
-	cleanupCommand string
 	// vmImages lists the VM image items of this OS (Windows on Linux, Tart on a Mac).
 	vmImages func(e *tidyEnv, ctx context.Context) []tidyItem
 }

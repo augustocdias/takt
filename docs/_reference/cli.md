@@ -453,7 +453,6 @@ Examples:
   takt machine set build-box --windows on --auto-sleep on
   takt machine set build-box --auto-sleep-after 30m
   takt machine set guest-laptop --submit off
-  takt machine set build-box --cleanup-command 'ccache --cleanup'
   takt machine set burst-1 --wake-command 'gcloud compute instances start burst-1 --zone europe-west4-a' --sleep-command 'gcloud compute instances stop burst-1 --zone europe-west4-a'
 
 Usage:
@@ -496,13 +495,6 @@ What it may ask of the fleet:
                       their own jobs, but can't cancel others' jobs or sleep
                       and wake other machines. Changed on the coordinator's
                       machine only
-
-Its disk:
-  --cleanup-command COMMAND
-                      Command its worker runs, as the worker's account, when
-                      the disk holding Takt's cache has less than 15% free,
-                      to free space Takt doesn't own (an empty string clears
-                      it). Set on the coordinator's machine only
 
 What it runs in VMs:
   --windows on|off    Run Windows jobs there in VMs (x86_64 Linux with KVM,

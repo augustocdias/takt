@@ -103,13 +103,13 @@ In the web dashboard or Herdr, expand a machine and open **Hardware details → 
 
 ### A cleanup command of your own
 
-Takt removes only its own files. To free space that another tool keeps, such as a shared compiler cache, give the machine a cleanup command on the coordinator's machine:
+Takt removes only its own files. To free space another tool keeps, such as a shared compiler cache, set `TAKT_CLEANUP_COMMAND` in your own shell profile:
 
 ```sh
-takt machine set build-box --cleanup-command 'mbx gc --max-size 40GiB'
+export TAKT_CLEANUP_COMMAND='mbx gc --max-size 40GiB'
 ```
 
-When the disk holding Takt's cache has less than 15% free, the worker runs the command in its home directory before it removes anything of Takt's, for at most 10 minutes, and again at most every 5 minutes while the disk stays short. It runs as the worker's account: where Takt runs for the whole machine (by default on Linux and Windows, and on a Mac set up with `--whole-machine`) that is Takt's own account, `takt`, not yours, so point the command at a cache that account uses. What the disk gained counts toward the cleanup in the event log. A command that fails is logged and changes nothing else. `--cleanup-command ''` clears it.
+Each session's background cleanup and `takt gc` run it as you, from your home directory, when the disk holding your home or your sessions' scratch folders has less than 15% free. It has 10 minutes. Preview with `takt gc --dry-run`, which names the command without running it. The fleet worker never runs it and never requests access to your account. Unset the variable to disable this.
 
 ## Remove a machine
 

@@ -32,16 +32,8 @@ func (c *Client) SetPowerCommands(ctx context.Context, name, wake, sleep string)
 	return c.doJSON(ctx, "POST", "/machines/"+url.PathEscape(name)+"/power-commands", powerCommands{wake, sleep}, nil)
 }
 
-// commandAdmin says whether r may configure a command Takt runs: always,
-// unless it came over a shared socket from someone who isn't the service
-// account or root.
-func commandAdmin(r *http.Request) bool {
-	allowed, ok := r.Context().Value(powerAdminKey{}).(bool)
-	return !ok || allowed
-}
-
 func (c *Coordinator) configurePower(w http.ResponseWriter, r *http.Request) {
-	if !commandAdmin(r) {
+	if allowed, ok := r.Context().Value(powerAdminKey{}).(bool); ok && !allowed {
 		http.Error(w, "configure power commands as the coordinator service account or root", http.StatusForbidden)
 		return
 	}

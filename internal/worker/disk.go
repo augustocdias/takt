@@ -143,11 +143,9 @@ const (
 	tidyCheckouts    = "job checkouts"
 	tidyMirrors      = "repository mirrors"
 	tidyCanaries     = "canary builds"
-	// tidyCleanup is what this machine's cleanup command freed (cleanupItems).
-	tidyCleanup = "files the cleanup command removed"
 )
 
-var tidyKinds = []string{tidyCheckouts, tidyMirrors, tidyImages, tidyOrphans, tidyCaches, tidyVMImages, tidyVMBuildCache, tidyCanaries, tidyCleanup, tidyBuildCache}
+var tidyKinds = []string{tidyCheckouts, tidyMirrors, tidyImages, tidyOrphans, tidyCaches, tidyVMImages, tidyVMBuildCache, tidyCanaries, tidyBuildCache}
 
 // tidyDisk is one disk Takt writes to: its free space and size, and how
 // much of it Takt's own files take (0 when not measured).
@@ -348,7 +346,7 @@ func runTidy(ctx context.Context, steps []tidyStep, log io.Writer) tidyReport {
 					fmt.Fprintf(log, "takt: could not remove %s: %s\n", it.what, lastLines(err.Error(), 1))
 					continue
 				}
-				fmt.Fprintf(log, "takt: %s failed: %s\n", it.what, lastLines(err.Error(), 1))
+				fmt.Fprintf(log, "takt: could not trim %s: %s\n", it.what, lastLines(err.Error(), 1))
 			}
 			it.disk.refresh()
 			if it.trim == nil && it.disk != nil && it.disk.free > before && it.disk.free-before > freed {

@@ -3,10 +3,8 @@ package worker
 import (
 	"bytes"
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -262,67 +260,5 @@ func TestCancelledCheckoutChecksRunnerAndMounts(t *testing.T) {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Errorf("left %s: %v", path, err)
 		}
-	}
-}
-
-// A machine's cleanup command runs only while the cache disk is short of
-// free space, first, and what the disk gained counts as what it freed. A
-// failing one is logged and the pass goes on.
-func TestTheCleanupCommandRunsWhenTheDiskIsShort(t *testing.T) {
-	d := fakeDisk(50*gb, 100*gb, 30*gb) // over Takt's share, with room
-	var ran []string
-	fail := error(nil)
-	defer func(f func(context.Context, string) error) { runCleanupCommand = f }(runCleanupCommand)
-	runCleanupCommand = func(_ context.Context, cmd string) error {
-		ran = append(ran, cmd)
-		d.free += 3 * gb
-		return fail
-	}
-	defer cleanupRanAt.Store(time.Time{})
-	e := &tidyEnv{now: time.Now(), root: t.TempDir(), cacheDisk: d, cleanupCommand: "gc --max-size 40GiB"}
-	steps := []tidyStep{{list: e.cleanupItems}}
-	var log bytes.Buffer
-	if rep := runTidy(context.Background(), steps, &log); len(ran) != 0 || rep.total() != 0 {
-		t.Fatalf("ran %v with room on the disk", ran)
-	}
-	d.free = 10 * gb
-	rep := runTidy(context.Background(), steps, &log)
-	if len(ran) != 1 || ran[0] != "gc --max-size 40GiB" || rep.Freed[tidyCleanup] != 3*gb || !rep.Pressure {
-		t.Fatalf("ran %v, report %+v", ran, rep)
-	}
-	if !strings.Contains(log.String(), "ran the cleanup command, which freed 3.0 GB on the fake disk") ||
-		!strings.Contains(rep.message("box"), "to make room: files the cleanup command removed") {
-		t.Fatalf("log %q, event %q", log.String(), rep.message("box"))
-	}
-	// Not again within diskCheckEvery, however many passes a short disk starts.
-	d.free = 10 * gb
-	if runTidy(context.Background(), steps, &log); len(ran) != 1 {
-		t.Fatalf("ran again at once: %v", ran)
-	}
-	cleanupRanAt.Store(time.Now().Add(-diskCheckEvery))
-	fail = errors.New("exit status 1: no store")
-	log.Reset()
-	runTidy(context.Background(), steps, &log)
-	if len(ran) != 2 || !strings.Contains(log.String(), "takt: the cleanup command failed: exit status 1: no store") {
-		t.Fatalf("ran %v, log %q", ran, log.String())
-	}
-	e.preview = true
-	if items := e.cleanupItems(context.Background()); len(items) != 0 {
-		t.Fatal("a dry run would run the command")
-	}
-}
-
-func TestRunCleanupCommandRunsInHomeAndSaysWhyItFailed(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX shell")
-	}
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	if err := runCleanupCommand(context.Background(), `[ "$PWD" = "$HOME" ]`); err != nil {
-		t.Fatalf("not run in the home directory: %v", err)
-	}
-	err := runCleanupCommand(context.Background(), "echo no store; exit 3")
-	if err == nil || !strings.Contains(err.Error(), "exit status 3: no store") {
-		t.Fatalf("error %v", err)
 	}
 }

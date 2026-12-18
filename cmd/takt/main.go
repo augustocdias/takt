@@ -1437,12 +1437,11 @@ func runMachineSet(stateDir string, args []string) {
 	o := defineMachineSetFlags(fs)
 	parseFlags("machine set", fs, rest)
 	noArgs("machine set", fs.Args())
-	powerFlags, cleanup := 0, false
+	powerFlags := 0
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "wake-command" || f.Name == "sleep-command" {
 			powerFlags++
 		}
-		cleanup = cleanup || f.Name == "cleanup-command"
 	})
 	if powerFlags > 0 && (powerFlags != 2 || name == "" || (*o.wakeCommand == "") != (*o.sleepCommand == "")) {
 		fatal(usageErr("machine set", "name a worker and set both --wake-command and --sleep-command, or clear both"))
@@ -1473,10 +1472,10 @@ func runMachineSet(stateDir string, args []string) {
 	if err != nil {
 		fatal(usageErr("machine set", err.Error()))
 	}
-	if !set && !values.any() && powerFlags == 0 && !cleanup {
+	if !set && !values.any() && powerFlags == 0 {
 		fatal(usageErr("machine set", "say what to turn on or off"))
 	}
-	if name == "" && (cleanup || values.any() || *auto != "" || *interactive != "" || *windows != "" || *macos != "" || *linuxVM != "" || *submit != "") {
+	if name == "" && (values.any() || *auto != "" || *interactive != "" || *windows != "" || *macos != "" || *linuxVM != "" || *submit != "") {
 		fatal(usageErr("machine set", "name the machine: takt machine set MACHINE ..."))
 	}
 	client := coord.NewClient(stateDir)
@@ -1488,16 +1487,6 @@ func runMachineSet(stateDir string, args []string) {
 			fmt.Printf("takt: cleared power commands and disabled auto-sleep for %s\n", name)
 		} else {
 			fmt.Printf("takt: configured overflow and enabled auto-sleep for %s\n", name)
-		}
-	}
-	if cleanup {
-		if err := client.SetCleanupCommand(context.Background(), name, *o.cleanup); err != nil {
-			fatal(machineErr(name, err))
-		}
-		if strings.TrimSpace(*o.cleanup) == "" {
-			fmt.Printf("takt: cleared the cleanup command for %s\n", name)
-		} else {
-			fmt.Printf("takt: %s runs %q when its disk has less than %d%% free\n", name, strings.TrimSpace(*o.cleanup), paths.KeepFreePercent)
 		}
 	}
 	// machine reads it again, for what it keeps and when it sleeps now.

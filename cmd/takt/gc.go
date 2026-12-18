@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"takt.now/takt/internal/coord"
+	"takt.now/takt/internal/paths"
 	"takt.now/takt/internal/scratch"
 	"takt.now/takt/internal/worker"
 )
@@ -79,6 +80,11 @@ func runGC(stateDir string, args []string) {
 		}
 		cache = &result
 	}
+	home, _ := os.UserHomeDir()
+	cleaned, err := cleanupCommand(os.Getenv("TAKT_CLEANUP_COMMAND"), []string{root, home}, *o.dry, paths.DiskSpace)
+	if err != nil && !*o.quiet {
+		fatal(err)
+	}
 	switch {
 	case *o.quiet:
 	case *o.asJSON:
@@ -91,8 +97,12 @@ func runGC(stateDir string, args []string) {
 			Folders   []scratch.Swept    `json:"folders"`
 			Worktrees []scratch.Swept    `json:"worktrees,omitempty"`
 			Cache     *worker.CacheSweep `json:"cache,omitempty"`
-		}{root, *o.dry, swept, worktrees, cache})
+			Cleanup   string             `json:"cleanup,omitempty"`
+		}{root, *o.dry, swept, worktrees, cache, cleaned})
 	default:
+		if cleaned != "" {
+			fmt.Println(cleaned)
+		}
 		removed := "removed"
 		if *o.dry {
 			removed = "would remove"
@@ -104,7 +114,7 @@ func runGC(stateDir string, args []string) {
 				fmt.Printf("takt: kept %s: %s\n", s.Dir, s.Kept)
 			}
 		}
-		if len(swept) == 0 && len(worktrees) == 0 && cache == nil {
+		if len(swept) == 0 && len(worktrees) == 0 && cache == nil && cleaned == "" {
 			fmt.Println("takt: nothing to remove: no session's scratch folder in " + root + " is past its time")
 		}
 		if cache != nil && *o.dry {

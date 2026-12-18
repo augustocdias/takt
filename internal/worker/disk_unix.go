@@ -334,7 +334,7 @@ func isTaktVolume(v dVolume) bool {
 // here doesn't matter.
 func (e *tidyEnv) steps() []tidyStep {
 	steps := []tidyStep{{"checkouts", e.checkoutItems}, {"mirrors", e.mirrorItems},
-		{"caches", e.cacheItems}, {"leftovers", e.leftoverItems}, {"cleanup command", e.cleanupItems}}
+		{"caches", e.cacheItems}, {"leftovers", e.leftoverItems}}
 	if e.docker != nil {
 		steps = append(steps,
 			tidyStep{"images", e.imageItems},
@@ -1008,8 +1008,7 @@ func tidyInLinuxVM(ctx context.Context, log io.Writer) tidyReport {
 // cache dir and `docker system df`), which the hourly pass does.
 func newTidyEnv(ctx context.Context, root string, measure bool) *tidyEnv {
 	disks := diskSet{}
-	e := &tidyEnv{now: time.Now(), root: root, jobs: filepath.Dir(JobRuntimeDir("job", 0)), cacheDisk: disks.at("the cache disk", root), ownedVM: ownedVM,
-		cleanupCommand: readCapabilities().CleanupCommand}
+	e := &tidyEnv{now: time.Now(), root: root, jobs: filepath.Dir(JobRuntimeDir("job", 0)), cacheDisk: disks.at("the cache disk", root), ownedVM: ownedVM}
 	if runtime.GOOS == "linux" {
 		if dir, err := docker(ctx, "info", "--format", "{{.DockerRootDir}}"); err == nil {
 			e.docker = dockerCLI{}
