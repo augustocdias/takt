@@ -245,6 +245,10 @@ func Join(cfg link.WorkerConfig) error {
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		return err
 	}
+	if os.Getenv(ExternalServiceEnv) != "" {
+		fmt.Printf("takt: %s joined %s. %s is set, so the service manager that runs takt worker serve here starts it; restart it if it is running\n", cfg.Name, cfg.URL, ExternalServiceEnv)
+		return nil
+	}
 	if !HasServiceManager() {
 		fmt.Printf("takt: %s joined %s. This machine has no systemd user manager (a container, say), so nothing starts its worker: run takt worker serve, and keep it running\n", cfg.Name, cfg.URL)
 		return nil
@@ -259,6 +263,11 @@ func Join(cfg link.WorkerConfig) error {
 	fmt.Printf("takt: %s joined %s; the worker service connects on its own from now on\n", cfg.Name, cfg.URL)
 	return nil
 }
+
+// ExternalServiceEnv, when set, says something other than Takt runs this
+// user's takt worker serve (a nix-darwin LaunchAgent): a join keeps the
+// credential and installs no service of its own.
+const ExternalServiceEnv = "TAKT_EXTERNAL_SERVICE"
 
 // HasServiceManager says whether Takt can install its services here: a
 // systemd user manager on Linux, launchd on a Mac. Windows' Scheduled
