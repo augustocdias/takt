@@ -97,7 +97,7 @@ in {
         type = types.listOf types.package;
         default = with pkgs; [git docker-client bubblewrap];
         defaultText = lib.literalExpression "with pkgs; [git docker-client bubblewrap]";
-        description = "Programs on the worker's PATH. Container jobs also need `virtualisation.docker` and the takt user in its group.";
+        description = "Programs on the worker's PATH. Container jobs also need a Docker API on /run/docker.sock: `virtualisation.docker`, or Podman with `virtualisation.podman.dockerSocket.enable`. The module adds the takt user to the matching group. Keep `docker-client` with Podman: takt's `docker info` probe fails with Podman's own `docker` command.";
       };
     };
   };
@@ -121,7 +121,9 @@ in {
               inherit home;
               # Jobs' scopes live in the account's user manager, which must run without a login.
               linger = true;
-              extraGroups = lib.optional config.virtualisation.docker.enable "docker";
+              extraGroups =
+                lib.optional config.virtualisation.docker.enable "docker"
+                ++ lib.optional config.virtualisation.podman.dockerSocket.enable "podman";
             };
           }
         ]
