@@ -1042,8 +1042,28 @@ export default class Takt extends View {
     if (this.pending) content.child(this.confirmation(t));
     const message = this.problem ?? this.data?.empty ?? (host === undefined ? "Choose a Herdr space to see Takt." : null);
     const settings = this.view === "accounts" && !this.demo && !this.data?.demo && !!this.data?.permissions?.length;
-    if (!this.pending && this.view === "accounts" && this.data && !this.demo && !this.data.demo && !this.showPermissions)
-      content.child(h_flex().justify_end().child(button("instructions", "Edit AGENTS.md", () => this.manage("instructions"), t).text_size(12).text_color(t.muted)));
+    // The account actions sit in one toolbar under the tabs: the instructions
+    // every agent reads on the left, then add, permissions and cleanup. The
+    // bar at the bottom only reports.
+    const real = this.view === "accounts" && !!this.data && !this.demo && !this.data.demo && !this.pending;
+    const icon = (id, file, tip, click) => button(id, svg("mods/takt/icon-" + file + ".svg").size(15), click, t)
+      .w(28).px(0).text_color(t.muted).tooltip(tip).accessibility_label(tip);
+    const tools = h_flex().flex_none().items_center().gap(4).pt(9).px(slim ? 8 : wideHeader ? 26 : 14);
+    if (real && !this.showPermissions)
+      tools.child(button("instructions", "Edit AGENTS.md", () => this.manage("instructions"), t).bg(t.raised)
+        .tooltip("The instructions every agent reads on " + (this.host === null ? "this computer" : this.host)));
+    tools.child(div().flex_1());
+    if (real && !this.showPermissions && !this.busy) {
+      const add = this.width >= 470
+        ? button("add-account", h_flex().items_center().gap(5).child(svg("mods/takt/icon-add.svg").size(14)).child("Add account"), () => this.manage("add"), t).bg(t.raised)
+        : icon("add-account", "add", "Add account", () => this.manage("add")).bg(t.raised).text_color(t.foreground);
+      tools.child(add);
+    }
+    if (real && settings) tools.child(this.showPermissions
+      ? button("permissions", "Done", cx => { this.showPermissions = false; cx.notify(); }, t).bg(t.raised)
+      : icon("permissions", "settings", "Permissions", cx => { this.showPermissions = true; cx.notify(); }));
+    if (real && !this.showPermissions && !this.busy)
+      tools.child(icon("scratch", "clean", "Clean scratch: review expired folders before cleanup", cx => this.reviewScratch(cx)));
     if (!this.pending && settings && this.showPermissions) this.permissions(content,t);
     if (!this.pending && !(settings && this.showPermissions) && message) content.child(div().py(18).text_color(this.problem ? t.amber : t.muted).child(message));
     if (!this.pending && !(settings && this.showPermissions) && this.data?.rows?.length) {
@@ -1065,12 +1085,10 @@ export default class Takt extends View {
           .when(this.view !== view, e => e.text_color(t.muted))))
         .child(div().flex_none().ml(8).size(7).rounded(4).bg(dot).tooltip(status))
         .pb(wideHeader ? 16 : 8).border_b(1).border_color(t.border))
+      .when(real, root => root.child(tools))
       .child(div().flex_1().min_h(0).relative().mt(9).child(content))
       .when(this.view === "accounts", root => root.child(h_flex().flex_none().px(15).h(37).items_center().gap(6).border_t(1).border_color(t.border).text_size(12)
-        .child(label(this.notice || (settings && !this.showPermissions && this.width < 470 ? "" : this.data?.summary) || (this.busy ? "Loading…" : "")).flex_1().text_color(t.muted))
-        .when(settings && !this.pending, el => el.child(button("permissions", this.showPermissions ? "Done" : "Permissions", cx => { this.showPermissions = !this.showPermissions; cx.notify(); }, t)))
-        .when(!this.showPermissions && this.view === "accounts" && !!this.data && !this.demo && !this.data.demo && !this.pending && !this.busy,
-          el => el.child(button("add-account", "Add account", () => this.manage("add"), t)).child(button("scratch", "Clean scratch", cx => this.reviewScratch(cx), t).tooltip("Review expired folders before cleanup")))
+        .child(label(this.notice || this.data?.summary || (this.busy ? "Loading…" : "")).flex_1().text_color(t.muted))
         .when(this.demo || !!this.data?.demo, el => el.child(div().text_color(t.amber).child("Demo")))));
   }
 }

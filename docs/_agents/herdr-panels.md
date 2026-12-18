@@ -180,13 +180,17 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
   `takt accounts` for the full list. A tick on Weekly marks a
   separate model allowance such as Fable Weekly. Hover the bar for the
   model percentage and both reset times. The terminal prints the model
-  below the bar. After five minutes Takt shows the age of the reading.
+  below the bar. Takt asks each provider once a minute, and shows a
+  reading's age only once it is older than five minutes.
   If new usage is unavailable, you’ll see saved limits with a warning.
   The desktop panel reads the host’s account data every ten seconds.
-  Providers may refresh their own limits less often.
 - The terminal button starts a protected agent with that profile in a new tab on the
   connected host. The default profile stays unchanged. Remaining credits
   appear separately from time-based limits when the provider supplies them.
+- On desktop, the actions sit in a toolbar under the tabs:
+  **Edit AGENTS.md** on the left, then the plus (**Add account**), the cog
+  (**Permissions**) and the broom (**Clean scratch**). The bar at the bottom
+  only reports.
 - **Edit AGENTS.md** opens the connected host’s shared instructions
   or existing Codex instructions in its editor.
 - **Add account** starts setup on the selected host. Hover over the
@@ -198,7 +202,7 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
   Claude may open a browser on the host. Pi uses `/login`. Custom
   launchers handle their own sign-ins. The panel reads usage from the
   connected host. Your local accounts stay unchanged when connected remotely.
-- **Clean scratch** at the bottom of Accounts on desktop previews how
+- **Clean scratch** in the Accounts toolbar on desktop previews how
   many expired folders qualify on the selected host. Confirm to run
   `takt gc`, which checks eligibility again. This leaves live sessions
   alone. In a terminal, use `takt sessions` to inspect protection and

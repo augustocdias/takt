@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 )
 
-//go:embed mods/takt/main.js mods/takt/mod.json mods/takt/mark-*.svg
+//go:embed mods/takt/main.js mods/takt/mod.json mods/takt/mark-*.svg mods/takt/icon-*.svg
 var Files embed.FS
 
 func appHome(home string) string {
@@ -97,14 +97,18 @@ func owned(path string, src []fs.DirEntry) (bool, error) {
 	marker := filepath.Join(path, receipt)
 	fi, err := os.Lstat(marker)
 	missing := errors.Is(err, os.ErrNotExist)
+	// A file the bundle has and the folder lacks is one a newer Takt adds:
+	// the receipt covers the files that are there.
+	var present []fs.DirEntry
 	for _, entry := range src {
 		info, err := os.Lstat(filepath.Join(path, entry.Name()))
-		if missing && errors.Is(err, os.ErrNotExist) {
+		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		if missing || err != nil || !info.Mode().IsRegular() {
 			return false, fmt.Errorf("leaving existing files at %s untouched", path)
 		}
+		present = append(present, entry)
 	}
 	if missing {
 		return false, nil
@@ -112,7 +116,7 @@ func owned(path string, src []fs.DirEntry) (bool, error) {
 	if err != nil || !fi.Mode().IsRegular() {
 		return false, fmt.Errorf("unexpected installer receipt at %s", path)
 	}
-	digest, err := digestFiles(os.DirFS(path), src)
+	digest, err := digestFiles(os.DirFS(path), present)
 	got, readErr := os.ReadFile(marker)
 	if err != nil || readErr != nil || !bytes.Equal(got, digest) {
 		return false, fmt.Errorf("leaving edited files at %s untouched", path)
@@ -139,7 +143,7 @@ func SyncBundle(path string, bundle fs.FS, install bool, unlink func() error) er
 			return nil
 		}
 		for _, e := range src {
-			if err := os.Remove(filepath.Join(path, e.Name())); err != nil {
+			if err := os.Remove(filepath.Join(path, e.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return err
 			}
 		}
