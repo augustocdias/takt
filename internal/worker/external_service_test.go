@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"errors"
 	"os"
 	"testing"
 
@@ -28,5 +29,14 @@ func TestJoinRestartsTheExternalService(t *testing.T) {
 	}
 	if _, err := os.Stat(linkConfigPath()); err != nil {
 		t.Fatalf("no credential: %v", err)
+	}
+
+	// A failed restart fails the join, but the credential stays for a manual restart.
+	restartExternalService = func(string) error { return errors.New("not loaded") }
+	if err := Join(link.WorkerConfig{URL: "https://coordinator:7743", Token: "token", Pin: "sha256//pin", Name: "mac"}); err == nil {
+		t.Fatal("join succeeded although the restart failed")
+	}
+	if _, err := os.Stat(linkConfigPath()); err != nil {
+		t.Fatalf("no credential after a failed restart: %v", err)
 	}
 }
