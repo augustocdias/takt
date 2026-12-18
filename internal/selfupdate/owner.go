@@ -19,6 +19,7 @@ const (
 	Zypper   Manager = "zypper"   // rpm owns it, and zypper manages it (openSUSE)
 	Pacman   Manager = "pacman"   // pacman owns it (Arch)
 	Homebrew Manager = "homebrew" // it is in Homebrew's Cellar (a Mac)
+	Nix      Manager = "nix"      // it is in the Nix store (NixOS, nix-darwin, a Nix profile)
 )
 
 // Owner is who installed a takt program: Manager is "" when no package
@@ -111,6 +112,12 @@ func detect(goos, exe string, r Runner) Owner {
 	// Cellar/takt/<version>.
 	if strings.Contains(filepath.ToSlash(path), "/Cellar/takt/") {
 		o.Manager, o.Package = Homebrew, "takt"
+		return o
+	}
+	// The Nix store is read-only, and what a machine runs from it is its
+	// configuration's to say: a flake input, a profile.
+	if strings.HasPrefix(filepath.ToSlash(path), "/nix/store/") {
+		o.Manager, o.Package = Nix, "takt"
 		return o
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

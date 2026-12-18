@@ -62,6 +62,8 @@ func TestDecideTable(t *testing.T) {
 		{name: "a development build never updates", f: Facts{Current: "dev", Want: "0.2.0", Owner: noOwner}, action: Stay},
 
 		// A package manager owns it.
+		{name: "Nix never changes a store path", f: Facts{Current: "0.1.0", Want: "0.2.0", Owner: Owner{Manager: Nix, Package: "takt", Path: "/nix/store/x-takt-0.1.0/bin/takt"}, CanRun: true, Helper: true}, action: Blocked,
+			detail: "Nix owns /nix/store/x-takt-0.1.0/bin/takt", fix: "nix flake update takt, then rebuild this machine's configuration (nixos-rebuild switch, darwin-rebuild switch, or nix profile upgrade takt)"},
 		{name: "apt as root asks apt first", f: Facts{Current: "0.1.0", Want: "0.2.0", Owner: aptOwner, CanRun: true}, action: Query},
 		{name: "apt offers the version", f: Facts{Current: "0.1.0", Want: "0.2.0", Owner: aptOwner, CanRun: true, Asked: true, Offered: []string{"0.2.0", "0.1.0"}}, action: Install,
 			steps: [][]string{{"apt-get", "install", "-y", "--allow-downgrades", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "takt=0.2.0"}}},
@@ -191,6 +193,11 @@ func TestDetectAsksEachPackageDatabase(t *testing.T) {
 	}
 	if got := detect("linux", "/home/linuxbrew/.linuxbrew/Cellar/takt/0.2.0/bin/takt", &fakeRunner{}); got.Manager != Homebrew {
 		t.Errorf("Linux's Homebrew: %+v", got)
+	}
+	for _, goos := range []string{"linux", "darwin"} {
+		if got := detect(goos, "/nix/store/0c2yxm2rjqlwz1gf2n1bjdpknbh6ylr5-takt-0.2.0/bin/takt", &fakeRunner{has: map[string]bool{"pacman": true}}); got.Manager != Nix || got.Package != "takt" {
+			t.Errorf("the Nix store on %s: %+v", goos, got)
+		}
 	}
 	if got := detect("darwin", "/usr/local/lib/takt/takt", &fakeRunner{}); got.Packaged() {
 		t.Errorf("a copy of its own: %+v", got)

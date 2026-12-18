@@ -79,6 +79,12 @@ func Decide(f Facts) Plan {
 
 func decidePackaged(f Facts) Plan {
 	o := f.Owner
+	if o.Manager == Nix {
+		// Nothing Takt runs changes a store path: the machine's own
+		// configuration names the build, so only its owner moves it.
+		return Plan{Action: Blocked, Detail: fmt.Sprintf("Nix owns %s, and a build in the Nix store never changes: this machine stays on %s until its configuration brings %s", o.Path, f.Current, f.Want),
+			Fix: "nix flake update takt, then rebuild this machine's configuration (nixos-rebuild switch, darwin-rebuild switch, or nix profile upgrade takt)"}
+	}
 	if o.Manager == Pacman && o.Package != "takt" {
 		return Plan{Action: Blocked, Detail: fmt.Sprintf("%s from the AUR owns %s, and Takt never writes over a package's files: update %s with your AUR helper (the AUR has %s once it is released)", o.Package, o.Path, o.Package, f.Want)}
 	}
@@ -182,6 +188,9 @@ func manualFix(m Manager, current, want string) string {
 func managerName(m Manager) string {
 	if m == Homebrew {
 		return "Homebrew"
+	}
+	if m == Nix {
+		return "Nix"
 	}
 	return string(m)
 }
