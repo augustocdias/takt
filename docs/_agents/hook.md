@@ -82,9 +82,7 @@ What carries over into the job:
 
 The hook looks through `&&`, pipes, `bash -c '...'`, heredocs, `bundle exec`, `npx`, `uv run`, `timeout`, `nohup`, `setsid` and the like.
 
-It judges a command by the program it starts, never by a task-runner target or a package script's name: `make test`, `just ci`, `npm test` and `npm run e2e` run as usual. A project names its own wrappers and targets under [`move`]({{ '/takt-yml/#project-commands-that-need-a-job' | relative_url }}) in `takt.yml`, and the hook moves those.
-
-It also reads the local scripts a command runs, up to 64 KB: a shell script by the same rules, and a `node` or `python3` script as a browser when it launches one through Playwright, Puppeteer or Selenium. A script that sends its work to Takt itself runs as usual.
+It judges a command by the program it starts. It never opens a script the command runs or guesses from a task-runner target or a package script's name: `bash ci.sh`, `./bin/ci`, `node shoot.mjs`, `make test`, `just ci`, `npm test` and `npm run e2e` run as usual. A project names its own wrappers, scripts and targets under [`move`]({{ '/takt-yml/#project-commands-that-need-a-job' | relative_url }}) in `takt.yml`, and the hook moves those.
 
 A command inside a Takt job is the job's own work and runs. If the hook can't read the event, it lets the command run. So does every command of a session that sees no fleet: one on a machine that hasn't joined, or one with a HOME of its own, such as a bot's sandbox.
 

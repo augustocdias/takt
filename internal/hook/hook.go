@@ -174,7 +174,7 @@ func deniedCommand(command, cwd string) (*Finding, string, string, bool) {
 	// move rules after cd, once per directory across both passes.
 	rules := map[string][]string{}
 	check := func(local []string) *Finding {
-		k := checker{dir: cwd, local: local, vars: map[string]string{}, written: map[string]string{}, move: func(dir string) []string {
+		k := checker{dir: cwd, local: local, vars: map[string]string{}, move: func(dir string) []string {
 			if _, ok := rules[dir]; !ok && dir != "" {
 				rules[dir] = nil
 				if cfg, _, err := config.FindAndLoad(dir); err == nil && cfg != nil {

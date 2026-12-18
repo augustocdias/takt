@@ -142,7 +142,7 @@ Keep it to tests that start nothing else: no browser, app server, database or pa
 
 ## Project commands that need a job
 
-Use `move` for the project's own wrappers and task-runner targets, including compiled programs and scripts larger than 64 KB. The hook judges a command by the program it starts, so `make test` or `npm run e2e` runs in the session unless it is listed here. The same matching rules apply. A specific `local` exemption still wins, and `hook: deny` gives the agent a command to run instead of rewriting it.
+Use `move` for the project's own wrappers, scripts and task-runner targets. The hook judges a command by the program it starts and never reads a script, so `bin/ci`, `bash scripts/integration.sh`, `make test` or `npm run e2e` runs in the session unless it is listed here. The same matching rules apply. A specific `local` exemption still wins, and `hook: deny` gives the agent a command to run instead of rewriting it.
 
 ```yaml
 move:

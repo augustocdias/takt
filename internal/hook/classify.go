@@ -54,22 +54,20 @@ func Check(src string, local []string) *Finding {
 	return CheckIn(src, local, "")
 }
 
-// CheckIn is Check for a command run in dir: the scripts it runs by a
-// relative path are read from there.
+// CheckIn is Check for a command run in dir: a cd on the line is followed
+// from there.
 func CheckIn(src string, local []string, dir string) *Finding {
-	k := &checker{local: local, dir: dir, vars: map[string]string{}, written: map[string]string{}}
+	k := &checker{local: local, dir: dir, vars: map[string]string{}}
 	return k.check(src, "", 0)
 }
 
-// checker reads one command line in order: where it is (cd), the
-// variables it set, and the files it wrote from heredocs, so a script it
-// runs later is read as the script it will be.
+// checker reads one command line in order: where it is (cd) and the
+// variables it set, which a job moved out of it takes along.
 type checker struct {
 	local    []string
 	move     func(string) []string
 	dir      string            // where relative paths are, "" when unknown
 	vars     map[string]string // NAME=value set earlier in the line
-	written  map[string]string // files written from a heredoc earlier in the line
 	cdTyped  string            // the last cd's directory as typed
 	cdAt     string            // and resolved, "" when it couldn't be
 	exported []string          // the names the line set, in order
@@ -197,12 +195,6 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 					}
 				}
 			}
-			// bash script.sh: what the script runs.
-			if file := first(w[skipOptions(w, i+1, "-o -O --rcfile --init-file"):]); file != "" && over == "" {
-				if kind, what := k.scriptKind(file, "sh", depth); kind != "" {
-					return k.placed(&Finding{Kind: kind, Run: c.raw(start), Env: env, What: what}, c, start, depth)
-				}
-			}
 			return nil
 		case prog == "ssh" || prog == "autossh":
 			j := skipOptions(w, i+1, sshOptsWithValue)
@@ -232,10 +224,6 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 			return nil
 		default:
 			kind, what := classify(prog, w[i+1:])
-			if kind == "" && over == "" {
-				// A script it runs: ./shots.sh, node shot.mjs, python3 render.py.
-				kind, what = k.scriptOf(prog, w[i], w[i+1:], depth)
-			}
 			if kind == "" {
 				return nil
 			}
