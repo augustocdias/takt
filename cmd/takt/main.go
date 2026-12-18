@@ -625,11 +625,13 @@ func runApprove(stateDir, sub string, args []string) {
 // runHereWithoutCoordinator says whether takt run may run a job in place
 // after its submit failed with err: only when no coordinator answered at
 // all, never when one refused it (its reason is the answer), and never
-// when the job names another machine with --machine. A portable job runs
-// in place only when its line asked for that with --or-here.
-func runHereWithoutCoordinator(err error, j model.Job, here []string, orHere bool) bool {
-	if !j.Here && !orHere {
-		return false // never replace a shipped environment with the live checkout unasked
+// when the job names another machine with --machine or asks for another
+// operating system. A portable job runs in place too, in the checkout as
+// it is: the work gets done, and a git hook never blocks a commit because
+// the fleet is away.
+func runHereWithoutCoordinator(err error, j model.Job, here []string) bool {
+	if otherOS(j, runtime.GOOS) {
+		return false
 	}
 	pin := j.PinMachine
 	if !coord.Unreachable(err) || errors.Is(err, coord.ErrNotJoined) {
@@ -640,6 +642,20 @@ func runHereWithoutCoordinator(err error, j model.Job, here []string, orHere boo
 	}
 	for _, n := range here {
 		if n != "" && n == pin {
+			return true
+		}
+	}
+	return false
+}
+
+// otherOS says whether j asks for an operating system other than goos
+// (--feature darwin, a Windows job): it can't run in place here.
+func otherOS(j model.Job, goos string) bool {
+	if j.WindowsJob() && goos != "windows" {
+		return true
+	}
+	for _, f := range j.Needs.Features {
+		if (f == "darwin" || f == "windows" || f == "linux") && f != goos {
 			return true
 		}
 	}
@@ -894,7 +910,7 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 	}
 	if !jobReq.Here {
 		if err := client.Ship(context.Background(), &jobReq); err != nil {
-			if block && runHereWithoutCoordinator(err, jobReq, thisMachineNames(), *o.orHere) {
+			if block && runHereWithoutCoordinator(err, jobReq, thisMachineNames()) {
 				runInPlace(err)
 				return
 			}
@@ -914,7 +930,7 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 
 	j, err := client.Submit(context.Background(), jobReq)
 	if err != nil {
-		if block && runHereWithoutCoordinator(err, jobReq, thisMachineNames(), *o.orHere) {
+		if block && runHereWithoutCoordinator(err, jobReq, thisMachineNames()) {
 			runInPlace(err)
 			return
 		}

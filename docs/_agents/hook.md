@@ -96,16 +96,16 @@ A hook that starts a test suite or a build sends that step to Takt itself:
 #!/bin/sh
 # .git/hooks/pre-commit, or the command of a Lefthook, Overcommit or Husky step
 bundle exec rubocop
-takt run --or-here --name "webapp: pre-commit specs" -- bundle exec rspec
+takt run --name "webapp: pre-commit specs" -- bundle exec rspec
 ```
 
 Git and the light checks run in the checkout with the staged files. Only the suite becomes a job, on any machine with room, on a snapshot of the working tree with uncommitted changes included. Its exit code decides the commit as before. This works the same for an agent's commit and for yours.
 
-`--or-here` runs the step in the checkout when no coordinator answers, so an unreachable fleet never blocks a commit. Contributors without Takt need the plain command, so a shared repository wraps the line:
+When no coordinator answers, `takt run` runs the step in the checkout and says so, so an unreachable fleet never blocks a commit. Contributors without Takt need the plain command, so a shared repository wraps the line:
 
 ```sh
 if command -v takt >/dev/null; then
-  takt run --or-here -- bundle exec rspec
+  takt run -- bundle exec rspec
 else
   bundle exec rspec
 fi

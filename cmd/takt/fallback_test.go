@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -13,17 +14,23 @@ import (
 
 // takt run runs a job in place only when no coordinator answered: never
 // over a refusal, never on a machine that isn't part of a fleet, and never
-// when --machine names another machine.
+// when --machine names another machine or the job asks for another
+// operating system.
 func TestRunHereOnlyWithoutCoordinator(t *testing.T) {
 	_, unreachable := coord.NewClient(t.TempDir()).Submit(context.Background(), model.Job{Command: "true"})
 	if !coord.Unreachable(unreachable) {
 		t.Fatalf("no coordinator listening: %v", unreachable)
 	}
-	if runHereWithoutCoordinator(unreachable, model.Job{SnapshotRef: "snap"}, nil, false) {
-		t.Fatal("ran a shipped checkout on the host")
+	// A portable job too: a git hook's takt run must not block a commit.
+	if !runHereWithoutCoordinator(unreachable, model.Job{SnapshotRef: "snap"}, nil) {
+		t.Fatal("a portable job did not run in place without a coordinator")
 	}
-	if !runHereWithoutCoordinator(unreachable, model.Job{SnapshotRef: "snap"}, nil, true) {
-		t.Fatal("--or-here: a git hook's step did not run in place without a coordinator")
+	other := "darwin"
+	if runtime.GOOS == "darwin" {
+		other = "linux"
+	}
+	if runHereWithoutCoordinator(unreachable, model.Job{Needs: model.Needs{Features: []string{other}}}, nil) {
+		t.Fatal("ran a job for another operating system in place")
 	}
 	refused := &coord.RefusedError{Method: "POST", Path: "/submit", Status: 409, Msg: "this job runs here on box, can't go to win: leave --machine out"}
 	here := []string{"box", "box-joined"}
@@ -42,7 +49,7 @@ func TestRunHereOnlyWithoutCoordinator(t *testing.T) {
 		{"version skew", &coord.SkewError{Client: "2", Coordinator: "1", What: `the field "submitter_pid"`, Refused: &coord.RefusedError{Method: "POST", Path: "/submit", Status: 400, Msg: `json: unknown field "submitter_pid"`}}, "", false},
 		{"not joined", coord.ErrNotJoined, "", false},
 	} {
-		if got := runHereWithoutCoordinator(c.err, model.Job{Here: true, PinMachine: c.pin}, here, false); got != c.want {
+		if got := runHereWithoutCoordinator(c.err, model.Job{Here: true, PinMachine: c.pin}, here); got != c.want {
 			t.Errorf("%s: run here = %v, want %v", c.name, got, c.want)
 		}
 	}

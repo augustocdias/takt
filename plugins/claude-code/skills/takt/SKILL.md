@@ -49,11 +49,11 @@ When the project has a `takt.yml` with `jobs:`, run them by name: `takt run test
 `git commit` and `git push` run in your session, and Git runs the repository's hooks there. A hook that starts a test suite, a build or a browser must send that step to Takt itself, or it runs in your session on every commit:
 
 ```sh
-takt run --or-here --name "<project>: pre-commit specs" -- bundle exec rspec
+takt run --name "<project>: pre-commit specs" -- bundle exec rspec
 ```
 
-- **Write hooks this way.** When you add or edit a git hook, or a step in Lefthook, Overcommit, Husky or pre-commit, put `takt run --or-here --` in front of every heavy step and leave the light ones (linters, formatters, secret scanners on staged files) as they are. `--or-here` runs the step in the checkout when no coordinator answers, so a commit is never blocked by the fleet.
-- **In a repository other people use**, keep it working without Takt: `if command -v takt >/dev/null; then takt run --or-here -- <step>; else <step>; fi`.
+- **Write hooks this way.** When you add or edit a git hook, or a step in Lefthook, Overcommit, Husky or pre-commit, put `takt run --` in front of every heavy step and leave the light ones (linters, formatters, secret scanners on staged files) as they are. When no coordinator answers, `takt run` runs the step in the checkout and says so, so a commit is never blocked by the fleet.
+- **In a repository other people use**, keep it working without Takt: `if command -v takt >/dev/null; then takt run -- <step>; else <step>; fi`.
 - **When a commit or push is slow because its hook runs a suite directly**, tell the person which step it is and offer this change. Hook configuration is shared with everyone on the project, so change it only when they agree. Never skip the hook (`--no-verify`, `SKIP=`) to get around it unless they ask.
 - The job runs on a snapshot of the working tree, uncommitted changes included, and its exit code decides the commit. A step that needs the staged file list, writes files back or reads the commit message stays as it is.
 

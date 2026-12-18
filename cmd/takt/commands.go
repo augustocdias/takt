@@ -14,7 +14,7 @@ import (
 type runOptions struct {
 	isolation, priority, mem, features, name, cwd, group, supersede, canary, fromHook, machine *string
 	cores, gpuMem, timeout                                                                     *int
-	here, orHere, noCache, detach, asJSON, quiet                                               *bool
+	here, noCache, detach, asJSON, quiet                                                       *bool
 	artifacts, env, with                                                                       stringListFlag
 }
 
@@ -34,7 +34,6 @@ func defineRunFlags(fs *flag.FlagSet) *runOptions {
 	fs.Var(&o.with, "with", "Build against another local git repository, uncommitted changes included, placed beside the job's checkout as it sits here. Repeatable")
 	fs.Var(&o.env, "env", "Pass NAME, or NAME=VALUE, to the job. Repeatable. Secrets go in takt.yml")
 	fs.Var(&o.artifacts, "artifact", "Copy a file, folder or glob back after the job, passed or failed. Repeatable. A failed job also brings back up to 10 screenshots its log names under tmp/screenshots/ or tmp/capybara/")
-	o.orHere = fs.Bool("or-here", false, "If no coordinator answers, run it in your checkout instead of failing. For a git hook, where an unreachable fleet must not block a commit")
 	o.group = fs.String("group", "", "Share a group ID with related jobs: when one fails, Takt cancels the others")
 	o.supersede = fs.String("supersede", "", "Cancel older queued or running jobs with this key")
 	o.noCache = fs.Bool("no-cache", false, "Run afresh: join no identical running job, and run a project's Windows setup again even if it failed")
@@ -238,7 +237,7 @@ var commands = []*command{
 			"\n\nThe job's ID comes first, on stderr: \"takt: job ID queued\". takt wait ID waits for it from anywhere. With --detach, takt run prints \"ID STATE\" on stdout and returns at once." +
 			"\n\nA single word that names a job in the project's takt.yml runs that job. Anything else runs as a command." +
 			"\n\nIf the session that ran takt run goes away, Takt cancels its job. A --detach job keeps running on its own." +
-			"\n\nIf the coordinator is unreachable, only an in-place job can run offline under its memory cap. Shipped jobs stop with an error. A refusal always stops the job." +
+			"\n\nIf no coordinator answers, the job runs in your checkout under its memory cap, and says so. A job for another machine or operating system stops with an error. A refusal always stops the job." +
 			"\n\nInside a Takt job, takt run runs its command in that job, under its limits, unless it asks for something that job may lack (a --feature, --here, --detach and the like).",
 		examples: []string{
 			`takt run --name "api: tests" -- go test ./...`,
@@ -250,7 +249,7 @@ var commands = []*command{
 		flags: func(fs *flag.FlagSet) { defineRunFlags(fs) },
 		options: []optionGroup{
 			{"What the job needs", []string{"name NAME", "mem SIZE", "cores N", "gpu-mem MB", "feature LIST", "isolation MODE", "priority CLASS", "timeout SECONDS"}},
-			{"Where it runs", []string{"here", "or-here", "machine NAME", "cwd DIR", "with DIR"}},
+			{"Where it runs", []string{"here", "machine NAME", "cwd DIR", "with DIR"}},
 			{"What it takes and brings back", []string{"env NAME[=VALUE]", "artifact PATH"}},
 			{"Alongside other jobs", []string{"group ID", "supersede KEY", "no-cache"}},
 			{"Waiting", []string{"detach", "json", "q"}},
