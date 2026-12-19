@@ -161,6 +161,10 @@ jekyll_vitepress:
     # Keep the published workflow guides and their screenshots current between releases.
     overlay:
       - _plugins/overlay_dates.rb
+      # takt.now/install always serves main's installers, so an installer fix
+      # reaches people without a new release.
+      - ../install.sh
+      - ../install.ps1
       - a435f880340b32a7f20fe7bf26aa4945.txt
       - _includes/jekyll_vitepress/head_end.html
       - _reference/network-and-privacy.md
