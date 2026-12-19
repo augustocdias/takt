@@ -532,6 +532,9 @@ func runJoinCommand(stateDir string, args []string) {
 	if opts.Replace {
 		// The line's token joins as that machine only: the line says so.
 		lines.Sh += " --name " + opts.Name
+		if lines.Installed != "" {
+			lines.Installed += " --name " + opts.Name
+		}
 		if lines.PowerShell != "" {
 			lines.PowerShell += " -Name " + opts.Name
 		}
@@ -553,6 +556,12 @@ func runJoinCommand(stateDir string, args []string) {
 	fmt.Println("Run this on a Linux or macOS machine to join it (or: ssh <host> '<line>'); add --name <name> at its end to choose the machine's name. The token works once.")
 	fmt.Println()
 	fmt.Println(lines.Sh)
+	if lines.Installed != "" {
+		fmt.Println()
+		fmt.Println("Or, where takt is installed already (a package, such as Nix's), join with it instead of the installer; as root (sudo) when it is installed for the whole machine, else as the user it runs for. Add --name <name> at its end to choose the machine's name:")
+		fmt.Println()
+		fmt.Println(lines.Installed)
+	}
 	if lines.PowerShell != "" {
 		fmt.Println()
 		fmt.Println("Or on a Windows machine, in PowerShell (from cmd or over SSH: powershell -NoProfile -Command \"<line>\"), with the same token. Add -Name <name> at its end to choose the machine's name:")

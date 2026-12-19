@@ -566,6 +566,7 @@ func (c *Client) JoinCommand(ctx context.Context, opts JoinOptions) (JoinLines, 
 	var out struct {
 		Line        string   `json:"line"`
 		WindowsLine string   `json:"windows_line"`
+		Installed   string   `json:"installed_line"`
 		Hosts       []string `json:"hosts"`
 		NotUsed     bool     `json:"not_used"`
 		Host        string   `json:"host"`
@@ -586,7 +587,7 @@ func (c *Client) JoinCommand(ctx context.Context, opts JoinOptions) (JoinLines, 
 	if opts.Replace && !out.Replace {
 		return JoinLines{}, nil, errors.New("this coordinator runs an older Takt that can't make that join line (--replace); update it first")
 	}
-	return JoinLines{Sh: out.Line, PowerShell: out.WindowsLine}, out.Hosts, nil
+	return JoinLines{Sh: out.Line, PowerShell: out.WindowsLine, Installed: out.Installed}, out.Hosts, nil
 }
 
 // JoinSelf is the worker config that joins the coordinator's own machine,

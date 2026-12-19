@@ -548,6 +548,10 @@ func (c *Coordinator) linkURLs(first string) []string {
 // line for Linux and macOS, and the PowerShell line for Windows.
 type JoinLines struct {
 	Sh, PowerShell string
+	// Installed joins a machine where takt is installed already, as a
+	// package (Nix, a distribution's) installs it: takt worker join, with
+	// no installer.
+	Installed string
 }
 
 // JoinOptions are what takt join-command can ask of the join line.
@@ -680,6 +684,7 @@ func (c *Coordinator) joinLine(opts JoinOptions) (lines JoinLines, token string,
 		}
 	}
 	lines.Sh = shJoinLine(c.linkPin, base, tok)
+	lines.Installed = installedJoinLine(c.linkPin, base, tok)
 	if prefix, hash, ok := keyPinParts(c.linkCert.Leaf); ok {
 		lines.PowerShell = powerShellJoinLine(base, prefix, hash, tok)
 	}
@@ -695,6 +700,12 @@ func (c *Coordinator) joinLine(opts JoinOptions) (lines JoinLines, token string,
 func shJoinLine(pin, base, token string) string {
 	failed := "echo takt: could not download the installer from " + base + ", so nothing was installed. If this machine reaches the coordinator at another address, print the line again there with takt join-command --host ADDRESS >&2; exit 1"
 	return fmt.Sprintf(`sh -c "$(curl -fsSk --pinnedpubkey '%s' %s/install || echo "%s")" takt-install --token %s`, pin, base, failed, token)
+}
+
+// installedJoinLine joins a machine that has takt already: base is the
+// address the installer line fetches from, and the worker's URL.
+func installedJoinLine(pin, base, token string) string {
+	return fmt.Sprintf(`takt worker join --url %s --pin '%s' --token %s`, base, pin, token)
 }
 
 // powerShellJoinLine is the Windows join line: it fetches /install.ps1
