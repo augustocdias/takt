@@ -179,12 +179,18 @@ in {
           strings = ["context" "service" "remoteUser" "containerUser"];
           stringLists = ["runArgs" "runServices"];
           stringMaps = ["containerEnv" "remoteEnv"];
+          # Every top-level field of the reader's struct (internal/container/detect.go). It matches keys
+          # case-insensitively, so another spelling fills a field these checks did not see.
+          readerKeys = strings ++ stringLists ++ stringMaps ++ ["image" "build" "dockerFile" "dockerComposeFile" "hostRequirements"];
+          misCased = k: !(builtins.elem k readerKeys) && builtins.elem (lib.toLower k) (map lib.toLower readerKeys);
+          stringOrNull = v: v == null || builtins.isString v;
         in {
           assertion =
             dc
             == null
             || (
               builtins.isAttrs dc
+              && lib.all (k: !(misCased k)) (builtins.attrNames dc)
               && builtins.isString (dc.image or null)
               && dc.image != ""
               # null is how the reader sees an absent build or dockerFile.
@@ -192,11 +198,11 @@ in {
               && (let v = dc.dockerFile or null; in v == null || v == "")
               && !(has "dockerComposeFile")
               && lib.all (k: absent k || builtins.isString dc.${k}) strings
-              && lib.all (k: absent k || (builtins.isList dc.${k} && lib.all builtins.isString dc.${k})) stringLists
-              && lib.all (k: absent k || (builtins.isAttrs dc.${k} && lib.all builtins.isString (builtins.attrValues dc.${k}))) stringMaps
+              && lib.all (k: absent k || (builtins.isList dc.${k} && lib.all stringOrNull dc.${k})) stringLists
+              && lib.all (k: absent k || (builtins.isAttrs dc.${k} && lib.all stringOrNull (builtins.attrValues dc.${k}))) stringMaps
               && (let v = dc.hostRequirements or null; in v == null || builtins.isAttrs v)
             );
-          message = "services.takt.devcontainer must be null or an attribute set with a non-empty image, no build, dockerFile or dockerComposeFile, and only strings, string lists and string maps for its other settings.";
+          message = "services.takt.devcontainer must be null or an attribute set with a non-empty image, no build, dockerFile or dockerComposeFile, keys spelled as devcontainer.json spells them (the reader matches keys case-insensitively), and only strings, string lists and string maps for its other settings.";
         })
       ];
       environment.systemPackages = [cfg.package];
