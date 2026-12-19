@@ -550,8 +550,12 @@ type JoinLines struct {
 	Sh, PowerShell string
 	// Installed joins a machine where takt is installed already, as a
 	// package (Nix, a distribution's) installs it: takt worker join, with
-	// no installer.
+	// no installer, as the user the worker runs for.
 	Installed string
+	// InstalledRoot is the same join as root, for a whole machine's
+	// install: the token from a file, and no agent setup, which belongs to
+	// the person the worker runs for.
+	InstalledRoot string
 }
 
 // JoinOptions are what takt join-command can ask of the join line.
@@ -684,7 +688,9 @@ func (c *Coordinator) joinLine(opts JoinOptions) (lines JoinLines, token string,
 		}
 	}
 	lines.Sh = shJoinLine(c.linkPin, base, tok)
-	lines.Installed = installedJoinLine(c.linkPin, base, tok)
+	urls := c.linkURLs(strings.TrimPrefix(base, "https://"))
+	lines.Installed = installedJoinLine(c.linkPin, urls, tok)
+	lines.InstalledRoot = installedRootJoinLine(c.linkPin, urls)
 	if prefix, hash, ok := keyPinParts(c.linkCert.Leaf); ok {
 		lines.PowerShell = powerShellJoinLine(base, prefix, hash, tok)
 	}
@@ -702,10 +708,19 @@ func shJoinLine(pin, base, token string) string {
 	return fmt.Sprintf(`sh -c "$(curl -fsSk --pinnedpubkey '%s' %s/install || echo "%s")" takt-install --token %s`, pin, base, failed, token)
 }
 
-// installedJoinLine joins a machine that has takt already: base is the
-// address the installer line fetches from, and the worker's URL.
-func installedJoinLine(pin, base, token string) string {
-	return fmt.Sprintf(`takt worker join --url %s --pin '%s' --token %s`, base, pin, token)
+// installedJoinLine joins a machine that has takt already: urls are the
+// coordinator's addresses, the one the line names first. The token comes in
+// --token, as the user the worker runs for.
+func installedJoinLine(pin string, urls []string, token string) string {
+	return fmt.Sprintf(`takt worker join --url %s --urls %s --pin '%s' --token %s`, urls[0], strings.Join(urls, ","), pin, token)
+}
+
+// installedRootJoinLine is the same join as root, for a whole machine's
+// install, where the worker runs as its own account: the token comes from a
+// file, which keeps it out of sudo's log and the process list, and no agent
+// setup runs, as the person's own shell teaches their agents after.
+func installedRootJoinLine(pin string, urls []string) string {
+	return fmt.Sprintf(`sudo takt worker join --url %s --urls %s --pin '%s' --token-file FILE --no-agents`, urls[0], strings.Join(urls, ","), pin)
 }
 
 // powerShellJoinLine is the Windows join line: it fetches /install.ps1

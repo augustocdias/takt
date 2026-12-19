@@ -535,6 +535,9 @@ func runJoinCommand(stateDir string, args []string) {
 		if lines.Installed != "" {
 			lines.Installed += " --name " + opts.Name
 		}
+		if lines.InstalledRoot != "" {
+			lines.InstalledRoot += " --name " + opts.Name
+		}
 		if lines.PowerShell != "" {
 			lines.PowerShell += " -Name " + opts.Name
 		}
@@ -558,9 +561,15 @@ func runJoinCommand(stateDir string, args []string) {
 	fmt.Println(lines.Sh)
 	if lines.Installed != "" {
 		fmt.Println()
-		fmt.Println("Or, where takt is installed already (a package, such as Nix's), join with it instead of the installer; as root (sudo) when it is installed for the whole machine, else as the user it runs for. Add --name <name> at its end to choose the machine's name:")
+		fmt.Println("Or, where takt is installed already (a package, such as Nix's), join with it instead of the installer, as the user the worker runs for. Add --name <name> at its end to choose the machine's name:")
 		fmt.Println()
 		fmt.Println(lines.Installed)
+	}
+	if lines.InstalledRoot != "" {
+		fmt.Println()
+		fmt.Println("Installed for the whole machine, join as root instead. Write the token above into a file only you can read, from an editor rather than a command line, so it reaches neither sudo's log nor a process list, and put its path in place of FILE. After the join, run takt skill install as yourself, so the coding agents are set up in your home and not root's:")
+		fmt.Println()
+		fmt.Println(lines.InstalledRoot)
 	}
 	if lines.PowerShell != "" {
 		fmt.Println()
