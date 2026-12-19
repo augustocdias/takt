@@ -93,7 +93,9 @@ in {
       default = let
         h = config.users.users.${user}.home or null;
       in
-        if h != null then h else "/Users/${user}";
+        if h != null
+        then h
+        else "/Users/${user}";
       defaultText = lib.literalExpression "config.users.users.\${config.system.primaryUser}.home, else \"/Users/\${config.system.primaryUser}\"";
       description = "`system.primaryUser`'s home: its Library holds the worker's credential and the agents' logs. Unused with `wholeMachine`.";
     };
@@ -167,6 +169,36 @@ in {
 
   config = mkIf cfg.enable (lib.mkMerge [
     {
+      # The runtime reader unmarshals devcontainer.json and returns that error instead of falling
+      # back (internal/container/detect.go), so only the shape it reads may be written.
+      assertions = [
+        (let
+          dc = cfg.devcontainer;
+          has = k: builtins.hasAttr k dc;
+          absent = k: !(has k) || dc.${k} == null;
+          strings = ["context" "service" "remoteUser" "containerUser"];
+          stringLists = ["runArgs" "runServices"];
+          stringMaps = ["containerEnv" "remoteEnv"];
+        in {
+          assertion =
+            dc
+            == null
+            || (
+              builtins.isAttrs dc
+              && builtins.isString (dc.image or null)
+              && dc.image != ""
+              # null is how the reader sees an absent build or dockerFile.
+              && (dc.build or null) == null
+              && (let v = dc.dockerFile or null; in v == null || v == "")
+              && !(has "dockerComposeFile")
+              && lib.all (k: absent k || builtins.isString dc.${k}) strings
+              && lib.all (k: absent k || (builtins.isList dc.${k} && lib.all builtins.isString dc.${k})) stringLists
+              && lib.all (k: absent k || (builtins.isAttrs dc.${k} && lib.all builtins.isString (builtins.attrValues dc.${k}))) stringMaps
+              && (let v = dc.hostRequirements or null; in v == null || builtins.isAttrs v)
+            );
+          message = "services.takt.devcontainer must be null or an attribute set with a non-empty image, no build, dockerFile or dockerComposeFile, and only strings, string lists and string maps for its other settings.";
+        })
+      ];
       environment.systemPackages = [cfg.package];
       environment.etc."takt/devcontainer.json" = mkIf (cfg.devcontainer != null) {
         source = (pkgs.formats.json {}).generate "takt-devcontainer.json" cfg.devcontainer;
@@ -184,14 +216,15 @@ in {
           };
         })
         (mkIf cfg.worker.enable {
-          takt-worker = lib.recursiveUpdate (agent "worker" cfg.worker.path {
-            ProgramArguments = [program "worker" "serve"];
-            # Runs while the user's credential exists: a join starts it, a removal (which deletes it) stops it.
-            KeepAlive.PathState."${cfg.home}/Library/Application Support/takt/worker.json" = true;
-          }) {
-            # A revocation, which the worker itself runs, then leaves this agent in place.
-            environment.TAKT_EXTERNAL_SERVICE = config.launchd.user.agents.takt-worker.serviceConfig.Label;
-          };
+          takt-worker =
+            lib.recursiveUpdate (agent "worker" cfg.worker.path {
+              ProgramArguments = [program "worker" "serve"];
+              # Runs while the user's credential exists: a join starts it, a removal (which deletes it) stops it.
+              KeepAlive.PathState."${cfg.home}/Library/Application Support/takt/worker.json" = true;
+            }) {
+              # A revocation, which the worker itself runs, then leaves this agent in place.
+              environment.TAKT_EXTERNAL_SERVICE = config.launchd.user.agents.takt-worker.serviceConfig.Label;
+            };
         })
       ];
     })

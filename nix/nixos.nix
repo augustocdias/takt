@@ -104,6 +104,36 @@ in {
 
   config = mkIf cfg.enable (lib.mkMerge [
     {
+      # The runtime reader unmarshals devcontainer.json and returns that error instead of falling
+      # back (internal/container/detect.go), so only the shape it reads may be written.
+      assertions = [
+        (let
+          dc = cfg.devcontainer;
+          has = k: builtins.hasAttr k dc;
+          absent = k: !(has k) || dc.${k} == null;
+          strings = ["context" "service" "remoteUser" "containerUser"];
+          stringLists = ["runArgs" "runServices"];
+          stringMaps = ["containerEnv" "remoteEnv"];
+        in {
+          assertion =
+            dc
+            == null
+            || (
+              builtins.isAttrs dc
+              && builtins.isString (dc.image or null)
+              && dc.image != ""
+              # null is how the reader sees an absent build or dockerFile.
+              && (dc.build or null) == null
+              && (let v = dc.dockerFile or null; in v == null || v == "")
+              && !(has "dockerComposeFile")
+              && lib.all (k: absent k || builtins.isString dc.${k}) strings
+              && lib.all (k: absent k || (builtins.isList dc.${k} && lib.all builtins.isString dc.${k})) stringLists
+              && lib.all (k: absent k || (builtins.isAttrs dc.${k} && lib.all builtins.isString (builtins.attrValues dc.${k}))) stringMaps
+              && (let v = dc.hostRequirements or null; in v == null || builtins.isAttrs v)
+            );
+          message = "services.takt.devcontainer must be null or an attribute set with a non-empty image, no build, dockerFile or dockerComposeFile, and only strings, string lists and string maps for its other settings.";
+        })
+      ];
       environment.systemPackages = [cfg.package];
       environment.etc."takt/system.json".source = marker;
       environment.etc."takt/devcontainer.json" = mkIf (cfg.devcontainer != null) {
