@@ -34,13 +34,13 @@ func TestInstalledJoinLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := "https://workstation.local:" + port
-	want := base + ",https://192.168.1.20:" + port
-	if got := instFlag(lines.Installed, "--urls"); got != want {
-		t.Fatalf("--urls %q\nwant    %q", got, want)
+	list := base + ",https://192.168.1.20:" + port
+	if got := instFlag(lines.Installed, "--urls"); got != "'"+list+"'" {
+		t.Fatalf("--urls %s\nwant    '%s'", got, list)
 	}
 	// The list is linkURLs', and it holds each address once.
-	if got := strings.Join(c.linkURLs("workstation.local:"+port), ","); got != want {
-		t.Fatalf("linkURLs %q, want %q", got, want)
+	if got := strings.Join(c.linkURLs("workstation.local:"+port), ","); got != list {
+		t.Fatalf("linkURLs %q, want %q", got, list)
 	}
 	tail := "--pin '" + c.linkPin + "' --token " + tok
 	if !strings.Contains(lines.Installed, "--url '"+base+"' ") || !strings.HasSuffix(lines.Installed, tail) {
