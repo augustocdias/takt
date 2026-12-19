@@ -43,12 +43,12 @@ func TestInstalledJoinLine(t *testing.T) {
 		t.Fatalf("linkURLs %q, want %q", got, want)
 	}
 	tail := "--pin '" + c.linkPin + "' --token " + tok
-	if !strings.Contains(lines.Installed, "--url "+base+" ") || !strings.HasSuffix(lines.Installed, tail) {
-		t.Fatalf("line %q, want --url %s and ...%s", lines.Installed, base, tail)
+	if !strings.Contains(lines.Installed, "--url '"+base+"' ") || !strings.HasSuffix(lines.Installed, tail) {
+		t.Fatalf("line %q, want --url '%s' and ...%s", lines.Installed, base, tail)
 	}
-	same := "tok-abc"
-	if !strings.Contains(shJoinLine("sha256//abc=", base, same), " "+same) {
-		t.Fatal("the installer line carries a different token")
+	// One token joins the machine, in both lines.
+	if !strings.HasSuffix(lines.Sh, "--token "+tok) {
+		t.Fatalf("the installer line carries another token than the installed one: %q %q", lines.Sh, lines.Installed)
 	}
 }
 
@@ -58,7 +58,7 @@ func TestInstalledJoinLine(t *testing.T) {
 func TestInstalledRootJoinLine(t *testing.T) {
 	urls := []string{"https://coord.lan:7743", "https://192.168.1.20:7743"}
 	got := installedRootJoinLine("sha256//abc=", urls)
-	want := "sudo takt worker join --url https://coord.lan:7743 --urls https://coord.lan:7743,https://192.168.1.20:7743 --pin 'sha256//abc=' --token-file FILE --no-agents"
+	want := "sudo takt worker join --url 'https://coord.lan:7743' --urls 'https://coord.lan:7743,https://192.168.1.20:7743' --pin 'sha256//abc=' --token-file FILE --no-agents"
 	if got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}

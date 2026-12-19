@@ -567,7 +567,7 @@ func runJoinCommand(stateDir string, args []string) {
 	}
 	if lines.InstalledRoot != "" {
 		fmt.Println()
-		fmt.Println("Installed for the whole machine, join as root instead. Write the token above into a file only you can read, from an editor rather than a command line, so it reaches neither sudo's log nor a process list, and put its path in place of FILE. After the join, run takt skill install as yourself, so the coding agents are set up in your home and not root's:")
+		fmt.Println("If takt here is installed for the whole machine (NixOS, a Mac with wholeMachine), join as root instead. Write the token above into a file only you can read, from an editor rather than a command line, so it reaches neither sudo's log nor a process list, and put its path in place of FILE. After the join, run takt skill install as yourself, so the coding agents are set up in your home and not root's:")
 		fmt.Println()
 		fmt.Println(lines.InstalledRoot)
 	}

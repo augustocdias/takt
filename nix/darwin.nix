@@ -116,7 +116,7 @@ in {
       };
     };
     wholeMachine = {
-      enable = mkEnableOption "Takt for the whole Mac: a hidden `takt` account and LaunchDaemons that start at boot with nobody logged in. macOS VMs need a login session, so such a Mac runs Linux container jobs only. Join its worker as root, with every address `takt join-command` prints: `sudo takt worker join --url URL --urls URLS --pin PIN --token-file FILE --no-agents`. Then run `takt skill install` as yourself, since the join sets up no coding agents as root";
+      enable = mkEnableOption "Takt for the whole Mac: a hidden `takt` account and LaunchDaemons that start at boot with nobody logged in. macOS VMs need a login session, so such a Mac runs Linux container jobs only. Join its worker as root, with every address `takt join-command` prints: `sudo takt worker join --url URL --urls URLS --pin PIN --token-file FILE --no-agents`, or without `--urls` when that line prints none, as a coordinator on an older Takt does. Then run `takt skill install` as yourself, since the join sets up no coding agents as root";
       users = mkOption {
         type = types.listOf types.str;
         default = [user];
