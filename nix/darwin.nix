@@ -115,6 +115,17 @@ in {
         };
       };
     };
+    devcontainer = mkOption {
+      type = types.nullOr (pkgs.formats.json {}).type;
+      default = null;
+      example = lib.literalExpression ''
+        {
+          image = "nixos/nix:2.36.1";
+          containerEnv.NIX_CONFIG = "experimental-features = nix-command flakes";
+        }
+      '';
+      description = "Written to /etc/takt/devcontainer.json: the image jobs run in when their project has no takt.yml image, devcontainer or Dockerfile. It must name an image; a build context outside the project never ships with the job.";
+    };
     wholeMachine = {
       enable = mkEnableOption "Takt for the whole Mac: a hidden `takt` account and LaunchDaemons that start at boot with nobody logged in. macOS VMs need a login session, so such a Mac runs Linux container jobs only. Join its worker as root: `sudo takt worker join --url URL --pin PIN --token-file FILE`";
       users = mkOption {
@@ -155,7 +166,12 @@ in {
   };
 
   config = mkIf cfg.enable (lib.mkMerge [
-    {environment.systemPackages = [cfg.package];}
+    {
+      environment.systemPackages = [cfg.package];
+      environment.etc."takt/devcontainer.json" = mkIf (cfg.devcontainer != null) {
+        source = (pkgs.formats.json {}).generate "takt-devcontainer.json" cfg.devcontainer;
+      };
+    }
 
     (mkIf (!whole) {
       # A join stores the credential and restarts this module's agent (its nix-darwin label) instead of installing its own.
