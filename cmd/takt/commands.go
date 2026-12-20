@@ -232,7 +232,7 @@ var commands = []*command{
 		name: "run", group: "Jobs", passthrough: true,
 		summary: "Run a command as a job and wait for it",
 		about:   "Run a command as a Takt job and wait for it.",
-		details: "Takt ships your Git working tree, including uncommitted changes. Portable jobs use the project image or an offline Linux MXC sandbox. macOS and Windows jobs use MXC or a VM. Local execution requires --here. The log streams here. When the job ends, takt run prints what it used and exits with the command's exit code." +
+		details: "Takt ships your Git working tree, including uncommitted changes. Portable jobs use the project image or an offline Linux MXC sandbox. macOS and Windows jobs use MXC or a VM. Local execution requires --here. The log streams here. When the job ends, takt run prints what it used and exits with the command's exit code. When the job waits on something only a person can change, such as a machine with Run jobs here off, and nothing prints to a terminal, it stops waiting after 30 seconds: it says why and exits 75, and the job stays queued." +
 			"\n\nThe job's ID comes first, on stderr: \"takt: job ID queued\". takt wait ID waits for it from anywhere. With --detach, takt run prints \"ID STATE\" on stdout and returns at once." +
 			"\n\nA single word that names a job in the project's takt.yml runs that job. Anything else runs as a command." +
 			"\n\nIf the session that ran takt run goes away, Takt cancels its job. A --detach job keeps running on its own." +
@@ -259,7 +259,7 @@ var commands = []*command{
 		name: "wait", group: "Jobs",
 		summary: "Wait for a job and print how it ended",
 		about:   "Wait for a job and print how it ended.",
-		details: "takt wait prints one line: the job's ID, its state, its exit code and what it used. It brings back the job's artifacts, then exits with the job's exit code." +
+		details: "takt wait prints one line: the job's ID, its state, its exit code and what it used. It brings back the job's artifacts, then exits with the job's exit code. When the job waits on something only a person can change, such as a machine with Run jobs here off, and nothing prints to a terminal, it stops waiting after 30 seconds: it says why and exits 75, and the job stays queued." +
 			"\n\nUse it for a job started with takt run --detach, or one whose takt run you lost. It waits through a coordinator restart.",
 		examples: []string{"takt wait 20261203-142210-8c1f3a2e", "takt wait --json 20261203-142210-8c1f3a2e"},
 		usage:    []string{"takt wait [--json] ID"},

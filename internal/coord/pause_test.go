@@ -618,3 +618,31 @@ func TestRetirementRetriesWhenTokenWriteFails(t *testing.T) {
 		t.Fatalf("retired worker could rejoin: %v", err)
 	}
 }
+
+// A wait nothing ends by itself is marked, so a takt run no one watches
+// hands it back instead of waiting out its timeout. A full machine isn't one.
+func TestAWaitOnlyAPersonEndsIsMarked(t *testing.T) {
+	now := time.Now()
+	ms := []model.MachineStatus{
+		{Machine: model.Machine{Name: "laptop", OS: "linux", Cores: 8, MemTotalMB: 16384, MemAvailMB: 12000, Online: true, Features: []string{"linux", "on:laptop"}}},
+		{Machine: model.Machine{Name: "server", OS: "linux", Cores: 8, MemTotalMB: 16384, MemAvailMB: 12000, Online: true, Features: []string{"linux"}}},
+	}
+	here := model.Job{ID: "here", Here: true, Needs: model.Needs{Cores: 1, MemMB: 512, Features: []string{"on:laptop"}}}
+	full := map[string]sched.Usage{"laptop": {Cores: 8, Jobs: 4}, "server": {Cores: 8, Jobs: 4}}
+	if w := waitWordsFor(here, ms, full, "", nil, false, now); w.person {
+		t.Fatalf("a full machine frees up by itself: %q", w.why)
+	}
+	ms[0].PausedSince = now
+	if w := waitWordsFor(here, ms, nil, "", nil, false, now); !w.person {
+		t.Fatalf("Run jobs here off needs a person: %q", w.why)
+	}
+	// Another machine has room for a job that goes anywhere.
+	plain := model.Job{ID: "any", SnapshotRef: "refs/x", Needs: model.Needs{Cores: 1, MemMB: 512}}
+	if w := waitWordsFor(plain, ms, full, "", nil, false, now); w.person {
+		t.Fatalf("the server only lacks room: %q", w.why)
+	}
+	ms[1].Online = false
+	if w := waitWordsFor(plain, ms, nil, "", nil, false, now); !w.person {
+		t.Fatalf("jobs off on the only machine online: %q", w.why)
+	}
+}

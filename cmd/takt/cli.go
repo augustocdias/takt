@@ -25,6 +25,9 @@ const (
 	exitNotFound    = 3   // no such job, machine or join code
 	exitUnreachable = 4   // no coordinator answered, or this machine is in no fleet
 	exitInterrupted = 130 // Ctrl-C
+	// takt run and takt wait, printing to no terminal: the job is still
+	// queued and only a person can end its wait.
+	exitNeedsPerson = 75
 )
 
 // verbose is -v or --verbose: takt says more, the coordinator's own error
@@ -553,6 +556,8 @@ const exitCodesText = `takt exits with:
   2    the command line is wrong: an unknown command, option or argument
   3    there's no such job, machine or join code
   4    no coordinator answered, or this machine is in no fleet
+  75   the job is still queued and only a person can end its wait
+       (takt run and takt wait, when they print to no terminal)
   130  you interrupted it (Ctrl-C)
 
 takt run, takt wait and takt logs -f exit with their job's own code.

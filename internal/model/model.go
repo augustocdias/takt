@@ -930,30 +930,33 @@ type Job struct {
 	// RepoPath is where the job's own checkout sits under its job's root,
 	// slash-separated, when it has With repositories beside it ("app");
 	// "" when the checkout is the root itself.
-	RepoPath      string            `json:"repo_path,omitempty"`
-	PrepareCmd    string            `json:"prepare_cmd,omitempty"`   // takt.yml prepare: runs before the job in its container or VM
-	WindowsSetup  string            `json:"windows_setup,omitempty"` // takt.yml windows.setup: what the project's Windows image gets
-	WindowsEnv    []string          `json:"windows_env,omitempty"`   // takt.yml windows.env, as sorted NAME=value
-	Container     *Container        `json:"container,omitempty"`     // Set when the job runs in a Docker container
-	Artifacts     []string          `json:"artifacts,omitempty"`
-	Detached      bool              `json:"detached,omitempty"` // True for `takt run --detach`; false for a waiting `takt run`
-	Canary        string            `json:"canary,omitempty"`   // run with this staged takt build (deploy canary)
-	NoCache       bool              `json:"no_cache,omitempty"` // run afresh: attach to no identical job, and run a failed Windows setup again
-	SubmitterPID  int               `json:"submitter_pid,omitempty"`
-	WaitReason    string            `json:"wait_reason,omitempty"`  // Populated live in Status() for queued jobs
-	WaitRoom      string            `json:"wait_room,omitempty"`    // with WaitReason: what the machines it could use lack, when only room holds it (no job-specific needs)
-	WaitShort     string            `json:"wait_short,omitempty"`   // with WaitReason: it in a few words for the dashboard ("workstation full · server full", "needs cuda")
-	WaitsOn       []string          `json:"waits_on,omitempty"`     // with WaitReason: the machines it waits for that Takt gave up waking, so the dashboard asks a person to turn them on
-	Here          bool              `json:"here,omitempty"`         // --here: runs on the submitting machine, in its working directory as it is
-	NoImage       bool              `json:"no_image,omitempty"`     // its project has no image, so Takt made it --here (the dashboard says so)
-	PinMachine    string            `json:"pin_machine,omitempty"`  // operator-only: Takt's own tools (the canary) run a job on one machine
-	Submitter     string            `json:"submitter,omitempty"`    // the joined machine a job came from over HTTPS (empty over the coordinator's socket); set from the caller's token, never from the request
-	Project       string            `json:"project,omitempty"`      // Repo or folder basename (e.g. "myapp")
-	RequestedBy   string            `json:"requested_by,omitempty"` // Requesting agent/session (e.g. "Claude Code (w1:pBV)", "Antigravity")
-	SecretNames   []string          `json:"secret_names,omitempty"`
-	SealedSecrets map[string]string `json:"-"` // In-memory only: machineName -> base64 NaCl sealed box; never persisted.
-	SealedFor     []string          `json:"-"` // In-memory only, set by the coordinator for placement: the machines holding a box of its secrets. nil places it anywhere.
-	Kind          string            `json:"kind"`
+	RepoPath     string     `json:"repo_path,omitempty"`
+	PrepareCmd   string     `json:"prepare_cmd,omitempty"`   // takt.yml prepare: runs before the job in its container or VM
+	WindowsSetup string     `json:"windows_setup,omitempty"` // takt.yml windows.setup: what the project's Windows image gets
+	WindowsEnv   []string   `json:"windows_env,omitempty"`   // takt.yml windows.env, as sorted NAME=value
+	Container    *Container `json:"container,omitempty"`     // Set when the job runs in a Docker container
+	Artifacts    []string   `json:"artifacts,omitempty"`
+	Detached     bool       `json:"detached,omitempty"` // True for `takt run --detach`; false for a waiting `takt run`
+	Canary       string     `json:"canary,omitempty"`   // run with this staged takt build (deploy canary)
+	NoCache      bool       `json:"no_cache,omitempty"` // run afresh: attach to no identical job, and run a failed Windows setup again
+	SubmitterPID int        `json:"submitter_pid,omitempty"`
+	WaitReason   string     `json:"wait_reason,omitempty"` // Populated live in Status() for queued jobs
+	WaitRoom     string     `json:"wait_room,omitempty"`   // with WaitReason: what the machines it could use lack, when only room holds it (no job-specific needs)
+	WaitShort    string     `json:"wait_short,omitempty"`  // with WaitReason: it in a few words for the dashboard ("workstation full · server full", "needs cuda")
+	WaitsOn      []string   `json:"waits_on,omitempty"`    // with WaitReason: the machines it waits for that Takt gave up waking, so the dashboard asks a person to turn them on
+	// With WaitReason: nothing ends the wait by itself; a person has to
+	// change a setting, set a machine up or bring one back.
+	WaitNeedsPerson bool              `json:"wait_needs_person,omitempty"`
+	Here            bool              `json:"here,omitempty"`         // --here: runs on the submitting machine, in its working directory as it is
+	NoImage         bool              `json:"no_image,omitempty"`     // its project has no image, so Takt made it --here (the dashboard says so)
+	PinMachine      string            `json:"pin_machine,omitempty"`  // operator-only: Takt's own tools (the canary) run a job on one machine
+	Submitter       string            `json:"submitter,omitempty"`    // the joined machine a job came from over HTTPS (empty over the coordinator's socket); set from the caller's token, never from the request
+	Project         string            `json:"project,omitempty"`      // Repo or folder basename (e.g. "myapp")
+	RequestedBy     string            `json:"requested_by,omitempty"` // Requesting agent/session (e.g. "Claude Code (w1:pBV)", "Antigravity")
+	SecretNames     []string          `json:"secret_names,omitempty"`
+	SealedSecrets   map[string]string `json:"-"` // In-memory only: machineName -> base64 NaCl sealed box; never persisted.
+	SealedFor       []string          `json:"-"` // In-memory only, set by the coordinator for placement: the machines holding a box of its secrets. nil places it anywhere.
+	Kind            string            `json:"kind"`
 	// Family is what its command runs and the features it needs ("bin/rails
 	// test +browser"): a job whose name has no history yet is sized from
 	// its project's jobs of the same family.

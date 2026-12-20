@@ -72,7 +72,7 @@ Docs: https://takt.now
 
 Run a command as a Takt job and wait for it.
 
-Takt ships your Git working tree, including uncommitted changes. Portable jobs use the project image or an offline Linux MXC sandbox. macOS and Windows jobs use MXC or a VM. Local execution requires --here. The log streams here. When the job ends, takt run prints what it used and exits with the command's exit code.
+Takt ships your Git working tree, including uncommitted changes. Portable jobs use the project image or an offline Linux MXC sandbox. macOS and Windows jobs use MXC or a VM. Local execution requires --here. The log streams here. When the job ends, takt run prints what it used and exits with the command's exit code. When the job waits on something only a person can change, such as a machine with Run jobs here off, and nothing prints to a terminal, it stops waiting after 30 seconds: it says why and exits 75, and the job stays queued.
 
 The job's ID comes first, on stderr: "takt: job ID queued". takt wait ID waits for it from anywhere. With --detach, takt run prints "ID STATE" on stdout and returns at once.
 
@@ -158,7 +158,7 @@ Global options:
 
 Wait for a job and print how it ended.
 
-takt wait prints one line: the job's ID, its state, its exit code and what it used. It brings back the job's artifacts, then exits with the job's exit code.
+takt wait prints one line: the job's ID, its state, its exit code and what it used. It brings back the job's artifacts, then exits with the job's exit code. When the job waits on something only a person can change, such as a machine with Run jobs here off, and nothing prints to a terminal, it stops waiting after 30 seconds: it says why and exits 75, and the job stays queued.
 
 Use it for a job started with takt run --detach, or one whose takt run you lost. It waits through a coordinator restart.
 
@@ -1144,6 +1144,8 @@ takt exits with:
   4    no coordinator answered, or this machine is in no fleet
   130  you interrupted it (Ctrl-C)
 
+  75   the job is still queued and only a person can end its wait
+       (takt run and takt wait, when they print to no terminal)
 takt run, takt wait and takt logs -f exit with their job's own code.
 When Takt itself can't run the job, they exit 1 and print a line that
 starts with "takt:" on stderr. takt wait --json says which it was in its
