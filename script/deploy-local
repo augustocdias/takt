@@ -87,8 +87,13 @@ for f in takt-linux-amd64 takt-linux-arm64 takt-darwin-arm64 takt-windows-amd64.
   cp dist/$f "$BUILDS/$f.new" && mv "$BUILDS/$f.new" "$BUILDS/$f"
 done
 # Their version: a coordinator of another version (one a package or the
-# installer put in place later) drops them instead of serving them.
-echo "$VER" > "$BUILDS/VERSION"
+# installer put in place later) drops them instead of serving them. The
+# stamp may be a link into the read-only store (nix/nixos.nix), so replace
+# it rather than write through it, each step on its own so set -e stops a
+# deploy whose stamp cannot be written.
+rm -f "$BUILDS/VERSION.new"
+echo "$VER" > "$BUILDS/VERSION.new"
+mv "$BUILDS/VERSION.new" "$BUILDS/VERSION"
 
 cp dist/takt-linux-amd64 "$PROG.new"
 chmod 755 "$PROG.new"

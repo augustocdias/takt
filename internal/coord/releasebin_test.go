@@ -133,3 +133,55 @@ func TestCoordinatorDropsBuildsOfAnotherVersion(t *testing.T) {
 		t.Fatalf("unstamped: dropped %v", got)
 	}
 }
+
+// The Nix module links VERSION and the builds into the read-only store, so
+// the stamp is replaced, not written through: a write through the link
+// fails and every start after would drop the builds again.
+func TestCoordinatorReplacesAStampLinkedIntoTheStore(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	old := model.BuildVersion
+	model.BuildVersion = "1.2.3"
+	t.Cleanup(func() { model.BuildVersion = old })
+	store := t.TempDir()
+	storeStamp := filepath.Join(store, "VERSION")
+	if err := os.WriteFile(storeStamp, []byte("1.2.2\n"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(store, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(store, 0o755) })
+	dir := BinDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stamp := filepath.Join(dir, "VERSION")
+	if err := os.Symlink(storeStamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	// An interrupted start can leave a staged file this process cannot write.
+	if err := os.Symlink(storeStamp, stamp+".tmp"); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "takt-darwin-arm64"), []byte("x"), 0o755)
+
+	if got := dropStaleBuilds(); len(got) != 1 {
+		t.Fatalf("dropped %v", got)
+	}
+	fi, err := os.Lstat(stamp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode()&os.ModeSymlink != 0 || fi.Mode().Perm()&0o200 == 0 {
+		t.Fatalf("VERSION: %v", fi.Mode())
+	}
+	if _, err := os.Lstat(stamp + ".tmp"); err == nil {
+		t.Fatal("left a staged VERSION.tmp behind")
+	}
+	if b, _ := os.ReadFile(stamp); strings.TrimSpace(string(b)) != "1.2.3" {
+		t.Fatalf("VERSION: %q", b)
+	}
+	if b, _ := os.ReadFile(storeStamp); strings.TrimSpace(string(b)) != "1.2.2" {
+		t.Fatalf("the store's VERSION: %q", b)
+	}
+}

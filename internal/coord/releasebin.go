@@ -134,7 +134,14 @@ func dropStaleBuilds() []string {
 		}
 	}
 	if _, err := os.Stat(dir); err == nil {
-		_ = os.WriteFile(stamp, []byte(model.BuildVersion+"\n"), 0o664)
+		// Replace the stamp rather than write through it: a Nix-installed
+		// builds folder links VERSION into the read-only store. The name is
+		// the coordinator's own, so a running deploy's VERSION.new is untouched.
+		staged := stamp + ".tmp"
+		_ = os.Remove(staged)
+		if err := os.WriteFile(staged, []byte(model.BuildVersion+"\n"), 0o664); err == nil {
+			_ = os.Rename(staged, stamp)
+		}
 	}
 	if len(dropped) > 0 {
 		fmt.Fprintf(os.Stderr, "takt: dropped builds from another version than this coordinator's (%s): %s\n", model.BuildVersion, strings.Join(dropped, ", "))
