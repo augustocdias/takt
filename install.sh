@@ -251,6 +251,9 @@ install_dnf() {
     beta_note "$RPM_PREFIX"
   fi
   quiet $SUDO dnf install -y takt
+  # dnf install leaves an installed takt as it is: the beta repository's
+  # newer build needs an upgrade, with its list read again.
+  [ -z "$BETA" ] || quiet $SUDO dnf upgrade -y --refresh takt
 }
 # install_zypper reads the same repository as dnf. rpm trusts the key
 # checked here; zypper checks the repository's signed metadata, which
@@ -270,6 +273,7 @@ install_zypper() {
     beta_note "$RPM_PREFIX"
   fi
   quiet $SUDO zypper --non-interactive install takt
+  [ -z "$BETA" ] || quiet $SUDO zypper --non-interactive update takt
 }
 
 # on_omarchy says whether this Arch is Omarchy, which wants every system

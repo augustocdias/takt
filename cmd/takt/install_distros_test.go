@@ -175,7 +175,7 @@ func TestInstallScriptBetaAddsTheBetaRepository(t *testing.T) {
 			"/etc/yum.repos.d/plenty.repo",
 			"+ curl -fsSL https://pkgs.plenty.is/rpm/beta/plenty-beta.repo -o ",
 			"/etc/yum.repos.d/plenty-beta.repo",
-			"+ sudo dnf install -y takt",
+			"+ sudo dnf install -y takt\n+ sudo dnf upgrade -y --refresh takt\n",
 		}},
 		{"Arch", arch, "pacman", []string{
 			"+ append to /etc/pacman.conf:\n    [plenty]\n",
@@ -185,6 +185,7 @@ func TestInstallScriptBetaAddsTheBetaRepository(t *testing.T) {
 		{"openSUSE Tumbleweed", "PRETTY_NAME=\"openSUSE Tumbleweed\"\nID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n", "zypper", []string{
 			"https://pkgs.plenty.is/rpm plenty\n",
 			"+ sudo zypper --non-interactive addrepo --refresh --gpgcheck-allow-unsigned-package https://pkgs.plenty.is/rpm/beta plenty-beta\n",
+			"+ sudo zypper --non-interactive install takt\n+ sudo zypper --non-interactive update takt\n",
 		}},
 	}
 	for _, c := range cases {
