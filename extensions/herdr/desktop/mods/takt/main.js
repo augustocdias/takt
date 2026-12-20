@@ -153,7 +153,7 @@ function liveState(panel, t) {
   if (panel.demo || panel.data?.demo) return [t.amber,"Demo"];
   if (panel.problem) return [t.amber,"Refresh failed"];
   if (!panel.data) return [t.muted,panel.host === undefined ? "No host selected" : "Connecting"];
-  return [t.green,panel.view === "accounts" ? "Live · checks accounts every 10 seconds" : "Live · checks Fleet every 2 seconds"];
+  return [t.green,panel.view === "accounts" ? "Live · checks accounts every 2 seconds" : "Live · checks Fleet every 2 seconds"];
 }
 
 // Use the row's available width. A wide dashboard can still have a narrow queue.
@@ -269,7 +269,9 @@ function spark(stat, t, compact, detailed = false) {
   const bar = detailed ? 2 : 1;
   const samples = (stat.samples || []).slice(-Math.floor((width+1)/(bar+1)));
   if (!samples.length) return div().h(1).w(width).bg(t.border);
-  const chart = h_flex().w(width).justify_end().items_end().gap(1).flex_none().h(h);
+  // Clip: at a fractional display scale each 1px bar and gap can round up, and
+  // a row wider than its box would grow leftwards over the label.
+  const chart = h_flex().w(width).justify_end().items_end().gap(1).flex_none().h(h).overflow_hidden();
   if (detailed && io) {
     // Match the web strip: reads and uploads above, writes and downloads below.
     const floor = stat.name === "DSK" ? 524288 : 10240;
@@ -634,8 +636,9 @@ export default class Takt extends View {
         if (this.token === token) {
           this.busy = false;
           // Measure from dispatch so the round trip does not add another tick.
-          const signingIn = this.login && Date.now() < this.login.until;
-          this.due = this.problem ? Date.now() + 10000 : started + (view === "accounts" && !signingIn ? 10000 : 2000);
+          // Both views read local state, in milliseconds: usage itself is
+          // measured about once a minute, whatever the panel asks.
+          this.due = this.problem ? Date.now() + 10000 : started + 2000;
           cx.notify();
         }
       }

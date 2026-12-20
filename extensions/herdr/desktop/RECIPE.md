@@ -49,8 +49,8 @@ The selected space's machine supplies `exec`'s `on` option. Run
 summary and rows. A confirmed change runs `takt accounts use PROVIDER ID`
 or `takt accounts auto PROVIDER on|off`. Reread the view afterwards.
 Clean scratch runs `takt gc --dry-run --json`, then `takt gc --json` on confirmation.
-Refresh accounts roughly once a minute and other views roughly every
-ten seconds while the window is visible. The optional boolean `demo` prop
+Refresh both views roughly every two seconds while the window is visible:
+they read local state, and Takt measures usage about once a minute. The optional boolean `demo` prop
 adds `--demo` and disables actions. Fleet uses Herdr surfaces with Takt’s original
 chart, status and priority colors and the dashboard’s responsive layout. Review the command before applying a host setting,
 deciding a join request, moving a machine or retrying a machine event.

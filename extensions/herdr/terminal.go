@@ -136,9 +136,6 @@ func Run(stateDir, view string, demo, asJSON bool) error {
 				state.index = min(state.index, max(0, len(res.s.Rows)-1))
 			}
 			wait := 10 * time.Second
-			if state.View == "accounts" {
-				wait = time.Minute
-			}
 			next = time.Now().Add(wait)
 		case <-tick.C:
 			if !state.busy && state.pending == nil && time.Now().After(next) {

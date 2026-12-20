@@ -325,8 +325,8 @@ test("expanded jobs follow the web field order and values", async () => {
   }
 });
 
-test("visible panel refreshes Fleet and Accounts on different schedules", async () => {
-  for (const [name, delay] of [["fleet", 2000], ["accounts", 10000]]) {
+test("visible panel refreshes Fleet and Accounts every 2 seconds", async () => {
+  for (const [name, delay] of [["fleet", 2000], ["accounts", 2000]]) {
     const start = Date.now();
     const {view} = await setup({view: name});
     assert.ok(view.due >= start + delay && view.due <= Date.now() + delay);
