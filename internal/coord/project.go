@@ -30,7 +30,7 @@ func (cl *Client) Ship(ctx context.Context, j *model.Job) error {
 		return err
 	}
 	if localOnly {
-		note(ctx, "Submit jobs is off for %s. Only this machine can run the job.", cl.worker)
+		note(ctx, "%s isn't trusted. Only this machine can run the job.", cl.worker)
 	}
 	sealed, err := ShipProject(ctx, cl, machines, j)
 	if err == nil {

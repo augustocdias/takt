@@ -419,7 +419,7 @@ Global options:
 
 Change how Takt uses a machine.
 
-A joined machine can change its own settings. The coordinator's machine can change any machine's.
+Any machine in the fleet can change any machine's settings. A machine that isn't trusted can change only its own, and can't make itself trusted.
 
 ```text
 Usage:
@@ -443,7 +443,7 @@ Global options:
 
 Change a machine's settings.
 
-Most options take on or off. --auto-sleep-after, --interactive-cores and --interactive-mem take a value, or default for Takt's own, and stay set while their switch is off. On a joined machine, takt machine set --jobs on|off with no machine changes that machine. --submit is changed on the coordinator's machine only: it says whether commands on a machine may send jobs to the others.
+Most options take on or off. --auto-sleep-after, --interactive-cores and --interactive-mem take a value, or default for Takt's own, and stay set while their switch is off. On a joined machine, takt machine set --jobs on|off with no machine changes that machine. --trusted says whether commands on a machine may send jobs to the others and change the fleet. A machine that isn't trusted can't make itself trusted.
 
 ```text
 Examples:
@@ -452,7 +452,7 @@ Examples:
   takt machine set build-box --jobs off
   takt machine set build-box --windows on --auto-sleep on
   takt machine set build-box --auto-sleep-after 30m
-  takt machine set guest-laptop --submit off
+  takt machine set guest-laptop --trusted off
   takt machine set burst-1 --wake-command 'gcloud compute instances start burst-1 --zone europe-west4-a' --sleep-command 'gcloud compute instances stop burst-1 --zone europe-west4-a'
 
 Usage:
@@ -488,13 +488,15 @@ How Takt uses it:
                       8G, from 1G to all but 1G (default: 4G)
 
 What it may ask of the fleet:
-  --submit on|off     Let commands on it send jobs to other machines. On by
-                      default. When off, jobs automatically stay on that
-                      machine with the requested isolation. No --here flag
-                      needed. Commands can still read status and wait on
-                      their own jobs, but can't cancel others' jobs or sleep
-                      and wake other machines. Changed on the coordinator's
-                      machine only
+  --trusted on|off    Trust commands on it with the rest of the fleet. On by
+                      default. When off, its jobs automatically stay on that
+                      machine with the requested isolation, no --here flag
+                      needed. Commands there can still read status and wait
+                      on their own jobs, but can't cancel others' jobs,
+                      sleep and wake other machines, change their settings,
+                      or add and remove machines. Any trusted machine
+                      changes it for any machine; one that isn't trusted
+                      can't make itself trusted
 
 What it runs in VMs:
   --windows on|off    Run Windows jobs there in VMs (x86_64 Linux with KVM,
@@ -884,7 +886,7 @@ Global options:
 
 Open a terminal panel or manage Herdr extensions for this user.
 
-The terminal panel opens on Accounts by default. Change machine order and retry or dismiss machine events on the coordinator. Installation and removal apply to both Herdr clients unless you name one. For remote sessions, run the panel where your agents run.
+The terminal panel opens on Accounts by default. Change machine order and retry or dismiss machine events from any machine in the fleet. Installation and removal apply to both Herdr clients unless you name one. For remote sessions, run the panel where your agents run.
 
 ```text
 Usage:
@@ -1142,10 +1144,10 @@ takt exits with:
   2    the command line is wrong: an unknown command, option or argument
   3    there's no such job, machine or join code
   4    no coordinator answered, or this machine is in no fleet
-  130  you interrupted it (Ctrl-C)
-
   75   the job is still queued and only a person can end its wait
        (takt run and takt wait, when they print to no terminal)
+  130  you interrupted it (Ctrl-C)
+
 takt run, takt wait and takt logs -f exit with their job's own code.
 When Takt itself can't run the job, they exit 1 and print a line that
 starts with "takt:" on stderr. takt wait --json says which it was in its

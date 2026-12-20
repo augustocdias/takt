@@ -237,7 +237,7 @@ within an availability group. The web dashboard and `takt status` use the
 same order. The event log can dismiss machine events and retry those
 marked retryable. These controls are hidden on older coordinators.
 
-Review join requests on the coordinator. Enter the code from the installer
+Review join requests from any machine in the fleet. Enter the code from the installer
 on the machine you intend to add and check it before approving.
 
 ### Switch accounts

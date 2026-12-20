@@ -752,7 +752,7 @@ func (c *Coordinator) Submit(j model.Job) (model.Job, error) {
 	}
 	if why := RefuseImpossible(machines, probe); why != "" {
 		if localOnly {
-			return j, fmt.Errorf("Submit jobs is off for %s, so only that machine can run this job: %s", j.Submitter, why)
+			return j, fmt.Errorf("%s isn't trusted, so only that machine can run this job: %s", j.Submitter, why)
 		}
 		return j, errors.New(why)
 	}
@@ -1976,10 +1976,14 @@ func (c *Coordinator) routes() http.Handler {
 	return mux
 }
 
-// addRoutes registers the client API. Over the network (remote) the
-// fleet-administration routes (join-command, remove, add, drain) refuse:
-// they stay with whoever sits at the coordinator. A machine's own settings
-// (pause, auto-sleep) are its own to change from there too.
+// addRoutes registers the client API. Every joined machine administers
+// the fleet over the network (remote) as the coordinator's machine does:
+// settings, join lines, approvals, removing a machine, drain. Its token
+// already runs jobs on every machine, so these add no power. The exception
+// is a machine that isn't trusted, the one trusted less: it changes only
+// its own settings, and never whether it is trusted. What works through the
+// coordinator's own machine (SSH tunnels, its power commands, its own
+// worker) stays there.
 func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 	c.addWindowsRoutes(mux)
 	withVersion := func(h http.HandlerFunc) http.HandlerFunc {
@@ -1988,7 +1992,7 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 			h(w, r)
 		}
 	}
-	admin := func(h http.HandlerFunc) http.HandlerFunc {
+	local := func(h http.HandlerFunc) http.HandlerFunc {
 		if !remote {
 			return h
 		}
@@ -1996,9 +2000,19 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 			http.Error(w, "this runs on the coordinator's machine only", http.StatusForbidden)
 		}
 	}
+	admin := func(h http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if from := clientMachine(r); c.submitOff(from) {
+				http.Error(w, fmt.Sprintf("%s can't change the fleet: it isn't trusted. %s", from, submitFix(from)), http.StatusForbidden)
+				return
+			}
+			h(w, r)
+		}
+	}
 
 	mux.HandleFunc("GET /status", withVersion(func(w http.ResponseWriter, r *http.Request) {
 		st, err := c.Status()
+		st.Admin = !c.submitOff(clientMachine(r))
 		writeJSON(w, st, err)
 	}))
 	mux.HandleFunc("GET /machines", withVersion(func(w http.ResponseWriter, r *http.Request) {
@@ -2014,15 +2028,17 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 		writeJSON(w, caps, err)
 	}))
 	// Stop using, use again, auto-sleep, what it runs and check again: from the
-	// coordinator's machine for any machine; from another joined machine
-	// only for itself (a person at a laptop stops using that laptop).
-	onlyItself := func(w http.ResponseWriter, r *http.Request, name string) bool {
+	// coordinator's machine and from any joined machine, for any machine.
+	// A joined machine already sends jobs to the others and sleeps and wakes
+	// them, so their settings add no power. One that isn't trusted is the
+	// machine trusted less: it changes only itself.
+	mayChange := func(w http.ResponseWriter, r *http.Request, name string) bool {
 		from := clientMachine(r)
 		if from == "" {
 			return true
 		}
-		if target, err := c.resolveMachine(name); err == nil && target.Name != from {
-			http.Error(w, fmt.Sprintf("%s can change only its own settings; change %s from the coordinator's machine or from %s", from, target.Name, target.Name), http.StatusForbidden)
+		if target, err := c.resolveMachine(name); err == nil && target.Name != from && c.submitOff(from) {
+			http.Error(w, fmt.Sprintf("%s can change only its own settings (it isn't trusted), and %s is another machine. %s", from, target.Name, submitFix(from)), http.StatusForbidden)
 			return false
 		}
 		return true
@@ -2047,7 +2063,7 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 				http.Error(w, "name the machine (takt machine set <machine> --jobs off)", 400)
 				return
 			}
-			if !onlyItself(w, r, name) {
+			if !mayChange(w, r, name) {
 				return
 			}
 			res, err := c.StopUsing(name, on)
@@ -2057,7 +2073,7 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 	mux.HandleFunc("POST /pause", withVersion(pause(true)))
 	mux.HandleFunc("POST /resume", withVersion(pause(false)))
 	mux.HandleFunc("POST /machines/{name}/check", withVersion(func(w http.ResponseWriter, r *http.Request) {
-		if !onlyItself(w, r, r.PathValue("name")) {
+		if !mayChange(w, r, r.PathValue("name")) {
 			return
 		}
 		ms, err := c.CheckAgain(r.PathValue("name"))
@@ -2093,11 +2109,11 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 	})))
 	// Reverse SSH tunnels (takt join --tunnel): the key they log in with,
 	// adding one, and whether one is connected.
-	mux.HandleFunc("GET /tunnel-key", withVersion(admin(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /tunnel-key", withVersion(local(func(w http.ResponseWriter, r *http.Request) {
 		key, err := c.TunnelKey()
 		writeJSON(w, map[string]string{"key": key}, err)
 	})))
-	mux.HandleFunc("POST /tunnels", withVersion(admin(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /tunnels", withVersion(local(func(w http.ResponseWriter, r *http.Request) {
 		var t Tunnel
 		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&t); err != nil {
 			http.Error(w, err.Error(), 400)
@@ -2105,7 +2121,7 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 		}
 		writeJSON(w, map[string]bool{"ok": true}, c.AddTunnel(t))
 	})))
-	mux.HandleFunc("GET /tunnels/{machine}", withVersion(admin(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /tunnels/{machine}", withVersion(local(func(w http.ResponseWriter, r *http.Request) {
 		_, ok := c.TunnelFor(r.PathValue("machine"))
 		writeJSON(w, map[string]bool{"recorded": ok, "up": c.TunnelUp(r.PathValue("machine"))}, nil)
 	})))
@@ -2117,13 +2133,13 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 		code, err := c.JoinCode(opts)
 		writeJSON(w, map[string]string{"code": code}, err)
 	})))
-	mux.HandleFunc("POST /join-self", withVersion(admin(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /join-self", withVersion(local(func(w http.ResponseWriter, r *http.Request) {
 		cfg, err := c.joinSelf(r.URL.Query().Get("name"))
 		writeJSON(w, cfg, err)
 	})))
-	mux.HandleFunc("POST /machines/{name}/power-commands", withVersion(admin(c.configurePower)))
+	mux.HandleFunc("POST /machines/{name}/power-commands", withVersion(local(c.configurePower)))
 	mux.HandleFunc("POST /machines/{name}/drain", withVersion(func(w http.ResponseWriter, r *http.Request) {
-		if !onlyItself(w, r, r.PathValue("name")) {
+		if !mayChange(w, r, r.PathValue("name")) {
 			return
 		}
 		var in struct {
@@ -2152,7 +2168,7 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 		writeJSON(w, map[string]any{"awake": r.PathValue("name"), "took_sec": took.Seconds()}, err)
 	}))
 	mux.HandleFunc("POST /machines/{name}/settings", withVersion(func(w http.ResponseWriter, r *http.Request) {
-		if !onlyItself(w, r, r.PathValue("name")) {
+		if !mayChange(w, r, r.PathValue("name")) {
 			return
 		}
 		var in struct {
@@ -2167,7 +2183,7 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 			InteractiveKeepCores *int `json:"interactive_keep_cores"`
 			InteractiveKeepMemMB *int `json:"interactive_keep_mem_mb"`
 			// Submit: whether commands on it may send jobs to other
-			// machines. From the coordinator's machine only.
+			// machines. Never from a machine that has it off.
 			Submit *bool `json:"submit"`
 			// MCP names the agent session that asks, for the log line.
 			MCP string `json:"mcp"`
@@ -2180,13 +2196,16 @@ func (c *Coordinator) addRoutes(mux *http.ServeMux, remote bool) {
 			http.Error(w, "choose one macOS execution mode", http.StatusBadRequest)
 			return
 		}
-		if in.Submit != nil && remote {
-			http.Error(w, "whether a machine may submit jobs to other machines is set on the coordinator's machine only (takt machine set "+r.PathValue("name")+" --submit on|off there, or its menu on the dashboard)", http.StatusForbidden)
+		if asker := clientMachine(r); in.Submit != nil && c.submitOff(asker) {
+			http.Error(w, fmt.Sprintf("%s can't make itself trusted. %s", asker, submitFix(asker)), http.StatusForbidden)
 			return
 		}
 		from := "the CLI or MCP"
 		if in.MCP != "" {
 			from = "MCP (" + sessionLabel(in.MCP) + ")"
+		}
+		if asker := clientMachine(r); asker != "" {
+			from += " on " + asker
 		}
 		var err error
 		if in.AutoSleep != nil {

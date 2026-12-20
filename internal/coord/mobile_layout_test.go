@@ -1033,8 +1033,8 @@ func measure(t *testing.T, chromeBin, base, view string, width int, theme string
 	// The ⋯ menu: what the machine runs, with what it can't have greyed.
 	mm := m.Menu
 	check(mm.Open, "gpu-box's menu isn't open under its head with its button expanded")
-	check(mm.GPU == "Run jobs here(on),Submit jobs(on),Auto-sleep,Interactive,Containers,Windows VMs(on)", "gpu-box's menu %q", mm.GPU)
-	check(mm.Mac == "Run jobs here(on),Submit jobs(on),Auto-sleep,Interactive,Containers,macOS VMs(on),Linux VM for containers(on)", "mac-studio's menu %q", mm.Mac)
+	check(mm.GPU == "Run jobs here(on),Auto-sleep,Interactive,Containers,Windows VMs(on),Trusted(on)", "gpu-box's menu %q", mm.GPU)
+	check(mm.Mac == "Run jobs here(on),Auto-sleep,Interactive,Containers,macOS VMs(on),Linux VM for containers(on),Trusted(on)", "mac-studio's menu %q", mm.Mac)
 	check(mm.Values == "600=10 minutes,2=2 cores,4096=4G", "gpu-box's menu values %q, want Takt's own", mm.Values)
 	check(mm.CoreChoices == "1 2 3 4 6 8", "gpu-box (12 cores) offers to keep %q cores", mm.CoreChoices)
 	check(mm.ValueSet, "choosing 30 minutes in the menu didn't ask the coordinator, show it, and say so on Auto-sleep")

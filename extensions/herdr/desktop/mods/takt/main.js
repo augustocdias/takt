@@ -818,18 +818,19 @@ export default class Takt extends View {
           ["machine","set",m.title,"--"+key,"default"],cx),t)));
     };
     toggle("Take jobs", "jobs", !h.paused);
-    toggle("Interactive", "interactive", h.interactive);
-    adjust("interactive-cores","Keep cores", "");
-    adjust("interactive-mem","Keep MB", "M");
     if (!h.coordinator) {
-      toggle("Submit jobs", "submit", h.submit);
       toggle("Auto-sleep", "auto-sleep", h.auto_sleep, h.sleep_block);
       if (!h.sleep_block) adjust("auto-sleep-after","Idle minutes","m");
     }
+    toggle("Interactive", "interactive", h.interactive);
+    adjust("interactive-cores","Keep cores", "");
+    adjust("interactive-mem","Keep MB", "M");
     for (const c of h.runs || []) {
       const key = {windows_vms:"windows", macos_vms:"macos", linux_vm:"linux-vm"}[c.key];
       if (typeof key === "string") toggle(c.label, key, c.on, c.why_not);
     }
+    // Trust comes last: it is set once, if ever.
+    if (!h.coordinator) toggle("Trusted", "trusted", h.submit);
     const actions = h_flex().gap(6);
     if (h.online) actions.child(button("check", "Check again", cx =>
       this.machineAction(m, "Check readiness", ["machine", "check", m.title], cx), t).bg(t.background));
@@ -922,7 +923,7 @@ export default class Takt extends View {
     if (this.data.pending_pairs) {
       const pairs = v_flex().flex_none().gap(5).p(10).mt(8).rounded(8).bg(t.raised)
         .child(label(this.data.pending_pairs + " waiting to join").text_color(t.amber));
-      if (!this.data.admin) pairs.child(div().child("Review on the coordinator."));
+      if (!this.data.admin) pairs.child(div().child("This machine isn't trusted. Review on another."));
       else if (!this.code) pairs.child(button("review-pair","Review request",cx => {
         this.code = InputState.new({placeholder:"Code on the joining machine"});
         cx.notify();

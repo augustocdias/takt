@@ -158,7 +158,7 @@ func load(ctx context.Context, stateDir, view string, demo bool) (snapshot, erro
 			return snapshot{}, fmt.Errorf("coordinator unavailable, check takt status")
 		}
 		s := fleet(st, now)
-		s.Admin = !client.Remote()
+		s.Admin = !client.Remote() || st.Admin
 		s.PanelActions = s.Admin && st.PanelActions
 		return s, nil
 	}

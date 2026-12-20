@@ -1235,6 +1235,7 @@ type HistoryStats struct {
 // StatusSummary is returned by takt status and the MCP status tool.
 type StatusSummary struct {
 	PanelActions       bool               `json:"panel_actions,omitempty"` // local dashboard order and event actions
+	Admin              bool               `json:"admin,omitempty"`         // the machine that asked may change the fleet (it is trusted)
 	CoordinatorVersion string             `json:"coordinator_version,omitempty"`
 	Draining           bool               `json:"draining,omitempty"` // takt drain: no new job starts until the coordinator restarts
 	Machines           []MachineStatus    `json:"machines"`

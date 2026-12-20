@@ -113,12 +113,25 @@ func TestAnotherMachineSubmitsWaitsReadsLogsAndCancelsOverHTTPS(t *testing.T) {
 		t.Fatalf("after cancel: %v %+v", err, end)
 	}
 
-	// Fleet administration stays at the coordinator.
-	if _, _, err := cl.JoinCommand(ctx, JoinOptions{}); err == nil || !strings.Contains(err.Error(), "coordinator's machine only") {
-		t.Fatalf("join-command from another machine: %v", err)
+	// Every joined machine administers the fleet, until it isn't trusted.
+	if st, err := cl.Status(ctx); err != nil || !st.Admin {
+		t.Fatalf("status doesn't say gpubox may change the fleet: %+v %v", st.Admin, err)
+	}
+	if line, _, err := cl.JoinCommand(ctx, JoinOptions{}); err != nil || line.Sh == "" {
+		t.Fatalf("join-command from another machine: %q %v", line, err)
+	}
+	_ = c.store.UpsertMachine(model.Machine{Name: "gpubox", OS: "linux", Arch: "amd64", Online: true})
+	if err := c.SetSubmit("gpubox", false, "a test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := cl.JoinCommand(ctx, JoinOptions{}); err == nil || !strings.Contains(err.Error(), "isn't trusted") {
+		t.Fatalf("join-command that isn't trusted: %v", err)
 	}
 	if err := cl.RemoveMachine(ctx, "gpubox"); err == nil {
-		t.Fatal("another machine removed one")
+		t.Fatal("a machine that isn't trusted removed one")
+	}
+	if st, err := cl.Status(ctx); err != nil || st.Admin {
+		t.Fatalf("status says a machine that isn't trusted may change the fleet: %v", err)
 	}
 }
 

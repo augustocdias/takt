@@ -738,7 +738,7 @@ func runMachines(stateDir string) {
 			desk += "  sleeps after " + model.IdleWords(m.SleepsAfter()) + " idle"
 		}
 		if !m.MaySubmit() {
-			desk += "  submit off"
+			desk += "  not trusted"
 		}
 		fmt.Printf("%-18s %-20s %s/%-6s %2d cores  %5d/%5d MB avail%s  features=%s\n",
 			label, state, m.OS, m.Arch, m.Cores, m.MemAvailMB, m.MemTotalMB, desk, strings.Join(m.Features, ","))
@@ -1495,7 +1495,7 @@ func runMachineSet(stateDir string, args []string) {
 		{"--linux-vm", "linux_vm", "the Linux VM for containers", *linuxVM},
 	}
 	submit := o.submit
-	vals := map[string]string{"--auto-sleep": *auto, "--jobs": *jobs, "--interactive": *interactive, "--submit": *submit}
+	vals := map[string]string{"--auto-sleep": *auto, "--jobs": *jobs, "--interactive": *interactive, "--trusted": *submit}
 	for _, c := range caps {
 		vals[c.flag] = c.v
 	}
@@ -1601,9 +1601,9 @@ func runMachineSet(stateDir string, args []string) {
 			fatal(machineErr(name, err))
 		}
 		if *submit == "on" {
-			fmt.Printf("takt: commands on %s may send jobs to other machines.\n", name)
+			fmt.Printf("takt: %s is trusted: commands there may use and change the whole fleet.\n", name)
 		} else {
-			fmt.Printf("takt: commands on %s may no longer send jobs to other machines, cancel others' jobs, or sleep and wake other machines. New jobs automatically stay on %s with the requested isolation. Commands can still read status and wait on their own jobs.\n", name, name)
+			fmt.Printf("takt: %s is no longer trusted: commands there can't send jobs to other machines, cancel others' jobs, sleep and wake other machines, change their settings, or add and remove machines. New jobs automatically stay on %s with the requested isolation. Commands can still read status and wait on their own jobs.\n", name, name)
 		}
 	}
 	if *jobs != "" {

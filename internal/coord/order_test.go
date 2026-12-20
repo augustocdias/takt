@@ -1,6 +1,7 @@
 package coord
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -129,7 +130,9 @@ func TestTheMachineOrderIsKeptOnTheCoordinator(t *testing.T) {
 	}
 }
 
-func TestPanelAdministrationIsLocalAndRespectsGroups(t *testing.T) {
+// Any joined machine orders machines and handles events, except one with
+// Trusted off.
+func TestPanelAdministrationRespectsSubmitJobsAndGroups(t *testing.T) {
 	c, err := New(Config{StateDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
@@ -140,8 +143,17 @@ func TestPanelAdministrationIsLocalAndRespectsGroups(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	remote := http.NewServeMux()
-	c.addRoutes(remote, true)
+	if err := c.store.SetSubmitOff("two", true); err != nil {
+		t.Fatal(err)
+	}
+	routes := http.NewServeMux()
+	c.addRoutes(routes, true)
+	from := func(machine string) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			routes.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientMachineKey{}, machine)))
+		})
+	}
+	remote := from("two")
 	post := func(handler http.Handler, action, target string, want int) {
 		t.Helper()
 		body, _ := json.Marshal(panelAction{action, target})
@@ -154,6 +166,8 @@ func TestPanelAdministrationIsLocalAndRespectsGroups(t *testing.T) {
 	for _, a := range []string{"up", "down", "retry", "dismiss"} {
 		post(remote, a, "two", 403)
 	}
+	post(from("one"), "up", "two", 204)
+	post(from("one"), "up", "one", 204)
 	post(c.routes(), "down", "two", 409)
 	post(c.routes(), "retry", "bad", 400)
 	post(c.routes(), "other", "two", 400)

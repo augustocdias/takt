@@ -153,7 +153,7 @@ func (c *Coordinator) WebHandler() http.Handler {
 		}
 		writeJSON(w, map[string]any{"machine": req.Machine, "auto_sleep": *req.On}, nil)
 	})
-	// The same as takt machine set <m> --submit on|off: whether commands on
+	// The same as takt machine set <m> --trusted on|off: whether commands on
 	// the machine may send jobs to other machines.
 	mux.HandleFunc("POST /api/submit", func(w http.ResponseWriter, r *http.Request) {
 		req, ok := machineFrom(w, r, "changing what a machine may submit")
