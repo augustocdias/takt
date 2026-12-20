@@ -120,7 +120,7 @@ jobs:
       - name: Install the packaging tools
         shell: pwsh
         run: |
-          gem install native-packages --version 0.16.1 --no-document
+          gem install native-packages --version 0.17.0 --no-document
           dotnet tool install wix --version 5.0.2 --tool-path "$env:RUNNER_TEMP\wix"
           "$env:RUNNER_TEMP\wix" | Out-File -Append $env:GITHUB_PATH
       - name: Sign in to Azure for code signing
@@ -196,7 +196,7 @@ jobs:
         with:
           ruby-version: '4.0'
       - name: Install native-packages
-        run: gem install native-packages --version 0.16.1 --no-document
+        run: gem install native-packages --version 0.17.0 --no-document
       - name: Sign and notarize the helpers before embedding
         run: |
           mkdir -p adapters
@@ -267,7 +267,7 @@ jobs:
             echo "::error::Set the secret TAKT_UPDATE_SIGNING_KEY: $key names a release key, so releases must be signed"
             exit 1
           fi
-          gem install native-packages --version 0.16.1 --no-document
+          gem install native-packages --version 0.17.0 --no-document
           native-packages sign-checksums dist/checksums.txt --public-key "$key"
           native-packages verify-checksums dist/checksums.txt --public-key "$key"
       # The archives the Linux packages and recipes start from (packaging).
@@ -292,7 +292,7 @@ jobs:
 
   # DEB, RPM, Arch and Alpine packages attached to the release, and the AUR
   # and Homebrew recipes pushed. A prerelease builds its DEB, RPM and Arch
-  # packages alone (native-packages.preview.yaml), attaches them and
+  # packages alone, from the same configuration, attaches them and
   # publishes them to the beta channel of the repositories at
   # pkgs.plenty.is, never to the stable one, the AUR or the Homebrew tap.
   packaging:
@@ -302,6 +302,5 @@ jobs:
     uses: ./.github/workflows/packaging.yml
     with:
       version: ${{ github.ref_name }}
-      config: ${{ contains(github.ref_name, '-') && 'native-packages.preview.yaml' || 'native-packages.yaml' }}
       source-artifact: release-assets
     secrets: inherit

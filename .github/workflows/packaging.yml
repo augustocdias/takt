@@ -3,9 +3,9 @@ name: Packaging
 on:
   push:
     branches: [main]
-    paths: [native-packages.yaml, native-packages.preview.yaml, packaging/**, script/release-*, .github/workflows/packaging.yml, .github/workflows/release.yml, go.mod, go.sum]
+    paths: [native-packages.yaml, packaging/**, script/release-*, .github/workflows/packaging.yml, .github/workflows/release.yml, go.mod, go.sum]
   pull_request:
-    paths: [native-packages.yaml, native-packages.preview.yaml, packaging/**, script/release-*, .github/workflows/packaging.yml, .github/workflows/release.yml, go.mod, go.sum]
+    paths: [native-packages.yaml, packaging/**, script/release-*, .github/workflows/packaging.yml, .github/workflows/release.yml, go.mod, go.sum]
   workflow_dispatch:
     inputs:
       version:
@@ -24,10 +24,6 @@ on:
       publish:
         type: boolean
         default: true
-      # native-packages.preview.yaml for a prerelease: DEB, RPM and Arch.
-      config:
-        type: string
-        default: native-packages.yaml
       # The release run's own archives (release.yml), so the packages need
       # no download from the release, which a private repository refuses.
       source-artifact:
@@ -61,14 +57,13 @@ jobs:
     if: inputs.version != ''
     permissions:
       contents: write
-    # v0.16.1 and the step that publishes the hosted repositories (apt, dnf
+    # v0.17.0 and the step that publishes the hosted repositories (apt, dnf
     # and pacman in native-packages.yaml) when PUBLISH_HOSTED is true.
-    uses: crmne/native-packages/.github/workflows/package.yml@76cc4b13f7d7cb02bfe69d520b90623bfe9c1f51
+    uses: crmne/native-packages/.github/workflows/package.yml@7291d6b20a6f94d31b12ef995ae524ce4a46b1af
     with:
       version: ${{ inputs.version }}
       targets: linux-amd64,linux-arm64 # the Windows installers build on Windows (release.yml)
       publish: ${{ inputs.publish == true }}
-      config: ${{ inputs.config || 'native-packages.yaml' }}
       source-artifact: ${{ inputs.source-artifact || '' }}
     secrets: inherit
 
@@ -87,7 +82,7 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '4.0'
-      - run: gem install native-packages --version 0.16.1 --no-document
+      - run: gem install native-packages --version 0.17.0 --no-document
       - uses: actions/download-artifact@v8
         with:
           name: native-packages
@@ -118,7 +113,7 @@ jobs:
           ruby-version: '4.0'
       - name: Install packaging tools
         run: |
-          gem install native-packages --version 0.16.1 --no-document
+          gem install native-packages --version 0.17.0 --no-document
           GOTOOLCHAIN=auto go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.47.0
           sudo apt-get update
           sudo apt-get install -y libarchive-tools binutils rpm
@@ -127,7 +122,6 @@ jobs:
           script/release-build 0.0.0 dist
           script/release-archive dist/takt_0.0.0_*/
           native-packages validate
-          native-packages --config native-packages.preview.yaml validate
           native-packages build --version 0.0.0 --output dist/snapshot-packages --target linux-amd64 --target linux-arm64
       - uses: actions/upload-artifact@v7
         with:
