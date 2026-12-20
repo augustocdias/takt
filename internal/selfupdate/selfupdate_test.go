@@ -86,8 +86,16 @@ func TestDecideTable(t *testing.T) {
 			fix: "sudo dnf install takt-0.2.0"},
 		{name: "no development build from a package repository", f: Facts{Current: "0.1.0", Want: "0.1.0+abc", Owner: aptOwner, Helper: true}, action: Blocked,
 			detail: "the coordinator runs the development build 0.1.0+abc, which no package repository has"},
-		{name: "no pre-release from a package repository", f: Facts{Current: "0.1.0", Want: "0.2.0-rc.1", Owner: aptOwner, CanRun: true}, action: Blocked,
-			detail: "pre-releases never go into the package repositories"},
+		// A pre-release comes from the beta repository, where a machine has it.
+		{name: "a pre-release asks the package manager", f: Facts{Current: "0.1.0", Want: "0.2.0-rc.1", Owner: aptOwner, CanRun: true}, action: Query},
+		{name: "apt offers a pre-release from the beta repository", f: Facts{Current: "0.1.0", Want: "0.2.0-rc.1", Owner: aptOwner, CanRun: true, Asked: true, Offered: []string{"0.2.0~rc.1", "0.1.0"}}, action: Install,
+			steps: [][]string{{"apt-get", "install", "-y", "--allow-downgrades", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "takt=0.2.0~rc.1"}}},
+		{name: "pacman offers a pre-release from the beta repository", f: Facts{Current: "0.1.0", Want: "0.2.0-rc.1", Owner: pacmanOwner, CanRun: true, Asked: true, Offered: []string{"0.2.0rc.1-1"}}, action: Install,
+			steps: [][]string{{"pacman", "-S", "--noconfirm", "takt"}}},
+		{name: "no pre-release without the beta repository", f: Facts{Current: "0.1.0", Want: "0.2.0-rc.1", Owner: dnfOwner, CanRun: true, Asked: true, Offered: []string{"0.1.0-1"}}, action: Blocked,
+			detail: "which only the beta repository has", fix: BetaInstall},
+		{name: "no pre-release from Homebrew", f: Facts{Current: "0.1.0", Want: "0.2.0-rc.1", Owner: brewOwner, CanRun: true}, action: Blocked,
+			detail: "pre-releases never go into the Homebrew tap"},
 		{name: "Homebrew upgrades when it has the version", f: Facts{Current: "0.1.0", Want: "0.2.0", Owner: brewOwner, CanRun: true, Asked: true, Offered: []string{"0.2.0"}}, action: Install,
 			steps: [][]string{{"brew", "upgrade", "takt"}}},
 		{name: "Homebrew has another version", f: Facts{Current: "0.1.0", Want: "0.2.0", Owner: brewOwner, CanRun: true, Asked: true, Offered: []string{"0.3.0"}}, action: Blocked,
@@ -148,6 +156,7 @@ func TestPackagedProgramIsNeverReplaced(t *testing.T) {
 func TestVersions(t *testing.T) {
 	for pkg, want := range map[string]string{
 		"0.2.0": "0.2.0", "0.2.0-1": "0.2.0", "1:0.2.0-1": "0.2.0", "0.2.0~rc.1": "0.2.0-rc.1", "0.2.0~rc.1-3": "0.2.0-rc.1",
+		"0.2.0rc.1-1": "0.2.0-rc.1", "0.4.0beta.12-1": "0.4.0-beta.12", "0.4.0alpha.1": "0.4.0-alpha.1",
 	} {
 		if got := Upstream(pkg); got != want {
 			t.Errorf("Upstream(%q) = %q, want %q", pkg, got, want)

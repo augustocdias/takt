@@ -52,6 +52,10 @@ type Plan struct {
 	Fix      string // Blocked: a command someone can run to update it, "" if there is none
 }
 
+// BetaInstall adds the beta repository, which has the pre-releases, beside
+// the stable one and installs the newest build from it.
+const BetaInstall = "curl -fsSL https://takt.now/install | sh -s -- --beta"
+
 // Decide is how a machine with f follows its coordinator's build.
 func Decide(f Facts) Plan {
 	if f.Want == "" || f.Want == f.Current || IsDevelopment(f.Current) {
@@ -94,8 +98,8 @@ func decidePackaged(f Facts) Plan {
 	if !IsRelease(f.Want) {
 		return Plan{Action: Blocked, Detail: fmt.Sprintf("the coordinator runs the development build %s, which no package repository has: %s owns %s, so this machine stays on %s", f.Want, managerName(o.Manager), o.Path, f.Current)}
 	}
-	if IsPrerelease(f.Want) {
-		return Plan{Action: Blocked, Detail: fmt.Sprintf("the coordinator runs the pre-release %s, and pre-releases never go into the package repositories: %s owns %s, so this machine stays on %s", f.Want, managerName(o.Manager), o.Path, f.Current)}
+	if IsPrerelease(f.Want) && o.Manager == Homebrew {
+		return Plan{Action: Blocked, Detail: fmt.Sprintf("the coordinator runs the pre-release %s, and pre-releases never go into the Homebrew tap: Homebrew owns %s, so this machine stays on %s", f.Want, o.Path, f.Current)}
 	}
 	if o.Manager == Homebrew && Compare(f.Want, f.Current) < 0 {
 		return Plan{Action: Blocked, Detail: fmt.Sprintf("the coordinator runs %s, older than this machine's %s, and Homebrew doesn't go back to an older version", f.Want, f.Current)}
@@ -104,8 +108,12 @@ func decidePackaged(f Facts) Plan {
 		if f.Helper {
 			return Plan{Action: Ask}
 		}
+		fix := manualFix(o.Manager, f.Current, f.Want)
+		if IsPrerelease(f.Want) {
+			fix = BetaInstall // the beta repository first: the stable one never has it
+		}
 		return Plan{Action: Blocked, Detail: fmt.Sprintf("%s owns %s, and this worker can't run %s: it runs as you, not as root", managerName(o.Manager), o.Path, managerName(o.Manager)),
-			Fix: manualFix(o.Manager, f.Current, f.Want)}
+			Fix: fix}
 	}
 	if !f.Asked {
 		return Plan{Action: Query}
@@ -122,6 +130,12 @@ func decidePackaged(f Facts) Plan {
 			offers = strings.Join(f.Offered, ", ")
 		}
 		p := Plan{Action: Blocked, Detail: fmt.Sprintf("%s doesn't offer takt %s yet (it offers %s); this machine stays on %s and tries again within the hour", managerName(o.Manager), f.Want, offers, f.Current)}
+		if IsPrerelease(f.Want) {
+			// A pre-release is only in the beta repository, which a machine
+			// reads once someone added it: the stable one never has it.
+			return Plan{Action: Blocked, Detail: fmt.Sprintf("the coordinator runs the pre-release %s, which only the beta repository has, and %s offers %s here: this machine stays on %s", f.Want, managerName(o.Manager), offers, f.Current),
+				Fix: BetaInstall}
+		}
 		if o.Manager == Pacman {
 			// pacman reads its copy of the repositories, which only a full
 			// upgrade refreshes (a refresh alone is a partial upgrade).

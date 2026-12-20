@@ -24,7 +24,7 @@ on:
       publish:
         type: boolean
         default: true
-      # native-packages.preview.yaml for a prerelease: DEB and RPM only.
+      # native-packages.preview.yaml for a prerelease: DEB, RPM and Arch.
       config:
         type: string
         default: native-packages.yaml
@@ -42,7 +42,8 @@ on:
         required: false
       # The signed apt, dnf and pacman repositories at pkgs.plenty.is: the
       # repositories' OpenPGP key and the bucket's R2 credentials. Used only
-      # for a stable release while the variable PUBLISH_HOSTED is true.
+      # while the variable PUBLISH_HOSTED is true: a stable release goes to
+      # the stable and the beta channel, a prerelease to the beta one alone.
       NATIVE_PACKAGES_GPG_KEY:
         required: false
       NATIVE_PACKAGES_GPG_PASSPHRASE:

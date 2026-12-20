@@ -291,9 +291,10 @@ jobs:
             --title "takt $version" --notes-file "$notes" "${prerelease[@]}"
 
   # DEB, RPM, Arch and Alpine packages attached to the release, and the AUR
-  # and Homebrew recipes pushed. A prerelease builds and attaches its DEB
-  # and RPM alone (native-packages.preview.yaml): native-packages publishes
-  # a prerelease nowhere but its GitHub prerelease.
+  # and Homebrew recipes pushed. A prerelease builds its DEB, RPM and Arch
+  # packages alone (native-packages.preview.yaml), attaches them and
+  # publishes them to the beta channel of the repositories at
+  # pkgs.plenty.is, never to the stable one, the AUR or the Homebrew tap.
   packaging:
     needs: publish
     permissions:

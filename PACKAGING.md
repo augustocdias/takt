@@ -49,7 +49,15 @@ A worker that nothing else installed (a Mac without Homebrew, Windows, a copy th
 
 ## Prereleases
 
-A tag with a `-` (`v0.1.0-rc.1`, `-alpha.N`, `-beta.N`) runs the same workflow as a prerelease: everything is built, signed and notarized, and the GitHub release is marked a prerelease. Its notes are `docs/releases/0.1.0-rc.1.md` if committed, else those of the release it previews (`0.1.0.md`). Its Linux packages are DEB and RPM alone, from [`native-packages.preview.yaml`](native-packages.preview.yaml), attached to the prerelease; native-packages builds a prerelease no Arch or Alpine package or recipe and publishes it nowhere but GitHub, so the AUR, the Homebrew tap, the repositories at pkgs.plenty.is and takt.now never see one. `native-packages.preview.yaml` has no `apt`, `dnf` or `pacman` section on purpose. Both configurations share the packages' metadata in [`packaging/nfpm.yaml`](packaging/nfpm.yaml). Delete a test prerelease with `gh release delete v0.1.0-rc.1 --cleanup-tag`.
+A tag with a `-` (`v0.1.0-rc.1`, `-alpha.N`, `-beta.N`) runs the same workflow as a prerelease: everything is built, signed and notarized, and the GitHub release is marked a prerelease. Its notes are `docs/releases/0.1.0-rc.1.md` if committed, else those of the release it previews (`0.1.0.md`).
+
+Its Linux packages are DEB, RPM and Arch, from [`native-packages.preview.yaml`](native-packages.preview.yaml), attached to the prerelease and published to the **beta channel** of the repositories at pkgs.plenty.is. The beta channel is a repository of its own in each stable one's `beta/` folder (`apt/beta`, `rpm/beta`, `arch/beta`), named `plenty-beta` and signed by the same key. A prerelease goes there alone; a stable release goes to stable and then to beta, so beta always offers the newest build of either kind. `beta: true` on `apt`, `dnf` and `pacman` turns it on, in both configuration files, which must name the same repositories.
+
+Nobody gets a prerelease without asking: the stable repositories, the AUR, the Homebrew tap, the Nix flake and takt.now never see one. A machine reads the beta repository after `curl -fsSL https://takt.now/install | sh -s -- --beta`, and from then on its package manager offers prereleases too, so a packaged worker follows a coordinator that runs one. A prerelease has no Alpine package, AUR recipe or Homebrew formula: native-packages builds none for it, which is why it has a configuration of its own, without `templates`. Both configurations share the packages' metadata in [`packaging/nfpm.yaml`](packaging/nfpm.yaml).
+
+The repositories are shared with Plenty's other apps. Every app that publishes there must use native-packages 0.16.1 or later, or its stable release indexes the beta RPMs into the stable repository.
+
+Delete a test prerelease with `gh release delete v0.1.0-rc.1 --cleanup-tag`. That leaves its packages in the beta repositories.
 
 ## The install line
 

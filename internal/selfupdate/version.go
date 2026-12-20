@@ -49,10 +49,15 @@ func PackageVersion(v string) string {
 	return strings.Replace(v, "-", "~", 1)
 }
 
+// archPrerelease matches a pre-release as an Arch package spells it: a
+// pkgver can't hold a "-", so 0.2.0-rc.1 is 0.2.0rc.1 there.
+var archPrerelease = regexp.MustCompile(`^(\d+\.\d+\.\d+)((?:alpha|beta|rc)\.\d+)$`)
+
 // Upstream is the Takt version a package manager's version names: without
 // an epoch ("1:"), without the package's own revision ("-1"), and with a
-// pre-release's "~" a "-" again. Takt's own version never has a "-" in a
-// package's spelling (PackageVersion), so the last one starts the revision.
+// pre-release's "~" (DEB, RPM) or missing "-" (Arch) a "-" again. Takt's
+// own version never has a "-" in a package's spelling (PackageVersion), so
+// the last one starts the revision.
 func Upstream(pkgVersion string) string {
 	v := strings.TrimSpace(pkgVersion)
 	if i := strings.Index(v, ":"); i >= 0 {
@@ -62,6 +67,9 @@ func Upstream(pkgVersion string) string {
 	}
 	if i := strings.LastIndex(v, "-"); i >= 0 {
 		v = v[:i]
+	}
+	if m := archPrerelease.FindStringSubmatch(v); m != nil {
+		return m[1] + "-" + m[2]
 	}
 	return strings.Replace(v, "~", "-", 1)
 }

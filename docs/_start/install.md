@@ -172,6 +172,18 @@ On Linux, Takt updates with the rest of the system (`apt upgrade`, `dnf upgrade`
 Updated Takt 0.1.0 → 0.1.1 on build-box. Workers on other machines follow within a minute.
 ```
 
+### Pre-releases
+
+A pre-release (a beta or a release candidate) is for trying what comes next. Nobody gets one without asking. On Linux, add the beta repository, which has every pre-release and every stable release:
+
+```sh
+curl -fsSL https://takt.now/install | sh -s -- --beta
+```
+
+From then on the machine's package manager offers the newest build of either kind, and a worker follows a coordinator that runs a pre-release. Run it on the coordinator's machine first, then on each Linux worker. A worker without the beta repository stays on its release and says so in `takt status`. On a Mac or Windows, download the pre-release from its [release page](https://github.com/crmne/takt/releases): Homebrew never has one.
+
+To go back to stable releases only, remove the beta repository (`/etc/apt/sources.list.d/plenty-beta.sources`, `/etc/yum.repos.d/plenty-beta.repo`, or the `[plenty-beta]` section of `/etc/pacman.conf`). The machine keeps its build until the next stable release.
+
 Running jobs keep running and reconnect. Any still away after two minutes go back to the queue. Each worker checks the coordinator's version every minute and moves to the coordinator's build. A machine that is only a worker follows its coordinator, so update the coordinator, not the worker.
 
 ## Nix
@@ -215,7 +227,7 @@ How a worker moves to the coordinator's build depends on how Takt got onto it:
 | Nix | Nothing: `nix flake update takt`, then rebuild the machine's configuration. |
 | Nothing else (a Mac without Homebrew, Windows) | Replacing itself with the coordinator's build. A release's build comes from its GitHub release and is checked against the release's signed checksums first. A machine on a release never moves to a pre-release on its own. |
 
-Takt never writes over a file a package manager owns. When a worker can't update (the repository doesn't have that version yet, pre-releases never go into the package repositories, or nothing on the machine may run the package manager), it stays on its build, tries again within the hour, and `takt status`, `takt doctor` and the worker's log say why, with the command that updates it when there is one.
+Takt never writes over a file a package manager owns. When a worker can't update (the repository doesn't have that version yet, the coordinator runs a pre-release and this machine doesn't read the beta repository, or nothing on the machine may run the package manager), it stays on its build, tries again within the hour, and `takt status`, `takt doctor` and the worker's log say why, with the command that updates it when there is one.
 
 `takt doctor` also warns when an older `takt` comes before the package's `/usr/bin/takt` on your `PATH`.
 
