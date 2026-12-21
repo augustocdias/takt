@@ -1,0 +1,31 @@
+{
+  "manifestVersion": 2,
+  "id": "takt",
+  "name": "Takt",
+  "version": "0.4.0",
+  "description": "Takt's Fleet and Accounts in Orca's sidebar: machines, running and queued jobs, the event log, and each agent account's usage, with the same controls as Takt's Herdr panel.",
+  "license": "MIT",
+  "repository": "https://github.com/crmne/takt",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "takt",
+        "title": "Takt",
+        "icon": "gauge",
+        "entry": "src/panel.html",
+        "ui": "html"
+      }
+    ]
+  },
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
+    { "kind": "terminal:send" }
+  ]
+}

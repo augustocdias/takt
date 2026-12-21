@@ -12,6 +12,7 @@ on:
       - internal/sessions/**
       - internal/install/launchers*
       - extensions/herdr/**
+      - extensions/orca/**
       - cmd/takt/**/*.go
       - go.mod
       - go.sum
@@ -39,6 +40,9 @@ jobs:
       - name: Check desktop switching and confirmation on host changes
         if: runner.os == 'Linux'
         run: node --experimental-vm-modules --test extensions/herdr/desktop/main.test.mjs
+      - name: Check the Orca panel follows the Herdr panel and runs only its commands
+        if: runner.os == 'Linux'
+        run: node --experimental-vm-modules --test extensions/orca/logic.test.mjs
       - name: Exercise process limits, scratch, account profiles and panels
         run: go test ./internal/protect ./internal/scratch ./internal/accounts ./extensions/herdr/...
       - name: Check isolated Codex launches and missing helpers
