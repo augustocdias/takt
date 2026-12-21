@@ -62,6 +62,17 @@ in {
         };
       };
     };
+    devcontainer = mkOption {
+      type = types.nullOr (pkgs.formats.json {}).type;
+      default = null;
+      example = lib.literalExpression ''
+        {
+          image = "nixos/nix:2.36.1";
+          containerEnv.NIX_CONFIG = "experimental-features = nix-command flakes";
+        }
+      '';
+      description = "Written to /etc/takt/devcontainer.json: the image jobs run in when their project has no takt.yml image, devcontainer or Dockerfile. It must name an image; a build context outside the project never ships with the job.";
+    };
     coordinator = {
       enable = mkEnableOption "the Takt coordinator (`takt serve`)";
       web = mkOption {
@@ -93,8 +104,12 @@ in {
 
   config = mkIf cfg.enable (lib.mkMerge [
     {
+      assertions = [(import ./devcontainer.nix {inherit lib;} cfg.devcontainer)];
       environment.systemPackages = [cfg.package];
       environment.etc."takt/system.json".source = marker;
+      environment.etc."takt/devcontainer.json" = mkIf (cfg.devcontainer != null) {
+        source = (pkgs.formats.json {}).generate "takt-devcontainer.json" cfg.devcontainer;
+      };
 
       # A fixed id: the services' environment names the account's runtime directory, /run/user/<uid>.
       users.groups.${account}.gid = lib.mkDefault 975;
