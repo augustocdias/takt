@@ -258,7 +258,7 @@ func (c *Coordinator) runWindowsVMJob(ctx context.Context, j model.Job, host mod
 	if err != nil && strings.Contains(err.Error(), "refused") {
 		c.tokens.drop(name)
 		if budget > 0 {
-			c.setSetupSec(j, 0, "")
+			j = c.setSetupSec(j, 0, "")
 		}
 		// Its SSH runner runs the live Windows image: a worker from before
 		// ephemeral VMs takes a job that isn't a canary, and no canary.
