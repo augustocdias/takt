@@ -531,7 +531,7 @@ func nameHint(flag string, replace bool) string {
 // the join sets up no agents, and takt skill install adds none of the
 // launchers a per-user join would. takt doctor reads files, so it confirms the
 // install; only a started agent shows whether the launcher runs.
-const rootJoinFollowUp = "After the join, run takt skill install and then takt herdr setup as yourself, so the coding agents are set up in your home and not root's and get the launchers that give each of them its own scratch folder and protection. A Nix update leaves those launchers naming the Takt they were installed from, so run takt herdr setup again after each one, and when takt skill status shows Takt's MCP server outdated or broken, takt skill remove and then takt skill install register the new Takt. Open a new interactive shell and start an agent as usual: takt doctor confirms the install, and takt sessions shows the agent protected"
+const rootJoinFollowUp = "After the join, run takt skill install and then takt herdr setup as yourself, so the coding agents are set up in your home and not root's and get the launchers that give each of them its own scratch folder and protection. A Nix update leaves those launchers naming the Takt they were installed from, so run takt herdr setup again after each one, and when takt skill status shows Takt's MCP server outdated or broken, point its command at the Takt the update installed, in the file the status names. Open a new interactive shell and start an agent as usual: takt doctor confirms the install, and takt sessions shows the agent protected"
 
 // runJoinCommand prints the lines that join a machine.
 func runJoinCommand(stateDir string, args []string) {

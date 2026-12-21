@@ -329,16 +329,17 @@ func TestJoinLineNameHint(t *testing.T) {
 
 // A root join sets up no agents and no launchers, so the follow-up names both
 // commands, the repair after a Nix update, and how to check the result: doctor
-// reads files, so only a started agent shows the launcher running.
+// reads files, so only a started agent shows the launcher running. The MCP
+// repair edits the one entry, since removing takes the hooks with it.
 func TestRootJoinFollowUp(t *testing.T) {
-	for _, want := range []string{"takt skill install", "takt herdr setup", "Nix update", "takt skill status", "new interactive shell", "takt doctor", "takt sessions"} {
+	for _, want := range []string{"takt skill install", "takt herdr setup", "Nix update", "takt skill status", "point its command", "new interactive shell", "takt doctor", "takt sessions"} {
 		if !strings.Contains(rootJoinFollowUp, want) {
 			t.Errorf("the follow-up lacks %q: %q", want, rootJoinFollowUp)
 		}
 	}
-	for _, wrong := range []string{"launchers are ready", "herdr setup repairs"} {
+	for _, wrong := range []string{"launchers are ready", "takt skill remove", "herdr setup repairs"} {
 		if strings.Contains(rootJoinFollowUp, wrong) {
-			t.Errorf("the follow-up claims %q: %q", wrong, rootJoinFollowUp)
+			t.Errorf("the follow-up says %q: %q", wrong, rootJoinFollowUp)
 		}
 	}
 }
