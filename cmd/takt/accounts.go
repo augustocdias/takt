@@ -117,6 +117,15 @@ func runAccounts(args []string) {
 			fmt.Println("Profile directory", dir)
 		}
 		fmt.Printf("Select with takt accounts use %s %s, then sign in through the agent.\n", args[0], args[1])
+	case "rename":
+		if len(args) < 3 {
+			fatal(usageErr("accounts", "give the provider, the account and its new name"))
+		}
+		id, err := accounts.Rename(args[0], args[1], strings.Join(args[2:], " "))
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Printf("Renamed. Select it with takt accounts use %s %s.\n", args[0], id)
 	case "remove", "order", "use", "auto":
 		if len(args) < 2 {
 			fatal(usageErr("accounts", "give the provider and account name or setting"))

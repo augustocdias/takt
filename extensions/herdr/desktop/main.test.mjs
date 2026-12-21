@@ -17,7 +17,12 @@ async function setup(props = {}, checking = false) {
   };
   const imports = {
     "gpui-kit": { View: class {}, div: null, svg: null, image: null, PathBuilder: null },
-    "gpui-base": { Switch: null, h_flex: null, v_flex: null, InputState: { new: () => ({ on() {}, value: () => "" }) }, Input: null },
+    "gpui-base": { Switch: null, h_flex: null, v_flex: null, InputState: { new: () => {
+      const handlers = {};
+      let text = "";
+      return { on(event, fn) { handlers[event] = fn; }, value: () => text, set_value(next) { text = next; }, focus() {},
+        fire(event) { handlers[event]?.({}, cx); } };
+    } }, Input: null },
     "herdr": {
       layout:null, layouts:null, shared:null, appHome:null, readTextFile:null, closeOverlay:null,
       checking: () => checking,
@@ -30,7 +35,7 @@ async function setup(props = {}, checking = false) {
       exec: async (cmd, argv, options) => {
         commands.push([cmd, ...argv, options.on]);
         const data = { view: props.view || "fleet", rows: [
-          { title: "Test", provider: "claude", account: "Work", switch: true, auto: false }
+          { title: "Test", provider: "claude", account: "Work", name: "Work", switch: true, auto: false }
         ] };
         return host.result || { code: 0, stdout: JSON.stringify(data) };
       },
@@ -102,6 +107,44 @@ test("failed remote commands never retry locally or expose diagnostics", async (
   assert.equal(view.data, null);
   assert.deepEqual(commands.map(c => c.at(-1)), ["remote", "remote"]);
 });
+test("renaming an account sends the typed name once, and only when it is a new, valid one", async () => {
+  const { view, cx, commands, tasks } = await setup({ view: "accounts" });
+  const type = text => {
+    view.startRename(view.data.rows[0], cx);
+    const edit = view.rename;
+    assert.equal(edit.input.value(), "Work", "the field starts with the current name");
+    edit.input.set_value(text);
+    return edit;
+  };
+  type("  Side   project (2) ").input.fire("submit");
+  await Promise.all(tasks);
+  assert.equal(view.rename, null);
+  assert.deepEqual(commands.slice(1), [
+    ["takt", "accounts", "rename", "claude", "Work", "Side project (2)", "remote"],
+    ["takt", "panel", "--json", "accounts", "remote"]
+  ]);
+  for (const text of ["Work", "   ", "a;id", "$(id)", "x".repeat(49)]) {
+    type(text).input.fire("submit");
+    await Promise.all(tasks);
+    assert.equal(view.rename, null);
+  }
+  assert.equal(commands.length, 3, "an unchanged or invalid name runs nothing");
+  assert.match(view.notice, /Names take/);
+  // Clicking away, once the field had the keyboard, leaves the name alone.
+  const left = type("Elsewhere");
+  left.input.fire("blur");
+  assert.equal(view.rename, left, "a blur before the field was ever focused is the field appearing");
+  left.input.fire("focus");
+  left.input.fire("blur");
+  assert.equal(view.rename, null);
+  left.input.fire("submit");
+  await Promise.all(tasks);
+  assert.equal(commands.length, 3, "a field that was left cannot rename");
+  // A row without a name comes from an older takt: nothing to rename.
+  view.startRename({ ...view.data.rows[0], name: undefined }, cx);
+  assert.equal(view.rename, null);
+});
+
 test("only unnamed Takt splits get a native title", async () => {
   const { host, commands, timers } = await setup({ view: "accounts" });
   host.panes = [{ pane: "terminal" }, { pane: "custom", mod: "takt", name: "Mine" }, { pane: "ours", mod: "takt" }];

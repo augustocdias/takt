@@ -81,8 +81,11 @@ type row struct {
 	Cores       int           `json:"cores,omitempty"`
 	TotalMB     int           `json:"total_mb,omitempty"`
 
-	Title     string   `json:"title"`
-	Subtitle  string   `json:"subtitle,omitempty"`
+	Title    string `json:"title"`
+	Subtitle string `json:"subtitle,omitempty"`
+	// Name is an account's own name, apart from its plan, so a panel can
+	// offer to change it.
+	Name      string   `json:"name,omitempty"`
 	Detail    string   `json:"detail,omitempty"`
 	Hint      string   `json:"hint,omitempty"`
 	Badge     string   `json:"badge,omitempty"`
@@ -197,7 +200,7 @@ func accountRows(data accounts.Snapshot, now time.Time, demo bool) snapshot {
 				providers++
 			}
 			active := a.ID == p.Active
-			r := row{Title: clean(p.Name), Provider: p.ID, Account: a.ID, Subtitle: join(a.Name, a.Plan), Warning: clean(a.Warning), Impact: clean(p.Impact)}
+			r := row{Title: clean(p.Name), Provider: p.ID, Account: a.ID, Name: clean(a.Name), Subtitle: join(a.Name, a.Plan), Warning: clean(a.Warning), Impact: clean(p.Impact)}
 			r.Credits = a.Credits
 			r.Reauth = a.Reauth && !demo
 			if active {

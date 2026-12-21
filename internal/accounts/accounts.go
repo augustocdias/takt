@@ -126,9 +126,12 @@ func lookup(name string) (agent, bool) {
 // launcher. A launcher lets providers tied to an OS keychain use a separate
 // identity without Takt handling the keychain or impersonating a login.
 type profile struct {
-	ID   string `json:"id"`
-	Home string `json:"home,omitempty"`
-	Bin  string `json:"bin,omitempty"`
+	ID string `json:"id"`
+	// Label is the name the panel shows, when the person gave one. Commands
+	// and files keep using ID, so a rename never moves a profile.
+	Label string `json:"label,omitempty"`
+	Home  string `json:"home,omitempty"`
+	Bin   string `json:"bin,omitempty"`
 }
 
 type registry struct {
@@ -364,6 +367,52 @@ func (s store) homeFor(a agent, p profile) string {
 		return p.Home
 	}
 	return filepath.Join(s.home, filepath.FromSlash(a.dir))
+}
+
+// name is what a profile is shown as: its label, or its ID without one.
+func (p profile) name() string {
+	if l := display(p.Label); l != "" {
+		return l
+	}
+	return p.ID
+}
+
+// Rename gives an account a new display name and returns the ID it answers
+// to afterwards. Takt's own profiles keep their ID. Omarchy names its
+// accounts itself, and derives a new ID from the new name.
+func Rename(providerID, id, name string) (string, error) {
+	a, err := provider(providerID)
+	if err != nil {
+		return "", err
+	}
+	name = strings.Join(strings.Fields(name), " ")
+	if display(name) == "" {
+		return "", errors.New("use 1 to 48 letters, digits, spaces or . _ + ( ) / - for the name")
+	}
+	s, err := open()
+	if err != nil {
+		return "", err
+	}
+	if om, ok := s.omarchy(a); ok {
+		return om.rename(s.home, id, name)
+	}
+	err = s.edit(a, func(r *registry) error {
+		i := r.index(id)
+		if i < 0 {
+			return errors.New("unknown account")
+		}
+		for k, p := range r.Profiles {
+			if k != i && (strings.EqualFold(p.ID, name) || strings.EqualFold(p.Label, name)) {
+				return errors.New("another account already has that name")
+			}
+		}
+		r.Profiles[i].Label = name
+		if name == id {
+			r.Profiles[i].Label = ""
+		}
+		return nil
+	})
+	return id, err
 }
 
 func Change(action, providerID string, args []string) error {

@@ -168,6 +168,74 @@ func TestStaleClaudeLabelKeepsIdentityPrivate(t *testing.T) {
 	}
 }
 
+func TestRename(t *testing.T) {
+	sandbox(t)
+	add(t, "codex", "Work")
+	change(t, "use", "codex", "Work")
+	if id, err := Rename("codex", "Work", "  Side   project (2) "); err != nil || id != "Work" {
+		t.Fatal(id, err)
+	}
+	if id, err := Rename("codex", "primary", "Home"); err != nil || id != "primary" {
+		t.Fatal(id, err)
+	}
+	v := list(t, "codex", false)
+	if v.Active != "Work" || v.Accounts[0].ID != "primary" || v.Accounts[0].Name != "Home" || v.Accounts[1].ID != "Work" || v.Accounts[1].Name != "Side project (2)" {
+		t.Fatal("a rename changes the name shown and nothing else", v)
+	}
+	if id := apply(t, []string{"codex"}); id != "Work" {
+		t.Fatal("renamed profile no longer launches", id)
+	}
+	for _, name := range []string{"", "   ", "a;id", "$(id)", "me@example.invalid", strings.Repeat("x", 49), "home", "PRIMARY"} {
+		if _, err := Rename("codex", "Work", name); err == nil {
+			t.Fatal("accepted name", name)
+		}
+	}
+	if _, err := Rename("codex", "nope", "Else"); err == nil {
+		t.Fatal("renamed an unknown account")
+	}
+	// Its own ID is always free to take back, and leaves no label behind.
+	if _, err := Rename("codex", "Work", "Work"); err != nil || list(t, "codex", false).Accounts[1].Name != "Work" {
+		t.Fatal(err)
+	}
+}
+
+func TestRenameOmarchyAccount(t *testing.T) {
+	if os.PathSeparator != '/' {
+		t.Skip("Omarchy shell helpers")
+	}
+	s := sandbox(t)
+	if err := os.MkdirAll(filepath.Join(s.state, "accounts"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	reg := filepath.Join(s.state, "accounts", "claude.json")
+	// A dot after the domain is the same address: no mismatch to warn about.
+	if err := os.WriteFile(reg, []byte(`{"active":"main","accounts":[{"id":"main","label":"me@example.invalid.","email":"me@example.invalid","primary":true},{"id":"work","label":"Work"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if v := list(t, "claude", false); strings.Contains(v.Accounts[0].Warning, "Label") || v.Accounts[0].Name != "main" {
+		t.Fatal(v.Accounts[0])
+	}
+	state := filepath.Join(s.home, "omarchy-agent-account-state")
+	if err := os.WriteFile(state, []byte("#!/bin/sh\nprintf '%s|' \"$@\" >> \"$HOME/result\"\necho '{\"id\":\"side-project\",\"label\":\"Side project\"}'\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := Rename("claude", "work", "Side project"); err != nil || id != "side-project" {
+		t.Fatal(id, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(s.home, "result")); string(got) != "rename|claude|work|Side project|" {
+		t.Fatalf("%q", got)
+	}
+	if _, err := Rename("claude", "nope", "Else"); err == nil {
+		t.Fatal("renamed an unknown Omarchy account")
+	}
+	if err := os.WriteFile(state, []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Rename("claude", "work", "Else"); err == nil || strings.Contains(err.Error(), "exit") {
+		t.Fatal(err)
+	}
+}
+
 func TestSingleProfileExpiry(t *testing.T) {
 	s := sandbox(t)
 	dir := filepath.Join(s.state, "usage")

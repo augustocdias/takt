@@ -200,7 +200,7 @@ func (s store) collect(ctx context.Context, a agent, p profile, force bool) Acco
 			}
 		}
 	}
-	acct := c.account(p.ID, p.ID, now)
+	acct := c.account(p.ID, p.name(), now)
 	acct.Reauth = c.expired && c.Failed && p.Bin == ""
 	acct.SignedIn = acct.Plan != "" || s.signedIn(a, p)
 	if len(acct.Windows) == 0 && acct.Credits == nil {
@@ -330,7 +330,7 @@ func (s store) inspect(ctx context.Context, a agent, r registry, force bool) (Pr
 				defer func() { <-slots }()
 				v.Accounts[i] = s.collect(ctx, a, p, force)
 			case <-ctx.Done():
-				v.Accounts[i] = s.cached(a, p.ID).account(p.ID, p.ID, time.Now())
+				v.Accounts[i] = s.cached(a, p.ID).account(p.ID, p.name(), time.Now())
 			}
 		})
 	}
