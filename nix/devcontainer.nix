@@ -15,13 +15,14 @@
   # lib.toLower folds ASCII only, while Go's EqualFold also folds runes such as
   # U+017F and U+212A onto reader fields, so every key stays printable ASCII.
   printable = k: builtins.match "[ -~]*" k != null;
-  # builtins.toJSON renders an attribute set carrying outPath, such as a derivation,
-  # as that path alone, so one at any depth would drop the keys beside it.
-  noOutPath = v:
+  # The generator Nix serializes the value into writes an attribute set carrying outPath,
+  # such as a derivation, or __toString as that string alone at any depth, so a value
+  # carrying either would reach the file with the keys beside it dropped.
+  noCoercion = v:
     if builtins.isAttrs v
-    then !(v ? outPath) && lib.all noOutPath (builtins.attrValues v)
+    then !(v ? outPath) && !(v ? __toString) && lib.all noCoercion (builtins.attrValues v)
     else if builtins.isList v
-    then lib.all noOutPath v
+    then lib.all noCoercion v
     else true;
   stringOrNull = v: v == null || builtins.isString v;
 in {
@@ -30,7 +31,7 @@ in {
     == null
     || (
       builtins.isAttrs dc
-      && noOutPath dc
+      && noCoercion dc
       && lib.all (k: printable k && !(misCased k)) (builtins.attrNames dc)
       && builtins.isString (dc.image or null)
       && dc.image != ""

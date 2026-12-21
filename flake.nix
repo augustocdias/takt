@@ -125,6 +125,22 @@
           };
           accepted = false;
         }
+        {
+          name = "__toString beside image";
+          dc = {
+            image = "x";
+            __toString = self: "z";
+          };
+          accepted = false;
+        }
+        {
+          name = "__toString below hostRequirements";
+          dc = {
+            image = "x";
+            hostRequirements.gpu.__toString = self: "z";
+          };
+          accepted = false;
+        }
       ];
       wrong = builtins.filter (c: (devcontainer c.dc).assertion != c.accepted) cases;
     in {
