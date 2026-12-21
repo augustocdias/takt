@@ -20,8 +20,23 @@ orca plugin dev load extensions/orca
 ```
 
 Orca lists what the plugin may do and prints the command that approves it.
-The panel then appears as **Takt** in the right sidebar. It is not in
-Orca's plugin directory yet.
+The panel then appears as **Takt** in the right sidebar.
+
+## Orca's plugin directory
+
+Orca's community directory lists a repository that carries the
+`orca-plugin` topic, from its newest `vX.Y.Z` tag. `orca-catalog.json` at
+the repository's root tells it the plugin lives in `extensions/orca`, as
+`crmne.takt`, and pins each version to a commit and a hash of its files.
+
+A change to anything in `extensions/orca` changes that hash. Before the
+release that ships it, raise `version` in `orca-plugin.json`, commit, and
+put what this prints first in the entry's `releases`:
+
+```sh
+orca plugin release-entry extensions/orca
+orca plugin validate orca-catalog.json
+```
 
 Orca asks for three kinds of access:
 

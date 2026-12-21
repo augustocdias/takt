@@ -128,3 +128,19 @@ test("every provider has Herdr's icon, and only Codex keeps its colors", async (
   }
   assert.equal(orca.providerIcon("agy").file, "antigravity.svg");
 });
+
+test("the catalog entry Orca's directory reads describes this plugin", async () => {
+  const manifest = JSON.parse(await readFile(new URL("./orca-plugin.json", import.meta.url), "utf8"));
+  const catalog = JSON.parse(await readFile(new URL("../../orca-catalog.json", import.meta.url), "utf8"));
+  const [entry] = catalog.plugins;
+  assert.equal(entry.id, "crmne." + manifest.id);
+  assert.equal(entry.source.path, "extensions/orca");
+  const [release] = entry.releases;
+  // A new version needs a new entry: orca plugin release-entry extensions/orca.
+  assert.equal(release.version, manifest.version);
+  assert.equal(release.license, manifest.license);
+  assert.equal(release.execution, manifest.execution);
+  assert.equal(release.minimumOrca, manifest.engines.orca.replace(">=", ""));
+  assert.deepEqual(release.capabilities, manifest.capabilities.map(c => c.kind));
+});
+
