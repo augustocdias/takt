@@ -9,7 +9,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"takt.now/takt/internal/worker"
 )
@@ -98,6 +101,9 @@ func TestRootOwnedSeesTheStoresFiles(t *testing.T) {
 // folder for a joining machine: it is still served. Only a suite running as
 // root can make one, and that is what a module host's folder holds.
 func TestTheModulesStoreLinkIsServed(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the module that links the store's builds into the folder is NixOS's")
+	}
 	if os.Geteuid() != 0 {
 		t.Skip("only root can make the link the module makes")
 	}
@@ -123,6 +129,85 @@ func TestTheModulesStoreLinkIsServed(t *testing.T) {
 	c.serveBinary(rec, req)
 	if rec.Code != 200 || rec.Body.String() != "from the store" {
 		t.Fatalf("the module's link: %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+// The builds folder is the takt group's to write, so a member can replace the
+// link the module made in it. servedFile reads the owner of one entry and
+// resolves another if it does: a link swapped in between must be refused, not
+// followed, or a root-owned file the member named is served as a build.
+func TestServedFileDoesNotFollowALinkSwappedInDuringTheResolve(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the module that links the store's builds into the folder is NixOS's")
+	}
+	if os.Geteuid() != 0 {
+		t.Skip("only root can make the link the module makes")
+	}
+	dir := t.TempDir()
+	store := filepath.Join(t.TempDir(), "takt-linux-amd64")
+	if err := os.WriteFile(store, []byte("from the store"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Root owns both files, so both pass the check that the target is root's:
+	// only the link root made may select what is served.
+	disclosed := filepath.Join(t.TempDir(), "link-key")
+	if err := os.WriteFile(disclosed, []byte("OPENSSH PRIVATE KEY"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	disclosedFI, err := os.Stat(disclosed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two links to put at the entry, so it never holds one of another owner
+	// than it says: root's to the store's build, a member's to the other file.
+	roots := filepath.Join(dir, "root.link")
+	member := filepath.Join(dir, "member.link")
+	if err := os.Symlink(store, roots); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(disclosed, member); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Lchown(member, 65534, -1); err != nil {
+		t.Skipf("no second uid for a group member's link: %v", err)
+	}
+	name := "takt-linux-amd64"
+	entry := filepath.Join(dir, name)
+	stop := make(chan struct{})
+	var rootsPut atomic.Int64
+	var swapping sync.WaitGroup
+	swapping.Add(1)
+	go func() {
+		defer swapping.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			_ = os.Remove(entry)
+			if os.Link(roots, entry) == nil {
+				rootsPut.Add(1)
+			}
+			_ = os.Remove(entry)
+			_ = os.Link(member, entry)
+		}
+	}()
+	served := 0
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+		p, _, err := servedFile(dir, name)
+		if err != nil {
+			continue
+		}
+		served++
+		if fi, err := os.Stat(p); err == nil && os.SameFile(fi, disclosedFI) {
+			t.Fatalf("followed a link a group member swapped in: %s", p)
+		}
+	}
+	close(stop)
+	swapping.Wait()
+	if served == 0 || rootsPut.Load() == 0 {
+		t.Fatalf("the link was never swapped: %d served, %d of root's", served, rootsPut.Load())
 	}
 }
 

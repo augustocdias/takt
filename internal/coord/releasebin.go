@@ -137,7 +137,7 @@ var servedBuilds = []string{
 func dropStaleBuilds() []string {
 	dir := BinDir()
 	stamp := filepath.Join(dir, buildsVersionFile)
-	if b, err := os.ReadFile(stamp); err == nil && strings.TrimSpace(string(b)) == model.BuildVersion {
+	if b, err := readStamp(stamp); err == nil && strings.TrimSpace(string(b)) == model.BuildVersion {
 		return nil
 	}
 	var dropped []string
@@ -164,6 +164,38 @@ func dropStaleBuilds() []string {
 		fmt.Fprintf(os.Stderr, "takt: dropped builds from another version than this coordinator's (%s): %s\n", model.BuildVersion, strings.Join(dropped, ", "))
 	}
 	return dropped
+}
+
+// buildsStampMax is the most the version stamp holds: a version, and a
+// newline, so a larger file there is no stamp.
+const buildsStampMax = 256
+
+// readStamp reads the stamp at path: a regular file, or a link to one, of a
+// few bytes. The folder is the takt group's to write, so a member can put a
+// FIFO or a device there, and reading one waits or never ends. O_NONBLOCK
+// opens one without waiting for a writer, and the mode is checked before a
+// byte is read, so a start is never stopped by one.
+func readStamp(path string) ([]byte, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|stampNoBlock, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	b, err := io.ReadAll(io.LimitReader(f, buildsStampMax+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > buildsStampMax {
+		return nil, fmt.Errorf("%s is larger than %d bytes", path, buildsStampMax)
+	}
+	return b, nil
 }
 
 // writeStamp writes version to the staged stamp at path, never through a link:

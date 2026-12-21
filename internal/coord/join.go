@@ -941,33 +941,44 @@ func openBuild(dir, name string) (*os.File, os.FileInfo, error) {
 // callers that hand the path on instead of serving it. dir is the takt
 // group's to write: a regular file there is a deploy's copy, whoever wrote
 // it; a link must be one root made, to a file root owns, as the module's
-// links into the store are. Nothing else is a build, so a link another group
-// member plants there cannot read a file of the coordinator's.
+// links into the store are, and only where the platform reads a link and its
+// target as one entry (buildfile_other.go serves no link). Nothing else is a
+// build, so a link another group member plants there cannot read a file of
+// the coordinator's.
 // limit: a hardlink is a regular file, so it is served; fs.protected_hardlinks
 // stops a group member making one to a file they cannot write. Revisit if a
 // host turns that off.
 func servedFile(dir, name string) (string, os.FileInfo, error) {
-	p := filepath.Join(dir, name)
-	fi, err := os.Lstat(p)
+	entry := filepath.Join(dir, name)
+	// Read as one entry: the link whose owner is checked is the link that
+	// selects the path, so one swapped in meanwhile is refused, not resolved.
+	fi, target, err := entryAt(dir, name)
 	if err != nil {
 		return "", nil, err
 	}
 	if fi.Mode()&os.ModeSymlink != 0 {
-		link := fi
-		if p, err = filepath.EvalSymlinks(p); err != nil {
+		if !rootOwned(fi) {
+			return "", nil, fmt.Errorf("%s: the link is not one root made into the store", entry)
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(dir, target)
+		}
+		p, err := filepath.EvalSymlinks(target)
+		if err != nil {
 			return "", nil, err
 		}
 		if fi, err = os.Lstat(p); err != nil {
 			return "", nil, err
 		}
-		if !rootOwned(link) || !rootOwned(fi) {
-			return "", nil, fmt.Errorf("%s: the link is not one root made into the store", filepath.Join(dir, name))
+		if !rootOwned(fi) {
+			return "", nil, fmt.Errorf("%s: the link is not one root made into the store", entry)
 		}
+		entry = p
 	}
 	if !fi.Mode().IsRegular() {
 		return "", nil, fmt.Errorf("%s is not a regular file", filepath.Join(dir, name))
 	}
-	return p, fi, nil
+	return entry, fi, nil
 }
 
 // ownBinary is the build a coordinator serves to a machine like itself, for
