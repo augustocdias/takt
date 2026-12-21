@@ -477,3 +477,21 @@ func TestSignedInAgentsWithoutAMeasurementAreListed(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+func TestFleetNeedsOnlyBlockingFixes(t *testing.T) {
+	m := model.MachineStatus{Machine: model.Machine{Online: true, Readiness: []model.ReadyItem{
+		{What: "update to 1.2.3", Detail: "no package", Fix: "install"},
+		{What: "VM", Blocking: true, Percent: 25},
+		{What: "Git", Blocking: true, Fix: "install git"},
+	}}}
+	p := machinePanelFor(m)
+	if !slices.Equal(p.Needs, []string{"Git · install git"}) || len(p.Readiness) != 3 {
+		t.Fatalf("needs %v, readiness %v", p.Needs, p.Readiness)
+	}
+	m.Online = false
+	m.Upgrade = "Upgrading…"
+	p = machinePanelFor(m)
+	if p.Upgrade != m.Upgrade || len(p.Needs)+len(p.Readiness) != 0 {
+		t.Fatalf("during restart: %+v", p)
+	}
+}

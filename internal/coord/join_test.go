@@ -230,3 +230,24 @@ func TestAFreshCoordinatorServesItsOwnBinaryToMachinesLikeIt(t *testing.T) {
 		t.Fatalf("a published build lost to the coordinator's own: %q", rec.Body.String()[:min(20, rec.Body.Len())])
 	}
 }
+
+func TestUpgradeHintRequiresJoinedWorker(t *testing.T) {
+	c := &Coordinator{tokens: &tokenStore{path: filepath.Join(t.TempDir(), "tokens.json")}}
+	tok, _ := c.tokens.mint()
+	req := httptest.NewRequest("POST", "/worker/upgrading", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	rec := httptest.NewRecorder()
+	c.workerUpgrading(rec, req)
+	if rec.Code != 401 {
+		t.Fatalf("unjoined worker got %d", rec.Code)
+	}
+	if _, err := c.tokens.auth(tok, link.Hello{Machine: "box"}); err != nil {
+		t.Fatal(err)
+	}
+	rec = httptest.NewRecorder()
+	c.workerUpgrading(rec, req)
+	deadline, ok := c.upgrading.Load("box")
+	if rec.Code != 204 || !ok || !deadline.(time.Time).After(time.Now()) {
+		t.Fatalf("status %d, deadline %v", rec.Code, deadline)
+	}
+}

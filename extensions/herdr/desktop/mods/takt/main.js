@@ -376,6 +376,23 @@ function drawer(cards, width, t) {
   return body;
 }
 
+// Older hosts send the update reason and command in a single readiness line.
+function machineNotes(host, open) {
+  const notes = [];
+  for (const item of host?.readiness || []) {
+    if (host.needs?.includes(item)) continue;
+    if (item.startsWith("update to ")) {
+      if (host.upgrade) continue;
+      if (!open) {
+        notes.push("Couldn’t " + item.split(" · ")[0]);
+        continue;
+      }
+    }
+    notes.push(item);
+  }
+  return notes;
+}
+
 function lane(panel, machine, jobs, width, t) {
   const block = v_flex().id("lane-"+machine.title).gap(4).flex_none().py(9).border_b(1).border_color(t.border);
   const h = machine.host;
@@ -418,7 +435,8 @@ function lane(panel, machine, jobs, width, t) {
   }, t).text_color(t.muted).tooltip("Machine settings"));
   block.child(header);
   if (panel.menu === machine.title && h) block.child(panel.settings(machine, t));
-  for (const item of h?.readiness || []) block.child(div().text_color(t.amber).text_size(12).child(item));
+  if (h?.upgrade) block.child(label(h.upgrade).text_color(t.muted).text_size(12));
+  for (const item of machineNotes(h, open)) block.child(div().text_color(t.amber).text_size(12).child(item));
   if (open && h) {
     const info = [h.os, h.coordinator && "Coordinator", machine.at && "Asleep since "+new Date(machine.at).toTimeString().slice(0,5),
       h.auto_sleep && "Auto-sleep", h.interactive && "Interactive"].filter(Boolean);
@@ -982,10 +1000,10 @@ export default class Takt extends View {
       }
       content.child(pairs);
     }
-    const needs = hosts.filter(m => m.host?.readiness?.length);
+    const needs = hosts.flatMap(m => (m.host?.needs || []).map(item => m.title + " · " + item));
     if (needs.length) content.child(v_flex().flex_none().p(10).gap(4).mt(8).rounded(8).bg(t.raised)
       .child(label("Needs you").text_color(t.amber).font_semibold())
-      .children(needs.map(m => div().text_size(12).child(m.title + " · " + m.host.readiness[0]))));
+      .children(needs.map(item => div().text_size(12).child(item))));
     if (this.data.git_fix) content.child(div().text_color(t.amber).child(this.data.git_fix));
     if (!this.hideIntro && (hosts.length === 1 || !(queue.length || running.length || this.data.log?.length)) && hosts.length) {
       content.child(v_flex().flex_none().gap(5).p(10).mt(8).rounded(8).bg(t.raised)

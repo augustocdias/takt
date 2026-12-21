@@ -308,12 +308,16 @@ func TestFetcherChecksTheSignedChecksums(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("TAKT_RELEASE_URL", srv.URL)
 
-	f := &Fetcher{Client: srv.Client(), Key: pub}
+	var progress []int
+	f := &Fetcher{Client: srv.Client(), Key: pub, Progress: func(p int) { progress = append(progress, p) }}
 	got, err := f.Build(context.Background(), "0.2.0", "takt-linux-amd64")
 	if err != nil || string(got) != string(body) {
 		t.Fatalf("Build = %q, %v", got, err)
 	}
 
+	if len(progress) == 0 || progress[len(progress)-1] != 100 || slices.Contains(progress[:len(progress)-1], 100) {
+		t.Fatalf("expected one archive download, got %v", progress)
+	}
 	other, _, _ := ed25519.GenerateKey(nil)
 	if _, err := (&Fetcher{Client: srv.Client(), Key: other}).Build(context.Background(), "0.2.0", "takt-linux-amd64"); err == nil {
 		t.Error("took checksums signed with another key")

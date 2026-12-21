@@ -48,6 +48,7 @@ func updateFacts(exe, want string) selfupdate.Facts {
 var (
 	updateMu    sync.Mutex
 	updateNote  *model.ReadyItem
+	upgrade     string
 	updateTried = map[string]time.Time{} // a package manager asked for this version, when
 )
 
@@ -56,6 +57,7 @@ var (
 func noteUpdate(want, detail, fix string) {
 	updateMu.Lock()
 	defer updateMu.Unlock()
+	upgrade = ""
 	if detail == "" {
 		updateNote = nil
 		return
@@ -71,14 +73,23 @@ func noteUpdate(want, detail, fix string) {
 	updateNote = &item
 }
 
-// updateNotes are the readiness notes about updating (probe).
-func updateNotes() []model.ReadyItem {
+func addUpdateStatus(m *model.Machine) {
 	updateMu.Lock()
 	defer updateMu.Unlock()
-	if updateNote == nil {
-		return nil
+	m.Upgrade = upgrade
+	if updateNote != nil {
+		m.Readiness = append(m.Readiness, *updateNote)
 	}
-	return []model.ReadyItem{*updateNote}
+}
+
+func upgradeProgress(percent int) {
+	updateMu.Lock()
+	defer updateMu.Unlock()
+	updateNote = nil
+	upgrade = "Upgrading…"
+	if percent > 0 && percent < 100 {
+		upgrade += fmt.Sprintf(" %d%%", percent)
+	}
 }
 
 // triedLately says whether this worker asked its package manager for want
@@ -95,7 +106,7 @@ func triedLately(want string) bool {
 
 // selfUpdate brings this worker to the coordinator's build, and reports
 // whether it should exit for its service to start the new one.
-func selfUpdate(ctx context.Context, cfg link.WorkerConfig, exe string) bool {
+func selfUpdate(ctx context.Context, cfg link.WorkerConfig, exe string, startup bool) bool {
 	client := &http.Client{Timeout: 2 * time.Minute, Transport: link.PinnedTransport(cfg.Pin)}
 	get := func(path string) (*http.Response, error) {
 		return getFromCoordinator(ctx, client, cfg, path)
@@ -133,10 +144,19 @@ func selfUpdate(ctx context.Context, cfg link.WorkerConfig, exe string) bool {
 		noteUpdate(want, plan.Detail, plan.Fix)
 		return false
 	case selfupdate.Ask:
-		return askRootForPackage(want)
+		if !askRootForPackage(want) {
+			return false
+		}
+		// The service runs the package manager before the next worker links.
+		_, _ = postToCoordinator(cfg, "/worker/upgrading", nil)
+		return true
 	case selfupdate.Query, selfupdate.Install:
 		if triedLately(want) {
 			return false // the note from the last try stands
+		}
+		upgradeProgress(0)
+		if startup {
+			_, _ = postToCoordinator(cfg, "/worker/upgrading", nil)
 		}
 		res := selfupdate.Apply(ctx, f.Owner, model.BuildVersion, want, selfupdate.System{})
 		if !res.OK {
@@ -146,6 +166,9 @@ func selfUpdate(ctx context.Context, cfg link.WorkerConfig, exe string) bool {
 		noteUpdate(want, "", "")
 		fmt.Fprintf(os.Stderr, "takt worker: %s; restarting into it\n", res.Detail)
 		return true
+	}
+	if startup {
+		_, _ = postToCoordinator(cfg, "/worker/upgrading", nil)
 	}
 	return replaceSelf(ctx, get, exe, want, plan.Verified)
 }
@@ -171,6 +194,7 @@ func askRootForPackage(want string) bool {
 // (installUpdate): from its release, checked against the release's signed
 // checksums (verified), or a development build from the coordinator.
 func replaceSelf(ctx context.Context, get func(string) (*http.Response, error), exe, want string, verified bool) bool {
+	upgradeProgress(0)
 	download := func(name, dst string) error {
 		resp, err := get("/bin/" + name)
 		if err != nil {
@@ -180,7 +204,7 @@ func replaceSelf(ctx context.Context, get func(string) (*http.Response, error), 
 		if resp.StatusCode != http.StatusOK || resp.Header.Get("X-Takt-Version") != want {
 			return fmt.Errorf("%s: %s, version %q", name, resp.Status, resp.Header.Get("X-Takt-Version"))
 		}
-		if err := writeBuild(dst, resp.Body); err != nil {
+		if err := writeBuild(dst, selfupdate.WithProgress(resp, upgradeProgress)); err != nil {
 			return err
 		}
 		// The coordinator names its own version; a build it keeps from
@@ -203,7 +227,7 @@ func replaceSelf(ctx context.Context, get func(string) (*http.Response, error), 
 		}
 		// Straight from the release, not through the coordinator's link: the
 		// signature is what vouches for it.
-		fetch := &selfupdate.Fetcher{Client: &http.Client{Timeout: 5 * time.Minute}, Key: key}
+		fetch := &selfupdate.Fetcher{Client: &http.Client{Timeout: 5 * time.Minute}, Key: key, Progress: upgradeProgress}
 		download = func(name, dst string) error {
 			bin, err := fetch.Build(ctx, want, name)
 			if err != nil {
@@ -222,7 +246,9 @@ func replaceSelf(ctx context.Context, get func(string) (*http.Response, error), 
 		}
 	}
 	if err := installUpdate(exe, want, download); err != nil {
-		if !errors.Is(err, errUpdateLater) {
+		if errors.Is(err, errUpdateLater) {
+			noteUpdate(want, "", "")
+		} else {
 			noteUpdate(want, "couldn't replace itself: "+err.Error(), "")
 		}
 		return false

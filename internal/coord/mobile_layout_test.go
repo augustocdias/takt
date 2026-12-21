@@ -67,7 +67,7 @@ func TestDashboardMobileNoHorizontalOverflow(t *testing.T) {
 	windowsOn := true
 	// A GPU machine with telemetry, auto-sleep on and several small jobs.
 	gpuBox := model.Machine{
-		Name: "gpu-box", Hostname: "gpu-box", OS: "linux", Arch: "amd64",
+		Upgrade: "Upgrading… 42%", Name: "gpu-box", Hostname: "gpu-box", OS: "linux", Arch: "amd64",
 		Storage: &model.WorkerStorage{At: time.Now(), FreeBytes: 120 << 30, ReclaimableBytes: 4 << 30, ProtectedBytes: 9 << 30, RegistryBytes: 34 << 30},
 		Cores:   12, CPUUsePct: 90, Load1: 5.4, MemTotalMB: 32768, MemAvailMB: 24000, MemPSI: 0.1, FreeDiskGB: 400, Online: true,
 		Docker: &model.DockerEngine{Platform: "linux/amd64", CPUs: 12, MemMB: 31736, Compose: true},

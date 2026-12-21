@@ -86,6 +86,7 @@ func SocketPath(stateDir string) string {
 type Coordinator struct {
 	capabilityLog     io.Writer
 	membershipMu      sync.Mutex // serialize worker replacement with removal
+	upgrading         sync.Map   // worker name -> deadline for a package install across a restart
 	capabilitiesSends sync.Map   // machine name -> *sync.Mutex: one settings send at a time
 	interactiveSends  sync.Map   // machine name -> *sync.Mutex: one Interactive update at a time
 	shipTurns         sync.Map   // repo ID and machine name -> chan struct{}: one bundle to a machine at a time
@@ -1847,6 +1848,16 @@ func (c *Coordinator) Status() (model.StatusSummary, error) {
 			m.History = h
 		}
 		item := model.MachineStatus{Machine: m}
+		if !m.Online {
+			item.Upgrade = ""
+		}
+		if until, ok := c.upgrading.Load(m.Name); ok {
+			if now.Before(until.(time.Time)) {
+				item.Upgrade = "Upgrading…"
+			} else {
+				c.upgrading.CompareAndDelete(m.Name, until)
+			}
+		}
 		item.State = m.MachineState()
 		item.Runs = m.Capabilities()
 		item.InteractiveOn, item.InteractiveCores, item.InteractiveMemMB = m.InteractiveMode(), sched.InteractiveCores(m), sched.InteractiveMem(m)

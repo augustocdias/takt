@@ -4,7 +4,7 @@
 // with Orca's surfaces, text and borders. Change both together.
 import {
   accountName, profileName, allocationCaption, clock, filterLog, jobColumns, jobFields, jobInfo, liveState, logSummary,
-  machineName, memory, pairCode, priorityColor, providerIcon, providers, queueLabel, reasonWidth, shares, sparkSize, statSpace,
+  machineName, machineNotes, memory, pairCode, priorityColor, providerIcon, providers, queueLabel, reasonWidth, shares, sparkSize, statSpace,
   summaryStats, thousands, tints, views
 } from './logic.ts'
 
@@ -592,7 +592,8 @@ function lane(machine: any, jobs: any[], width: number) {
   if (host) header.append(button('settings-' + machine.title, '•••', () => { openMenu(machine); render() }, 'muted', { title: 'Machine settings' }))
   block.append(header)
   if (p.menu === machine.title && host) block.append(settings(machine))
-  for (const item of host?.readiness || []) block.append(h('div', { class: 'amber small' }, item))
+  if (host?.upgrade) block.append(label(host.upgrade, 'muted small'))
+  for (const item of machineNotes(host, open)) block.append(h('div', { class: 'amber small' }, item))
   if (open && host) {
     const info = [host.os, host.coordinator && 'Coordinator', machine.at && 'Asleep since ' + clock(machine.at, 5),
       host.auto_sleep && 'Auto-sleep', host.interactive && 'Interactive'].filter(Boolean)
@@ -678,9 +679,9 @@ function fleet(content: HTMLElement) {
     }
     content.append(pairs)
   }
-  const needs = hosts.filter((m: any) => m.host?.readiness?.length)
+  const needs = hosts.flatMap((m: any) => (m.host?.needs || []).map((item: string) => m.title + ' · ' + item))
   if (needs.length) content.append(h('div', { class: 'card gap4' }, label('Needs you', 'amber semibold'),
-    needs.map((m: any) => h('div', { class: 'small' }, m.title + ' · ' + m.host.readiness[0]))))
+    needs.map((item: string) => h('div', { class: 'small' }, item))))
   if (p.data.git_fix) content.append(h('div', { class: 'amber' }, p.data.git_fix))
   if (!p.hideIntro && (hosts.length === 1 || !(queue.length || running.length || p.data.log?.length)) && hosts.length) {
     content.append(h('div', { class: 'card gap5' },

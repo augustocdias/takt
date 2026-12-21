@@ -841,6 +841,7 @@ func (c *Coordinator) ServeLink(ctx context.Context, addr string) error {
 	})
 	mux.HandleFunc("GET /bin/{file}", c.serveBinary)
 	mux.HandleFunc("GET /bin/canary/{file}", c.serveCanaryBinary)
+	mux.HandleFunc("POST /worker/upgrading", c.workerUpgrading)
 	mux.HandleFunc("POST /worker/bye", c.workerBye)
 	mux.HandleFunc("POST /worker/credential", c.workerCredential) // it stored the credential it was handed
 	mux.HandleFunc("POST /worker/leave", c.workerLeave)           // takt uninstall on a worker: forget it now
@@ -1009,6 +1010,18 @@ func (c *Coordinator) workerCredential(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// A service update can run while the worker is disconnected. This
+// display hint expires even if the worker never comes back.
+func (c *Coordinator) workerUpgrading(w http.ResponseWriter, r *http.Request) {
+	name := c.tokens.machineFor(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	if name == "" {
+		http.Error(w, "unknown machine", http.StatusUnauthorized)
+		return
+	}
+	c.upgrading.Store(name, time.Now().Add(5*time.Minute))
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // workerBye records that a worker's system is shutting down.
 func (c *Coordinator) workerBye(w http.ResponseWriter, r *http.Request) {
 	name := c.tokens.machineFor(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
@@ -1052,6 +1065,7 @@ func (c *Coordinator) workerLeave(w http.ResponseWriter, r *http.Request) {
 
 // linkConnected registers a worker that dialed in and probes it at once.
 func (c *Coordinator) linkConnected(name string, hello link.Hello) {
+	c.upgrading.Delete(name)
 	// Authorization can finish just before a retirement revokes this link.
 	c.membershipMu.Lock()
 	c.tokens.mu.Lock()

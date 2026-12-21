@@ -45,6 +45,8 @@ type machinePanel struct {
 	Submit      bool               `json:"submit"`
 	SleepBlock  string             `json:"sleep_block,omitempty"`
 	CanWake     bool               `json:"can_wake,omitempty"`
+	Upgrade     string             `json:"upgrade,omitempty"`
+	Needs       []string           `json:"needs,omitempty"`
 	Readiness   []string           `json:"readiness,omitempty"`
 	Metrics     []detailCard       `json:"metrics,omitempty"`
 	Runs        []model.Capability `json:"runs,omitempty"`
@@ -56,7 +58,7 @@ type machinePanel struct {
 func machinePanelFor(m model.MachineStatus) *machinePanel {
 	off := !m.Online && !m.ShutDownAt.IsZero() && m.Power != nil && m.Power.Wakeable && m.Power.MAC != ""
 	p := &machinePanel{
-		Online: m.Online, Coordinator: m.Coordinator, Paused: m.Paused() || m.Draining(), Overflow: m.CommandPower,
+		Upgrade: clean(m.Upgrade), Online: m.Online, Coordinator: m.Coordinator, Paused: m.Paused() || m.Draining(), Overflow: m.CommandPower,
 		Interactive: m.InteractiveOn, AutoSleep: m.AutoSleep, Submit: !m.SubmitOff,
 		SleepBlock: clean(m.SleepWhyNot), CanWake: !m.Coordinator && !m.Online &&
 			(m.CommandPower || m.MachineState() == model.StateAsleep || off) && !m.LidClosed && !m.WontWake(),
@@ -97,7 +99,11 @@ func machinePanelFor(m model.MachineStatus) *machinePanel {
 		return p
 	}
 	for _, item := range m.Readiness {
-		p.Readiness = append(p.Readiness, join(item.What, item.Detail, item.Fix))
+		line := join(item.What, item.Detail, item.Fix)
+		if item.Blocking && item.Fix != "" {
+			p.Needs = append(p.Needs, line)
+		}
+		p.Readiness = append(p.Readiness, line)
 	}
 	cpu := detailCard{Title: "CPU", Hint: fmt.Sprintf("%d cores · %.1f%% used", m.Cores, m.CPUUsePct)}
 	mem := detailCard{Title: "Memory", Hint: fmt.Sprintf("%.1fG available / %.1fG", float64(m.MemAvailMB)/1024, float64(m.MemTotalMB)/1024)}

@@ -258,3 +258,20 @@ export function allowedTab(argv: unknown): argv is string[] {
     (providers.includes(a[5]) || a[5] === 'agent')
   )
 }
+
+// Older hosts send the update reason and command in a single readiness line.
+export function machineNotes(host: any, open: boolean) {
+  const notes = []
+  for (const item of host?.readiness || []) {
+    if (host.needs?.includes(item)) continue
+    if (item.startsWith("update to ")) {
+      if (host.upgrade) continue
+      if (!open) {
+        notes.push("Couldn’t " + item.split(" · ")[0])
+        continue
+      }
+    }
+    notes.push(item)
+  }
+  return notes
+}

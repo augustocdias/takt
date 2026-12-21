@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"takt.now/takt/internal/model"
 )
 
 // A coordinator that names its own version but serves a build of another
@@ -43,5 +45,27 @@ func TestAServedBuildOfAnotherVersionIsRefused(t *testing.T) {
 	}
 	if got := buildVersion(exe); got != "1.2.3" {
 		t.Fatalf("now runs %q", got)
+	}
+}
+
+func TestUpgradeReplacesFailureUntilFinished(t *testing.T) {
+	defer noteUpdate("", "", "")
+	noteUpdate("1.2.3", "no package", "install")
+	for _, tc := range []struct {
+		pct  int
+		want string
+	}{{0, "Upgrading…"}, {42, "Upgrading… 42%"}, {100, "Upgrading…"}} {
+		upgradeProgress(tc.pct)
+		var m model.Machine
+		addUpdateStatus(&m)
+		if m.Upgrade != tc.want || len(m.Readiness) != 0 {
+			t.Fatalf("got %q, %v", m.Upgrade, m.Readiness)
+		}
+	}
+	noteUpdate("1.2.3", "failed", "retry")
+	var m model.Machine
+	addUpdateStatus(&m)
+	if m.Upgrade != "" || len(m.Readiness) != 1 {
+		t.Fatalf("got %q, %v", m.Upgrade, m.Readiness)
 	}
 }

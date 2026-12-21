@@ -93,10 +93,11 @@ func ArchiveFor(build, version string) (archive, member string, err error) {
 
 // Fetcher downloads a release's files.
 type Fetcher struct {
-	Client *http.Client
-	Key    ed25519.PublicKey
-	sums   map[string][]byte // checksums.txt by version, once verified
-	files  map[string][]byte // archives by URL, once checked
+	Progress func(int) // archive download percentage, when the server gives its size
+	Client   *http.Client
+	Key      ed25519.PublicKey
+	sums     map[string][]byte // checksums.txt by version, once verified
+	files    map[string][]byte // archives by URL, once checked
 }
 
 // Build is build from release version, checked against the release's
@@ -127,7 +128,7 @@ func (f *Fetcher) Build(ctx context.Context, version, build string) ([]byte, err
 	url := base + "/" + archive
 	data, ok := f.files[url]
 	if !ok {
-		if data, err = f.get(ctx, url, 300<<20); err != nil {
+		if data, err = get(ctx, f.Client, url, 300<<20, f.Progress); err != nil {
 			return nil, err
 		}
 		if err := CheckSum(sums, archive, data); err != nil {
@@ -148,6 +149,10 @@ func (f *Fetcher) get(ctx context.Context, url string, limit int64) ([]byte, err
 
 // Get downloads url, up to limit bytes.
 func Get(ctx context.Context, client *http.Client, url string, limit int64) ([]byte, error) {
+	return get(ctx, client, url, limit, nil)
+}
+
+func get(ctx context.Context, client *http.Client, url string, limit int64, progress func(int)) ([]byte, error) {
 	if client == nil {
 		client = http.DefaultClient
 	}
@@ -163,7 +168,33 @@ func Get(ctx context.Context, client *http.Client, url string, limit int64) ([]b
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s: %s", url, resp.Status)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, limit))
+	return io.ReadAll(io.LimitReader(WithProgress(resp, progress), limit))
+}
+
+// WithProgress reports bytes received as a percentage of the response size.
+// Chunked downloads stay indeterminate.
+func WithProgress(resp *http.Response, progress func(int)) io.Reader {
+	if progress == nil || resp.ContentLength <= 0 {
+		return resp.Body
+	}
+	return &progressReader{Reader: resp.Body, size: resp.ContentLength, report: progress}
+}
+
+type progressReader struct {
+	io.Reader
+	read, size int64
+	last       int
+	report     func(int)
+}
+
+func (r *progressReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	r.read += int64(n)
+	if pct := int(100 * r.read / r.size); pct > r.last {
+		r.last = pct
+		r.report(pct)
+	}
+	return n, err
 }
 
 // CheckSum checks data, the release's file name, against its line in sums.

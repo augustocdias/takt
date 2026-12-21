@@ -158,6 +158,7 @@ type Machine struct {
 	// MaxWakeTries Takt stops sending it wake packets (see WontWake) until
 	// it connects again by itself.
 	WakeFailures int         `json:"wake_failures,omitempty"`
+	Upgrade      string      `json:"upgrade,omitempty"`       // current worker upgrade, including measured download progress
 	Readiness    []ReadyItem `json:"readiness,omitempty"`     // what it still needs before it takes some or all jobs
 	EphemeralJob string      `json:"ephemeral_job,omitempty"` // a Windows job's VM: it runs that job only, and goes with it
 	State        string      `json:"state,omitempty"`         // filled in for status: see MachineState

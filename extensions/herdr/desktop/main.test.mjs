@@ -462,3 +462,22 @@ test("start pins one profile and opens instructions on the active host", async (
     ["tab.new","s1","takt","accounts","edit-instructions"]
   ]);
 });
+
+test("the dashboard keeps update progress separate from setup fixes", async () => {
+  const html = await readFile(new URL("../../../internal/coord/dashboard.html", import.meta.url), "utf8");
+  const code = html.slice(html.indexOf("function upgradeStatus("), html.indexOf("// Wake an asleep machine"));
+  const updateOpen = new Set();
+  const web = runInNewContext(code + "\n({upgradeStatus, otherNotes})", {updateOpen, esc: String});
+  const machine = {name:"atlas", online:true, readiness:[
+    {what:"update to 1.2.3", detail:"unavailable", fix:"install"},
+    {what:"Git", fix:"install git"}
+  ]};
+  assert.equal(web.otherNotes(machine).length, 1);
+  assert.match(web.upgradeStatus(machine), /Couldn’t update to 1.2.3/);
+  assert.doesNotMatch(web.upgradeStatus(machine), /unavailable/);
+  updateOpen.add(machine.name);
+  assert.match(web.upgradeStatus(machine), /unavailable.*install/);
+  machine.upgrade = "Upgrading… 42%";
+  assert.match(web.upgradeStatus(machine), /Upgrading… 42%/);
+  assert.doesNotMatch(web.upgradeStatus(machine), /install/);
+});

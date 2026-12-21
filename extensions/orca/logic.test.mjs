@@ -8,7 +8,7 @@ import { createContext, SourceTextModule, SyntheticModule } from "node:vm";
 import * as orca from "./src/logic.ts";
 import { takt } from "./src/worker.ts";
 
-const names = ["priorityColor", "shares", "logSummary", "summaryStats", "statSpace", "jobColumns", "queueLabel", "jobInfo", "jobFields", "memory", "reasonWidth", "thousands"];
+const names = ["machineNotes", "priorityColor", "shares", "logSummary", "summaryStats", "statSpace", "jobColumns", "queueLabel", "jobInfo", "jobFields", "memory", "reasonWidth", "thousands"];
 const source = await readFile(new URL("../herdr/desktop/mods/takt/main.js", import.meta.url), "utf8");
 const context = createContext();
 const mod = new SourceTextModule(source + "\nexport { " + names.join(", ") + ", liveState };", { context });
@@ -144,3 +144,15 @@ test("the catalog entry Orca's directory reads describes this plugin", async () 
   assert.deepEqual(release.capabilities, manifest.capabilities.map(c => c.kind));
 });
 
+
+test("updates stay under the machine and blocking fixes appear only once", () => {
+  const update = "update to 0.4.0 · unavailable · install";
+  const setup = "Git · install git";
+  for (const panel of [herdr, orca]) {
+    const host = {readiness: [update, setup, "Other"], needs: [setup]};
+    same(panel.machineNotes(host, false), ["Couldn’t update to 0.4.0", "Other"]);
+    same(panel.machineNotes(host, true), [update, "Other"]);
+    same(panel.machineNotes({...host, upgrade: "Upgrading… 42%"}, true), ["Other"]);
+    same(panel.machineNotes({readiness:[update]}, false), ["Couldn’t update to 0.4.0"]);
+  }
+});

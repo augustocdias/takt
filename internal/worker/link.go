@@ -433,7 +433,7 @@ func runServe() int {
 		case <-ctx.Done():
 		}
 	}()
-	if selfUpdate(ctx, cfg, exe) {
+	if selfUpdate(ctx, cfg, exe, true) {
 		return 0 // the service starts the new build
 	}
 	serveOS(exe, ctx.Done())
@@ -468,7 +468,7 @@ func runServe() int {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				if selfUpdate(ctx, cfg, exe) {
+				if selfUpdate(ctx, cfg, exe, false) {
 					stop()
 					os.Exit(0)
 				}

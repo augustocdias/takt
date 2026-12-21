@@ -1298,6 +1298,17 @@ const fmtHHMMSS = (iso) => {
   if (isNaN(d.getTime()) || d.getFullYear() < 2000) return '';
   return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0') + ':' + String(d.getSeconds()).padStart(2,'0');
 };
+function upgradeStatus(m) {
+  if (m.upgrade) return `<div class="ri-detail" style="color:var(--muted)">${esc(m.upgrade)}</div>`;
+  if (!m.online) return '';
+  const issue = (m.readiness || []).find(r => r.what.startsWith('update to '));
+  if (!issue) return '';
+  const open = updateOpen.has(m.name);
+  return `<button type="button" class="warn-tag" data-update="${esc(m.name)}" aria-expanded="${open}">Couldn’t ${esc(issue.what)} ${open ? '▴' : '▾'}</button>${open ? renderReadyItem({...issue, what: '', info: true}) : ''}`;
+}
+function otherNotes(m) {
+  return (m.readiness || []).filter(r => !r.what.startsWith('update to '));
+}
 // renderReadyItem shows something a machine still needs: a download with
 // its progress, or a setup step with the command that does it.
 function renderReadyItem(r) {
@@ -2920,8 +2931,8 @@ function renderCompact(running, machines, nowMs) {
       stateTag = `<span class="warn-tag" data-fix="${esc(m.name)}" role="button" tabindex="0" aria-expanded="${fixOpen.has(m.name)}" title="${esc(tip)}">${esc(st)}${prog ? ' ' + Math.round(prog.percent) + '%' : ''}</span>`;
     }
     const count = rows.length ? `<strong>${rows.length}</strong> ${rows.length === 1 ? 'job' : 'jobs'}` : (st === 'jobs off' || st === 'draining' ? 'No jobs' : 'Idle');
-    const fixes = fixOpen.has(m.name) && (m.readiness || []).length ? `<div class="ready-list">${m.readiness.map(renderReadyItem).join('')}</div>` : '';
-    const card = (fixes || '') + powerCardHTML(m);
+    const fixes = fixOpen.has(m.name) && otherNotes(m).length ? `<div class="ready-list">${otherNotes(m).map(renderReadyItem).join('')}</div>` : '';
+    const card = upgradeStatus(m) + fixes + powerCardHTML(m);
     const menu = menuHTML(m);
     const usedTag = outOfUseTag(m) + vmDiskTag(m);
     return `<div class="c-mrow" data-machine="${esc(m.name)}" data-group="${machineGroup(m)}" tabindex="0" aria-label="${esc(machineLabel(m))}: Alt+Up or Alt+Down moves it">
@@ -2946,7 +2957,7 @@ function renderCompact(running, machines, nowMs) {
     if (asleep) {
       return `<span class="c-away-item" ${attrs}><span class="dot asleep"></span>${name} asleep${m.lid_closed ? ' (lid closed)' : ''} ${outOfUseTag(m)}${machineCtls(m)}</span>`;
     }
-    return `<span class="c-away-item" ${attrs}><span class="dot ${dotClass}"></span>${name} ${esc(offLabel)}${outOfUseTag(m)}${machineCtls(m)}</span>`;
+    return `<span class="c-away-item" ${attrs}><span class="dot ${dotClass}"></span>${name} ${esc(m.upgrade || offLabel)}${outOfUseTag(m)}${machineCtls(m)}</span>`;
   }).join('');
 
   // The menu of an asleep machine opens under the line of away machines.
@@ -3342,14 +3353,16 @@ function renderNeedsYou(st, machines) {
 // fix; the compact view opens the rows' fixes under them. The view scrolls
 // to the first, and each flashes for a moment.
 const fixOpen = new Set();
+const updateOpen = new Set();
 document.addEventListener('click', (e) => {
-  const a = e.target.closest && e.target.closest('[data-goto], .warn-tag[data-fix]');
+  const a = e.target.closest && e.target.closest('[data-goto], .warn-tag[data-fix], .warn-tag[data-update]');
   if (!a) return;
   e.preventDefault();
-  if (a.dataset.fix) {
-    const name = a.dataset.fix;
-    if (fixOpen.has(name)) fixOpen.delete(name);
-    else fixOpen.add(name);
+  if (a.dataset.fix || a.dataset.update) {
+    const name = a.dataset.update || a.dataset.fix;
+    const opened = a.dataset.update ? updateOpen : fixOpen;
+    if (opened.has(name)) opened.delete(name);
+    else opened.add(name);
     if (lastStatus) render(lastStatus);
     return;
   }
@@ -3506,7 +3519,7 @@ function render(st) {
       readyEl.className = 'ready-list';
       laneEl.querySelector('.lane-head').after(readyEl);
     }
-    setHTML(readyEl, m.online ? vmDiskTag(m) + (m.readiness || []).map(renderReadyItem).join('') : '');
+    setHTML(readyEl, upgradeStatus(m) + (m.online ? vmDiskTag(m) + otherNotes(m).map(renderReadyItem).join('') : ''));
     // Rewritten only when it changes, so a selection in it (a fix being
     // copied by hand) survives the redraws.
     const powerEl = laneEl.querySelector('.power-slot');
