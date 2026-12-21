@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"takt.now/takt/internal/model"
@@ -158,10 +159,65 @@ func TestCoordinatorDropsBuildsOfAnotherVersion(t *testing.T) {
 	}
 }
 
+// The folder is the takt group's to write, so a member can plant a link at the
+// staged stamp's name after a start removed the one there. The write must
+// refuse it, or the coordinator writes a file as its own account.
+func TestCoordinatorDoesNotWriteThroughALinkPlantedAtTheStamp(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a symlink, which Windows refuses without Developer Mode")
+	}
+	t.Setenv("HOME", t.TempDir())
+	old := model.BuildVersion
+	model.BuildVersion = "1.2.3"
+	t.Cleanup(func() { model.BuildVersion = old })
+	dir := BinDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	secret := filepath.Join(t.TempDir(), "link-key")
+	if err := os.WriteFile(secret, []byte("OPENSSH PRIVATE KEY"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stamp := filepath.Join(dir, buildsVersionFile)
+	// Planted as fast as the start clears it, so some run finds the link
+	// where it means to write: the window between the remove and the open.
+	stop := make(chan struct{})
+	var planted sync.WaitGroup
+	planted.Add(1)
+	go func() {
+		defer planted.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			_ = os.Remove(stamp + ".tmp")
+			_ = os.Symlink(secret, stamp+".tmp")
+		}
+	}()
+	for i := 0; i < 20000; i++ {
+		// Another version's stamp, so every run writes one.
+		_ = os.Remove(stamp)
+		dropStaleBuilds()
+	}
+	close(stop)
+	planted.Wait()
+
+	if b, _ := os.ReadFile(secret); string(b) != "OPENSSH PRIVATE KEY" {
+		t.Fatalf("wrote through a planted VERSION.tmp: %q", b)
+	}
+}
+
 // The Nix module links VERSION and the builds into the read-only store, so
 // the stamp is replaced, not written through: a write through the link
 // fails and every start after would drop the builds again.
 func TestCoordinatorReplacesAStampLinkedIntoTheStore(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		// The test is about a link into the store, which os.Symlink refuses
+		// without Developer Mode.
+		t.Skip("needs a symlink, which Windows refuses without Developer Mode")
+	}
 	t.Setenv("HOME", t.TempDir())
 	old := model.BuildVersion
 	model.BuildVersion = "1.2.3"

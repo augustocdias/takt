@@ -139,7 +139,7 @@ func TestAPlantedLinkIsNoWindowsVMBuild(t *testing.T) {
 	}
 	build := filepath.Join(BinDir(), worker.WindowsBinary)
 	plantedLink(t, secret, build)
-	if p, ok := windowsVMBinary(false); ok {
+	if p, err := windowsVMBinary(false); err == nil {
 		t.Fatalf("a planted link is a Windows build: %q", p)
 	}
 	// A deployee's copy is.
@@ -149,7 +149,7 @@ func TestAPlantedLinkIsNoWindowsVMBuild(t *testing.T) {
 	if err := os.WriteFile(build, []byte("exe"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if p, ok := windowsVMBinary(false); !ok || p != build {
-		t.Fatalf("a published Windows build: %q %v", p, ok)
+	if p, err := windowsVMBinary(false); err != nil || p != build {
+		t.Fatalf("a published Windows build: %q %v", p, err)
 	}
 }

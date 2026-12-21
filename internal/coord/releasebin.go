@@ -151,8 +151,12 @@ func dropStaleBuilds() []string {
 		// builds folder links VERSION into the read-only store. The name is
 		// the coordinator's own, so a running deploy's VERSION.new is untouched.
 		staged := stamp + ".tmp"
-		_ = os.Remove(staged)
-		if err := os.WriteFile(staged, []byte(model.BuildVersion+"\n"), 0o664); err == nil {
+		if err := writeStamp(staged, model.BuildVersion); err != nil {
+			// The next start finds no stamp of its own and drops these
+			// builds again, so say why rather than let the folder empty on
+			// every start.
+			fmt.Fprintf(os.Stderr, "takt: writing %s: %v (the next start drops these builds again)\n", stamp, err)
+		} else {
 			_ = os.Rename(staged, stamp)
 		}
 	}
@@ -160,4 +164,24 @@ func dropStaleBuilds() []string {
 		fmt.Fprintf(os.Stderr, "takt: dropped builds from another version than this coordinator's (%s): %s\n", model.BuildVersion, strings.Join(dropped, ", "))
 	}
 	return dropped
+}
+
+// writeStamp writes version to the staged stamp at path, never through a link:
+// the folder is the takt group's to write, so a member can plant one at the
+// name between the remove and the open. O_EXCL refuses a name that exists,
+// link or file, and Windows has no O_NOFOLLOW, which it makes unnecessary.
+func writeStamp(path, version string) error {
+	_ = os.Remove(path)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o664)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write([]byte(version + "\n"))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(path)
+	}
+	return err
 }

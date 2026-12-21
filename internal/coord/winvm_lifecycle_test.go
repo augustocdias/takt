@@ -293,3 +293,88 @@ func TestVMJobsShowUnderTheirHost(t *testing.T) {
 		}
 	}
 }
+
+// A canary job runs the staged build or not at all: with no staged Windows
+// build to hand its VM, it ends instead of going to the host's SSH runner,
+// which runs the live Windows image.
+func TestCanaryJobWithNoWindowsVMBuildDoesNotFallBack(t *testing.T) {
+	setHome(t, t.TempDir()) // no builds folder: nothing staged for a VM
+	dir := t.TempDir()
+	c, err := New(Config{StateDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	on := true
+	host := model.Machine{Name: "workstation", Coordinator: true, Online: true, OS: "linux", WindowsVMs: &on}
+	if err := c.store.UpsertMachine(host); err != nil {
+		t.Fatal(err)
+	}
+	logFile, err := os.Create(filepath.Join(dir, "run.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logFile.Close()
+	canary := winJob("20261201-010502-fc078545", 0, "workstation")
+	canary.Canary = "1.2.3+abcdef0"
+	canary.LogPath = filepath.Join(dir, "canary.log")
+	if err := c.store.SaveJob(canary); err != nil {
+		t.Fatal(err)
+	}
+	if !c.runWindowsVMJob(context.Background(), canary, host, worker.ExecRequest{}, 1024, logFile) {
+		t.Fatal("the canary job fell back to the host's SSH runner")
+	}
+	got, _, _ := c.store.GetJob(canary.ID)
+	if got.State == model.StateRunning || !strings.Contains(got.Reason, "canary") {
+		t.Fatalf("job after its missing staged build: %s %q", got.State, got.Reason)
+	}
+	// A job that isn't a canary still goes to the host's runner.
+	plain := winJob("20261201-010502-00000002", 0, "workstation")
+	plain.LogPath = filepath.Join(dir, "plain.log")
+	if err := c.store.SaveJob(plain); err != nil {
+		t.Fatal(err)
+	}
+	if c.runWindowsVMJob(context.Background(), plain, host, worker.ExecRequest{}, 1024, logFile) {
+		t.Fatal("a job that isn't a canary no longer falls back to the host's SSH runner")
+	}
+}
+
+// However a canary job's Windows VM fails to start, the job ends: the host's
+// SSH runner has only the live Windows image to run it with.
+func TestACanaryJobEndsWheneverItsWindowsVMCannotStart(t *testing.T) {
+	setHome(t, t.TempDir())
+	dir := t.TempDir()
+	c, err := New(Config{StateDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	on := true
+	host := model.Machine{Name: "workstation", Coordinator: true, Online: true, OS: "linux", WindowsVMs: &on}
+	if err := c.store.UpsertMachine(host); err != nil {
+		t.Fatal(err)
+	}
+	reasons := []string{"no Windows VM build: x", "no token for its VM: x", "the host's worker has no ephemeral VMs (it is older than this coordinator)"}
+	for i, why := range reasons {
+		j := winJob(fmt.Sprintf("20261201-010600-%08d", i), 0, "workstation")
+		j.Canary = "1.2.3+abcdef0"
+		j.LogPath = filepath.Join(dir, "canary.log")
+		if err := c.store.SaveJob(j); err != nil {
+			t.Fatal(err)
+		}
+		if !c.hostRunnerInstead(j, host, why) {
+			t.Fatalf("%s: the canary job went to the host's runner", why)
+		}
+		got, _, _ := c.store.GetJob(j.ID)
+		if got.State == model.StateRunning || !strings.Contains(got.Reason, why) {
+			t.Fatalf("%s: job after it: %s %q", why, got.State, got.Reason)
+		}
+	}
+	plain := winJob("20261201-010600-00000009", 0, "workstation")
+	if err := c.store.SaveJob(plain); err != nil {
+		t.Fatal(err)
+	}
+	if c.hostRunnerInstead(plain, host, "no Windows VM build: x") {
+		t.Fatal("a job that isn't a canary no longer goes to the host's runner")
+	}
+}
