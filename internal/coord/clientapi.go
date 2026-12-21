@@ -7,7 +7,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"takt.now/takt/internal/gitship"
@@ -120,7 +123,9 @@ func (c *Coordinator) repoBundle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer os.Remove(f.Name())
-	_, err = io.Copy(f, http.MaxBytesReader(w, r.Body, MaxBundleBytes))
+	up := c.uploading(r)
+	defer c.uploaded(up)
+	_, err = io.Copy(f, countingReader{http.MaxBytesReader(w, r.Body, MaxBundleBytes), &up.bytes})
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -133,6 +138,76 @@ func (c *Coordinator) repoBundle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]string{"status": "ok"}, nil)
+}
+
+// upload is a bundle on its way in for a job that is not submitted yet.
+type upload struct {
+	model.Upload
+	bytes atomic.Int64
+}
+
+type countingReader struct {
+	io.Reader
+	n *atomic.Int64
+}
+
+func (r countingReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	r.n.Add(int64(n))
+	return n, err
+}
+
+// uploading notes a bundle request that says which job it is for, for as
+// long as the request lasts: nothing to expire when a submitter vanishes.
+// An older submitter names no job, and its upload stays out of the queue.
+func (c *Coordinator) uploading(r *http.Request) *upload {
+	q := r.URL.Query()
+	up := &upload{}
+	if q.Get("name") == "" {
+		return up
+	}
+	clip := func(v string) string {
+		if len(v) > 200 {
+			v = v[:200]
+		}
+		return v
+	}
+	prio, _ := strconv.Atoi(q.Get("priority"))
+	total, _ := strconv.ParseInt(q.Get("estimate"), 10, 64)
+	submitter, _ := r.Context().Value(clientMachineKey{}).(string)
+	up.Upload = model.Upload{
+		Name: clip(q.Get("name")), Project: clip(q.Get("project")), RequestedBy: clip(q.Get("by")), Submitter: submitter,
+		Priority:  model.Priority(min(max(prio, int(model.PriorityIdle)), int(model.PriorityShip))),
+		StartedAt: time.Now(), TotalBytes: max(0, total),
+	}
+	c.uploadsMu.Lock()
+	if c.uploads == nil {
+		c.uploads = map[*upload]bool{}
+	}
+	c.uploads[up] = true
+	c.uploadsMu.Unlock()
+	return up
+}
+
+func (c *Coordinator) uploaded(up *upload) {
+	c.uploadsMu.Lock()
+	delete(c.uploads, up)
+	c.uploadsMu.Unlock()
+}
+
+// Uploads lists the snapshots arriving now, oldest first.
+func (c *Coordinator) Uploads() []model.Upload {
+	c.uploadsMu.Lock()
+	defer c.uploadsMu.Unlock()
+	var out []model.Upload
+	for up := range c.uploads {
+		u := up.Upload
+		u.Bytes = up.bytes.Load()
+		u.WaitShort, u.WaitReason = u.Progress(), model.UploadReason(u)
+		out = append(out, u)
+	}
+	slices.SortFunc(out, func(a, b model.Upload) int { return a.StartedAt.Compare(b.StartedAt) })
+	return out
 }
 
 // repoSetRef names a commit the coordinator already has (a base branch it

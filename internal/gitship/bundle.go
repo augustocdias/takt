@@ -66,6 +66,19 @@ func BundleSnapshot(repoRoot, ref, sha string, haves []string, w io.Writer) (emp
 	return false, WriteBundle(repoRoot, ref, sha, known, w)
 }
 
+// BundleEstimate is about how many bytes a bundle of sha that leaves out
+// known will be: what those objects take on disk here. A bundle packs them
+// again, so it usually comes out somewhat smaller. 0 means no estimate (a
+// git older than 2.31).
+func BundleEstimate(repoRoot, sha string, known []string) int64 {
+	out, err := outputGitEnv(repoRoot, OwnEnv(), append([]string{"rev-list", "--objects", "--disk-usage", sha}, negate(known)...)...)
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	return max(0, n)
+}
+
 // BundleBase is what a bundle of commit sha leaves out: the haves that
 // exist in repoRoot too. empty says the coordinator has every object of sha
 // already, so it needs no bundle, only the ref.

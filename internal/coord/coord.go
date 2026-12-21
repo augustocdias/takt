@@ -110,6 +110,8 @@ type Coordinator struct {
 	powerBusy           map[string]bool
 	sleepFn             func(name string) error // tests replace Sleep and Wake in the power tick
 	wakeFn              func(ctx context.Context, name string) (time.Duration, error)
+	uploadsMu           sync.Mutex
+	uploads             map[*upload]bool // snapshots arriving now
 	mu                  sync.Mutex
 	held                map[string]string               // job -> why it waits for a machine being woken, from the last tick
 	wakeSince           map[string]time.Time            // when Takt began waking an asleep machine for work
@@ -1914,6 +1916,7 @@ func (c *Coordinator) Status() (model.StatusSummary, error) {
 		Order:              order,
 		Running:            running,
 		Queued:             queued,
+		Uploads:            c.Uploads(),
 		Recent:             recent,
 		MedianSubmitSec:    p50,
 		P90SubmitSec:       p90,

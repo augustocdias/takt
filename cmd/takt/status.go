@@ -259,8 +259,18 @@ func writeQueue(w io.Writer, st model.StatusSummary, caller model.Caller, verbos
 	if st.Draining {
 		draining = " (draining: no new job starts until Takt restarts)"
 	}
-	fmt.Fprintf(w, "\nQueue: %d running, %d waiting%s\n", len(st.Running), len(st.Queued), draining)
+	fmt.Fprintf(w, "\nQueue: %d running, %d waiting%s\n", len(st.Running), len(st.Queued)+len(st.Uploads), draining)
 	var t table
+	// A job whose files are still arriving has no ID yet, whoever sent it.
+	for _, u := range st.Uploads {
+		row := []string{u.Priority.String(), clip(u.Name, 32), u.Project}
+		if verbose {
+			row = append([]string{"(uploading)"}, append(row, "")...)
+			t.add(append(row, model.UploadReason(u))...)
+			continue
+		}
+		t.add(append(row, u.Progress())...)
+	}
 	for i, q := range others {
 		if !verbose && i == statusQueueShown {
 			break

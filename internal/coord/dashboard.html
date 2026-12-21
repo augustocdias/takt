@@ -2637,7 +2637,7 @@ function jobDetails(j, m) {
   add('Project', proj || j.work_dir ? esc(proj || 'none') + (j.work_dir ? ` <span class="jd-dim">${esc(j.work_dir)}</span>` : '') : '');
   const feats = (needs.features || []).filter(f => !f.startsWith('on:'));
   if (j.here) feats.unshift('here');
-  add('Features', esc(feats.length ? feats.join(', ') : 'none'));
+  if (!j.uploading) add('Features', esc(feats.length ? feats.join(', ') : 'none'));
   const where = j.machine ? shortMachine(m, j.machine) + (j.vm ? ` (${j.vm})` : '') : (j.pin_machine ? `only ${j.pin_machine}` : '');
   add('Machine', esc(where));
   if (j.step && j.state === 'running') add('Step', esc('building its ' + j.step + ' (its timeout starts after)'));
@@ -2648,7 +2648,7 @@ function jobDetails(j, m) {
   // for; any other what it reserved.
   const use = jobUse(j, m);
   const live = use.cores !== undefined || use.mem !== undefined || use.gpu !== undefined;
-  if (!j.attached_to) add(live ? 'Asked' : 'Reserved', esc(`${cores} ${cores === 1 ? 'core' : 'cores'} ${fmtMem(mem)}${asked}`));
+  if (!j.attached_to && !j.uploading) add(live ? 'Asked' : 'Reserved', esc(`${cores} ${cores === 1 ? 'core' : 'cores'} ${fmtMem(mem)}${asked}`));
   let used = '';
   if (live) {
     used = [use.cores !== undefined ? `${fmtCores(use.cores)} cores` : '', use.mem !== undefined ? fmtMem(use.mem) : '', use.gpu !== undefined ? `${fmtMem(use.gpu)} GPU memory` : ''].filter(Boolean).join(' · ') + ' now';
@@ -2659,7 +2659,7 @@ function jobDetails(j, m) {
   }
   if (!j.attached_to) add(live ? 'Uses' : 'Used', esc(used));
   const times = [
-    isSet(j.created_at) ? `queued ${fmtHHMMSS(j.created_at)}` : '',
+    isSet(j.created_at) ? `${j.uploading ? 'upload started' : 'queued'} ${fmtHHMMSS(j.created_at)}` : '',
     isSet(j.started_at) ? `started ${fmtHHMMSS(j.started_at)}` : '',
     isSet(j.ended_at) ? `ended ${fmtHHMMSS(j.ended_at)}` : '',
   ].filter(Boolean).join(' · ');
@@ -2669,7 +2669,7 @@ function jobDetails(j, m) {
   }
   add('Sizing', esc(j.sizing_hint || ''));
   add('Memory', esc(j.clamp_note || ''));
-  add('Job', esc(j.id));
+  if (!j.uploading) add('Job', esc(j.id)); // it has no ID until it is submitted
   return `<dl class="jdetails">${rows.join('')}</dl>`;
 }
 
@@ -3017,7 +3017,7 @@ function renderQueue(queued, nowMs) {
         <span class="prio ${pcls}" title="${esc(prioHelp[j.priority] || '')}">${prioCode[j.priority] || 'P1'}</span>
         <span class="q-line-name">${esc(cleanName(j))}</span>
         ${featurePills(j, null, !!j.here)}
-        ${sizeHTML(cores, mem)}
+        ${j.uploading ? '' : sizeHTML(cores, mem)}
         <span class="q-line-wait">${fmtDur(waited)}</span>
       </div>
       <div class="q-line-why">${whyHTML}${noImageWhy(j)}</div>
@@ -3026,7 +3026,7 @@ function renderQueue(queued, nowMs) {
     }
     return jobRow(j, {
       m: null, here: !!j.here, cls: 'q-item',
-      meta: `${whyHTML}${sizeHTML(cores, mem)}<span class="elapsed">${fmtDur(waited)}</span>${noImageWhy(j)}`,
+      meta: `${whyHTML}${j.uploading ? '' : sizeHTML(cores, mem)}<span class="elapsed">${fmtDur(waited)}</span>${noImageWhy(j)}`,
     });
   }).join('');
 }
@@ -3422,6 +3422,13 @@ function render(st) {
   if (drag && drag.started) return;
   const running = st.running || [];
   const queued = st.queued || [];
+  // A job whose files are still arriving is no job yet, but it waits like
+  // one: it is in the queue, and what it waits for is its own upload.
+  const waiting = queued.concat((st.uploads || []).map(u => ({
+    id: 'upload ' + u.started_at + ' ' + u.name, uploading: true, state: 'queued', kind: u.name, project: u.project,
+    priority: u.priority, wait_short: u.wait_short, wait_reason: u.wait_reason, created_at: u.started_at,
+    requested_by: u.requested_by, submitter: u.submitter,
+  })));
   const recent = st.recent || [];
   const machines = orderMachines(st.machines || [], currentOrder(st));
   shownOrder = machines.map(m => m.name);
@@ -3430,11 +3437,11 @@ function render(st) {
   renderFirstRun(st, machines);
 
   document.getElementById('summary-left').innerHTML =
-    `<strong>${running.length}</strong> running · <strong>${queued.length}</strong> queued` +
+    `<strong>${running.length}</strong> running · <strong>${waiting.length}</strong> queued` +
     (st.draining ? ` · <span class="draining" title="Someone ran takt drain: Takt starts no new job until it restarts (or 10 minutes after the last running job ends)">draining: no new jobs start${running.length ? ' while these finish' : ''}</span>` : '');
   document.getElementById('summary-right').textContent =
     `wait p50 ${fmtDur(st.median_submit_sec)} · p90 ${fmtDur(st.p90_submit_sec)}`;
-  document.getElementById('q-count').textContent = queued.length;
+  document.getElementById('q-count').textContent = waiting.length;
   document.getElementById('beat-mark').classList.toggle('active', running.length > 0);
 
   // Detect jobs that just left `running` for smooth 600ms CSS exit transition (no stepping).
@@ -3538,7 +3545,7 @@ function render(st) {
   if (view === 'compact') renderCompact(running, machines, nowMs);
 
   const qEl = document.getElementById('q-list');
-  setHTML(qEl, queued.length ? renderQueue(queued, nowMs) : `<div class="queue-empty">No jobs waiting</div>`);
+  setHTML(qEl, waiting.length ? renderQueue(waiting, nowMs) : `<div class="queue-empty">No jobs waiting</div>`);
 
   renderEventLog(st);
   if (pinnedJob && !curRunSet.has(pinnedJob)) pinnedJob = '';

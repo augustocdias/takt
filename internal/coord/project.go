@@ -49,6 +49,7 @@ func ShipProject(ctx context.Context, cl *Client, machines []model.Machine, j *m
 	if j.WorkDir == "" {
 		return nil, fmt.Errorf("shipping a job requires a working directory")
 	}
+	ctx = ForJob(ctx, j) // its snapshots show in the queue as this job, uploading
 	if err := j.ResolveExecution(); err != nil {
 		return nil, err
 	}

@@ -268,6 +268,22 @@ func TestFleetUsesJobMeasurements(t *testing.T) {
 	}
 }
 
+// A job whose files are still arriving is in the queue, waiting for its own
+// upload, with no ID for a panel to open or cancel.
+func TestAnUploadIsAQueueRow(t *testing.T) {
+	now := time.Now()
+	st := model.StatusSummary{Machines: []model.MachineStatus{{Machine: model.Machine{Name: "atlas"}}},
+		Queued:  []model.Job{{ID: "three", State: model.StateQueued, WaitReason: "needs GPU"}},
+		Uploads: []model.Upload{{Name: "app: unit tests", Project: "app", Priority: model.PriorityShip, RequestedBy: "Claude Code (w1:abc)", Submitter: "notebook", StartedAt: now.Add(-12 * time.Second), Bytes: 312 << 20, TotalBytes: 740 << 20}}}
+	v := fleet(st, now)
+	r := v.Rows[len(v.Rows)-1]
+	if len(v.Rows) != 3 || r.Kind != "queue" || r.ID != "" || r.Job != nil || r.Title != "app: unit tests" || r.Priority != "P0" ||
+		r.WaitShort != "upload 42%" || r.Hint != "wait 12s" || r.Who != "Claude · app" || !strings.Contains(r.Warning, "from notebook to the coordinator (312 MB of about 740 MB)") ||
+		!strings.Contains(v.Summary, "2 queued") {
+		t.Fatalf("%+v\n%s", r, v.Summary)
+	}
+}
+
 func TestStripUsesLatestSamplesAndOnlyMeasuredRates(t *testing.T) {
 	m := model.Machine{OS: "windows", Online: true, History: make([]model.TelemetryPoint, 24),
 		Telemetry: &model.MachineTelemetry{NetKnown: true, NetRxBPS: 2048}}

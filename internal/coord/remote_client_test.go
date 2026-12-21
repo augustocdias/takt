@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -529,5 +530,76 @@ func TestAStaleCoordinatorDatabaseDoesNotHideTheFleet(t *testing.T) {
 	_ = os.WriteFile(SocketPath(DefaultStateDir()), nil, 0o600) // a coordinator runs here
 	if NewClient("").Remote() {
 		t.Fatal("a machine with a coordinator socket went over HTTPS")
+	}
+}
+
+// A job is submitted once its files are at the coordinator, so until then
+// only the upload itself can say that the job exists.
+func TestAnArrivingSnapshotShowsAsAJobUploading(t *testing.T) {
+	c, cfg := remoteFleet(t)
+	cl := NewRemoteClient(cfg)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	job := &model.Job{Kind: "app: unit tests", Project: "app", Priority: model.PriorityShip, RequestedBy: "Claude Code (w1:abc)"}
+	query := uploadQuery(ForJob(ctx, job), 4<<20)
+	if uploadQuery(ctx, 4<<20) != "" || !strings.Contains(query, "estimate=4194304") {
+		t.Fatalf("query %q", query)
+	}
+	pr, pw := io.Pipe()
+	req, err := cl.newRequest(ctx, "POST", "/repos/"+strings.Repeat("a", 16)+"/bundle"+query, pr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan int, 1)
+	go func() {
+		resp, err := cl.do(req)
+		if err != nil {
+			done <- 0
+			return
+		}
+		resp.Body.Close()
+		done <- resp.StatusCode
+	}()
+	if _, err := pw.Write(make([]byte, 1<<20)); err != nil {
+		t.Fatal(err)
+	}
+	var ups []model.Upload
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if ups = c.Uploads(); len(ups) == 1 && ups[0].Bytes == 1<<20 {
+			break
+		}
+	}
+	if len(ups) != 1 {
+		t.Fatalf("uploads while the bundle arrives: %+v", ups)
+	}
+	u := ups[0]
+	if u.Name != job.Kind || u.Project != "app" || u.Priority != model.PriorityShip || u.RequestedBy != job.RequestedBy ||
+		u.Bytes != 1<<20 || u.TotalBytes != 4<<20 || u.WaitShort != "upload 25%" || !strings.Contains(u.WaitReason, "1 MB of about 4 MB") || u.Submitter == "" {
+		t.Fatalf("upload %+v", u)
+	}
+	st, err := c.Status()
+	if err != nil || len(st.Uploads) != 1 || len(st.Queued) != 0 {
+		t.Fatalf("status lists it as an upload, never as a job: %+v %v", st.Uploads, err)
+	}
+	// The request ending, however it ends, ends the upload: here a body that is no bundle.
+	_ = pw.Close()
+	if code := <-done; code != http.StatusBadRequest {
+		t.Fatalf("a broken bundle answered %d", code)
+	}
+	if ups := c.Uploads(); len(ups) != 0 {
+		t.Fatalf("left behind: %+v", ups)
+	}
+
+	// An estimate that fell short never reads as done, and none reads as a size.
+	for u, want := range map[model.Upload]string{
+		{Bytes: 9 << 20, TotalBytes: 4 << 20}: "upload 99%",
+		{Bytes: 100}:                          "upload starting",
+		{Bytes: 312 << 20}:                    "upload 312 MB",
+		{Bytes: 3 << 29}:                      "upload 1.5 GB",
+	} {
+		if got := u.Progress(); got != want {
+			t.Errorf("%+v reads %q, want %q", u, got, want)
+		}
 	}
 }

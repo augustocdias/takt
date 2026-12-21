@@ -1233,19 +1233,77 @@ type HistoryStats struct {
 }
 
 // StatusSummary is returned by takt status and the MCP status tool.
+// Upload is one snapshot the coordinator is receiving for a job that is
+// about to be submitted.
+type Upload struct {
+	Name        string    `json:"name,omitempty"`
+	Project     string    `json:"project,omitempty"`
+	Priority    Priority  `json:"priority"`
+	Submitter   string    `json:"submitter,omitempty"`    // the machine it comes from
+	RequestedBy string    `json:"requested_by,omitempty"` // the agent or person
+	StartedAt   time.Time `json:"started_at"`
+	Bytes       int64     `json:"bytes"`
+	// TotalBytes is the submitter's estimate of the whole upload, 0 when it
+	// had none: git writes a bundle as it goes, so nobody knows its size
+	// before the last byte.
+	TotalBytes int64 `json:"total_bytes,omitempty"`
+	// What it waits for, as a queued job says it: the coordinator fills
+	// these in from the counts above (Progress, UploadReason).
+	WaitShort  string `json:"wait_short,omitempty"`
+	WaitReason string `json:"wait_reason,omitempty"`
+}
+
+// Progress says how far the upload is, in as few words as a queue row has
+// room for: "upload 42%", or "upload 312 MB" without an estimate.
+func (u Upload) Progress() string {
+	if u.TotalBytes > 0 {
+		// An estimate can fall short: never claim an upload still running is done.
+		return fmt.Sprintf("upload %d%%", min(99, u.Bytes*100/u.TotalBytes))
+	}
+	if u.Bytes < 1<<20 {
+		return "upload starting"
+	}
+	if u.Bytes < 1<<30 {
+		return fmt.Sprintf("upload %d MB", u.Bytes>>20)
+	}
+	return fmt.Sprintf("upload %.1f GB", float64(u.Bytes)/(1<<30))
+}
+
+// UploadReason is why an uploading job waits, as one sentence.
+func UploadReason(u Upload) string {
+	size := func(n int64) string {
+		if n < 1<<30 {
+			return fmt.Sprintf("%d MB", n>>20)
+		}
+		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+	}
+	sent := size(u.Bytes) + " sent"
+	if u.TotalBytes > 0 {
+		sent = size(u.Bytes) + " of about " + size(max(u.Bytes, u.TotalBytes))
+	}
+	from := ""
+	if u.Submitter != "" {
+		from = " from " + u.Submitter
+	}
+	return "uploading its files" + from + " to the coordinator (" + sent + "): it can start once they are there"
+}
+
 type StatusSummary struct {
-	PanelActions       bool               `json:"panel_actions,omitempty"` // local dashboard order and event actions
-	Admin              bool               `json:"admin,omitempty"`         // the machine that asked may change the fleet (it is trusted)
-	CoordinatorVersion string             `json:"coordinator_version,omitempty"`
-	Draining           bool               `json:"draining,omitempty"` // takt drain: no new job starts until the coordinator restarts
-	Machines           []MachineStatus    `json:"machines"`
-	Running            []Job              `json:"running"`
-	Queued             []Job              `json:"queued"`
-	Recent             []Job              `json:"recent"`
-	MedianSubmitSec    float64            `json:"median_submit_sec"`
-	P90SubmitSec       float64            `json:"p90_submit_sec"`
-	WasteHours         map[string]float64 `json:"waste_hours"`
-	DedupeHits         int                `json:"dedupe_hits"`
+	PanelActions       bool            `json:"panel_actions,omitempty"` // local dashboard order and event actions
+	Admin              bool            `json:"admin,omitempty"`         // the machine that asked may change the fleet (it is trusted)
+	CoordinatorVersion string          `json:"coordinator_version,omitempty"`
+	Draining           bool            `json:"draining,omitempty"` // takt drain: no new job starts until the coordinator restarts
+	Machines           []MachineStatus `json:"machines"`
+	Running            []Job           `json:"running"`
+	Queued             []Job           `json:"queued"`
+	// Uploads are jobs whose files are still on their way here: they are
+	// submitted once the files have arrived, so they are no jobs yet.
+	Uploads         []Upload           `json:"uploads,omitempty"`
+	Recent          []Job              `json:"recent"`
+	MedianSubmitSec float64            `json:"median_submit_sec"`
+	P90SubmitSec    float64            `json:"p90_submit_sec"`
+	WasteHours      map[string]float64 `json:"waste_hours"`
+	DedupeHits      int                `json:"dedupe_hits"`
 	// Events is what happened outside jobs that someone may want to know
 	// (an image build that failed), newest first, until dismissed.
 	Events []Event `json:"events"`

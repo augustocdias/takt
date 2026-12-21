@@ -341,7 +341,7 @@ func hostStats(m model.Machine) []stat {
 }
 
 func fleet(st model.StatusSummary, now time.Time) snapshot {
-	s := snapshot{View: "fleet", Summary: fmt.Sprintf("%s · %d running · %d queued", count(len(st.Machines), "host"), len(st.Running), len(st.Queued)), Rows: []row{}}
+	s := snapshot{View: "fleet", Summary: fmt.Sprintf("%s · %d running · %d queued", count(len(st.Machines), "host"), len(st.Running), len(st.Queued)+len(st.Uploads)), Rows: []row{}}
 	if st.Draining {
 		s.Summary = "Draining · " + s.Summary
 	}
@@ -399,10 +399,40 @@ func fleet(st model.StatusSummary, now time.Time) snapshot {
 			s.Rows = append(s.Rows, jobRow(j, hosts[j.Machine], now))
 		}
 	}
+	// A job whose files are still arriving waits too: it is in the queue,
+	// and what it waits for is its own upload.
+	for _, u := range st.Uploads {
+		s.Rows = append(s.Rows, uploadRow(u, now))
+	}
 	if len(s.Rows) == 0 {
 		s.Empty = "No workers connected. Run takt doctor to check this host."
 	}
 	return s
+}
+
+func requester(by string) string {
+	if i := strings.LastIndex(by, "("); i > 0 && strings.HasSuffix(by, ")") {
+		by = strings.TrimSpace(by[:i])
+	}
+	if by == "Claude Code" {
+		by = "Claude"
+	}
+	return by
+}
+
+// uploadRow is a queue row for a job that is not submitted yet: it has no
+// ID, so no panel offers to open or cancel it.
+func uploadRow(u model.Upload, now time.Time) row {
+	priority := u.Priority.String()
+	r := row{Kind: "queue", Priority: priority, Title: clean(u.Name), Badge: "uploading", WaitShort: u.Progress()}
+	r.Who = join(requester(clean(u.RequestedBy)), clean(u.Project))
+	r.Warning = clean(model.UploadReason(u))
+	r.Subtitle = join(priority, clean(u.Project), r.WaitShort)
+	r.Facts = []string{join(clean(u.Project), clean(u.Submitter)), clean(u.RequestedBy)}
+	if !u.StartedAt.IsZero() {
+		r.Hint = "wait " + fleetDuration(now.Sub(u.StartedAt))
+	}
+	return r
 }
 
 // Keep job fields explicit. Commands, environment and secret names stay on the host.
@@ -428,13 +458,7 @@ func jobRow(j model.Job, m *model.MachineStatus, now time.Time) row {
 	if !j.EndedAt.IsZero() {
 		r.Job.Ended = j.EndedAt.UnixMilli()
 	}
-	who := r.Job.RequestedBy
-	if i := strings.LastIndex(who, "("); i > 0 && strings.HasSuffix(who, ")") {
-		who = strings.TrimSpace(who[:i])
-	}
-	if who == "Claude Code" {
-		who = "Claude"
-	}
+	who := requester(r.Job.RequestedBy)
 	r.Who = join(who, j.Project)
 	r.ExitCode = j.ExitCode
 	if j.AttachedTo != "" {
