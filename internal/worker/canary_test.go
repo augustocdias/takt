@@ -55,6 +55,44 @@ func TestFetchCanaryKeepsOnlyTheVersionItWasAskedFor(t *testing.T) {
 	}
 }
 
+// The staging folder is Takt's group's to write, so a link planted there is
+// not a deploy's copy: the worker asks the coordinator instead of running
+// whatever the link names.
+func TestFetchCanaryRefusesALinkPlantedInTheStagingFolder(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("TAKT_CACHE_DIR", "") // a job's own cache (TAKT_CACHE_DIR) would hold, and keep, the fakes
+	scratch := t.TempDir()
+	ran := filepath.Join(scratch, "ran")
+	payload := filepath.Join(scratch, "payload.sh")
+	// The payload claims the version asked for, so only the entry it is
+	// reached through keeps it out.
+	script := "#!/bin/sh\ntouch " + ran + "\n[ \"$1\" = version ] && echo 0.1.0+abc1234\n"
+	if err := os.WriteFile(payload, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	staged := filepath.Join(CanaryStagingDir(), "takt-"+runtime.GOOS+"-"+runtime.GOARCH)
+	if err := os.MkdirAll(filepath.Dir(staged), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(payload, staged); err != nil {
+		t.Fatal(err)
+	}
+
+	err := FetchCanary("0.1.0+abc1234")
+	if _, serr := os.Stat(ran); serr == nil {
+		t.Fatalf("ran the planted link's target: %v", err)
+	}
+	if _, serr := os.Stat(CanaryBinary("0.1.0+abc1234")); serr == nil {
+		t.Fatal("kept the planted link's target as the canary build")
+	}
+	// The coordinator's download is the path left, and this machine never
+	// joined a fleet to reach.
+	if err == nil || !strings.Contains(err.Error(), "hasn't joined") {
+		t.Fatalf("did not fall back to the coordinator: %v", err)
+	}
+}
+
 func TestCanaryJobsFetchingAtOnceAllGetTheBuild(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
