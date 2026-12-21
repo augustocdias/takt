@@ -72,6 +72,10 @@ func TestInteractiveModeFromTheDashboardAndFromTheMachineItself(t *testing.T) {
 	if m, _, _ := c.store.GetMachine("gpubox"); !m.InteractiveMode() {
 		t.Fatal("gpubox's own Interactive mode didn't stick")
 	}
+	// Any joined machine changes another's settings, unless it isn't trusted.
+	if err := c.SetSubmit("gpubox", false, "a test"); err != nil {
+		t.Fatal(err)
+	}
 	if err := cl.SetInteractive(ctx, "laptop", true); err == nil || !strings.Contains(err.Error(), "only its own") {
 		t.Fatalf("gpubox turning on the laptop's Interactive mode: %v", err)
 	}

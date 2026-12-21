@@ -4,4 +4,4 @@ package hook
 
 import "os"
 
-func resumeTTY() (*os.File, error) { return nil, os.ErrInvalid }
+func resumeTTY(int) (*os.File, error) { return nil, os.ErrInvalid }

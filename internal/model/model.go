@@ -930,30 +930,33 @@ type Job struct {
 	// RepoPath is where the job's own checkout sits under its job's root,
 	// slash-separated, when it has With repositories beside it ("app");
 	// "" when the checkout is the root itself.
-	RepoPath      string            `json:"repo_path,omitempty"`
-	PrepareCmd    string            `json:"prepare_cmd,omitempty"`   // takt.yml prepare: runs before the job in its container or VM
-	WindowsSetup  string            `json:"windows_setup,omitempty"` // takt.yml windows.setup: what the project's Windows image gets
-	WindowsEnv    []string          `json:"windows_env,omitempty"`   // takt.yml windows.env, as sorted NAME=value
-	Container     *Container        `json:"container,omitempty"`     // Set when the job runs in a Docker container
-	Artifacts     []string          `json:"artifacts,omitempty"`
-	Detached      bool              `json:"detached,omitempty"` // True for `takt run --detach`; false for a waiting `takt run`
-	Canary        string            `json:"canary,omitempty"`   // run with this staged takt build (deploy canary)
-	NoCache       bool              `json:"no_cache,omitempty"` // run afresh: attach to no identical job, and run a failed Windows setup again
-	SubmitterPID  int               `json:"submitter_pid,omitempty"`
-	WaitReason    string            `json:"wait_reason,omitempty"`  // Populated live in Status() for queued jobs
-	WaitRoom      string            `json:"wait_room,omitempty"`    // with WaitReason: what the machines it could use lack, when only room holds it (no job-specific needs)
-	WaitShort     string            `json:"wait_short,omitempty"`   // with WaitReason: it in a few words for the dashboard ("workstation full · server full", "needs cuda")
-	WaitsOn       []string          `json:"waits_on,omitempty"`     // with WaitReason: the machines it waits for that Takt gave up waking, so the dashboard asks a person to turn them on
-	Here          bool              `json:"here,omitempty"`         // --here: runs on the submitting machine, in its working directory as it is
-	NoImage       bool              `json:"no_image,omitempty"`     // its project has no image, so Takt made it --here (the dashboard says so)
-	PinMachine    string            `json:"pin_machine,omitempty"`  // operator-only: Takt's own tools (the canary) run a job on one machine
-	Submitter     string            `json:"submitter,omitempty"`    // the joined machine a job came from over HTTPS (empty over the coordinator's socket); set from the caller's token, never from the request
-	Project       string            `json:"project,omitempty"`      // Repo or folder basename (e.g. "myapp")
-	RequestedBy   string            `json:"requested_by,omitempty"` // Requesting agent/session (e.g. "Claude Code (w1:pBV)", "Antigravity")
-	SecretNames   []string          `json:"secret_names,omitempty"`
-	SealedSecrets map[string]string `json:"-"` // In-memory only: machineName -> base64 NaCl sealed box; never persisted.
-	SealedFor     []string          `json:"-"` // In-memory only, set by the coordinator for placement: the machines holding a box of its secrets. nil places it anywhere.
-	Kind          string            `json:"kind"`
+	RepoPath     string     `json:"repo_path,omitempty"`
+	PrepareCmd   string     `json:"prepare_cmd,omitempty"`   // takt.yml prepare: runs before the job in its container or VM
+	WindowsSetup string     `json:"windows_setup,omitempty"` // takt.yml windows.setup: what the project's Windows image gets
+	WindowsEnv   []string   `json:"windows_env,omitempty"`   // takt.yml windows.env, as sorted NAME=value
+	Container    *Container `json:"container,omitempty"`     // Set when the job runs in a Docker container
+	Artifacts    []string   `json:"artifacts,omitempty"`
+	Detached     bool       `json:"detached,omitempty"` // True for `takt run --detach`; false for a waiting `takt run`
+	Canary       string     `json:"canary,omitempty"`   // run with this staged takt build (deploy canary)
+	NoCache      bool       `json:"no_cache,omitempty"` // run afresh: attach to no identical job, and run a failed Windows setup again
+	SubmitterPID int        `json:"submitter_pid,omitempty"`
+	WaitReason   string     `json:"wait_reason,omitempty"` // Populated live in Status() for queued jobs
+	WaitRoom     string     `json:"wait_room,omitempty"`   // with WaitReason: what the machines it could use lack, when only room holds it (no job-specific needs)
+	WaitShort    string     `json:"wait_short,omitempty"`  // with WaitReason: it in a few words for the dashboard ("workstation full · server full", "needs cuda")
+	WaitsOn      []string   `json:"waits_on,omitempty"`    // with WaitReason: the machines it waits for that Takt gave up waking, so the dashboard asks a person to turn them on
+	// With WaitReason: nothing ends the wait by itself; a person has to
+	// change a setting, set a machine up or bring one back.
+	WaitNeedsPerson bool              `json:"wait_needs_person,omitempty"`
+	Here            bool              `json:"here,omitempty"`         // --here: runs on the submitting machine, in its working directory as it is
+	NoImage         bool              `json:"no_image,omitempty"`     // its project has no image, so Takt made it --here (the dashboard says so)
+	PinMachine      string            `json:"pin_machine,omitempty"`  // operator-only: Takt's own tools (the canary) run a job on one machine
+	Submitter       string            `json:"submitter,omitempty"`    // the joined machine a job came from over HTTPS (empty over the coordinator's socket); set from the caller's token, never from the request
+	Project         string            `json:"project,omitempty"`      // Repo or folder basename (e.g. "myapp")
+	RequestedBy     string            `json:"requested_by,omitempty"` // Requesting agent/session (e.g. "Claude Code (w1:pBV)", "Antigravity")
+	SecretNames     []string          `json:"secret_names,omitempty"`
+	SealedSecrets   map[string]string `json:"-"` // In-memory only: machineName -> base64 NaCl sealed box; never persisted.
+	SealedFor       []string          `json:"-"` // In-memory only, set by the coordinator for placement: the machines holding a box of its secrets. nil places it anywhere.
+	Kind            string            `json:"kind"`
 	// Family is what its command runs and the features it needs ("bin/rails
 	// test +browser"): a job whose name has no history yet is sized from
 	// its project's jobs of the same family.
@@ -1230,18 +1233,77 @@ type HistoryStats struct {
 }
 
 // StatusSummary is returned by takt status and the MCP status tool.
+// Upload is one snapshot the coordinator is receiving for a job that is
+// about to be submitted.
+type Upload struct {
+	Name        string    `json:"name,omitempty"`
+	Project     string    `json:"project,omitempty"`
+	Priority    Priority  `json:"priority"`
+	Submitter   string    `json:"submitter,omitempty"`    // the machine it comes from
+	RequestedBy string    `json:"requested_by,omitempty"` // the agent or person
+	StartedAt   time.Time `json:"started_at"`
+	Bytes       int64     `json:"bytes"`
+	// TotalBytes is the submitter's estimate of the whole upload, 0 when it
+	// had none: git writes a bundle as it goes, so nobody knows its size
+	// before the last byte.
+	TotalBytes int64 `json:"total_bytes,omitempty"`
+	// What it waits for, as a queued job says it: the coordinator fills
+	// these in from the counts above (Progress, UploadReason).
+	WaitShort  string `json:"wait_short,omitempty"`
+	WaitReason string `json:"wait_reason,omitempty"`
+}
+
+// Progress says how far the upload is, in as few words as a queue row has
+// room for: "upload 42%", or "upload 312 MB" without an estimate.
+func (u Upload) Progress() string {
+	if u.TotalBytes > 0 {
+		// An estimate can fall short: never claim an upload still running is done.
+		return fmt.Sprintf("upload %d%%", min(99, u.Bytes*100/u.TotalBytes))
+	}
+	if u.Bytes < 1<<20 {
+		return "upload starting"
+	}
+	if u.Bytes < 1<<30 {
+		return fmt.Sprintf("upload %d MB", u.Bytes>>20)
+	}
+	return fmt.Sprintf("upload %.1f GB", float64(u.Bytes)/(1<<30))
+}
+
+// UploadReason is why an uploading job waits, as one sentence.
+func UploadReason(u Upload) string {
+	size := func(n int64) string {
+		if n < 1<<30 {
+			return fmt.Sprintf("%d MB", n>>20)
+		}
+		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+	}
+	sent := size(u.Bytes) + " sent"
+	if u.TotalBytes > 0 {
+		sent = size(u.Bytes) + " of about " + size(max(u.Bytes, u.TotalBytes))
+	}
+	from := ""
+	if u.Submitter != "" {
+		from = " from " + u.Submitter
+	}
+	return "uploading its files" + from + " to the coordinator (" + sent + "): it can start once they are there"
+}
+
 type StatusSummary struct {
-	PanelActions       bool               `json:"panel_actions,omitempty"` // local dashboard order and event actions
-	CoordinatorVersion string             `json:"coordinator_version,omitempty"`
-	Draining           bool               `json:"draining,omitempty"` // takt drain: no new job starts until the coordinator restarts
-	Machines           []MachineStatus    `json:"machines"`
-	Running            []Job              `json:"running"`
-	Queued             []Job              `json:"queued"`
-	Recent             []Job              `json:"recent"`
-	MedianSubmitSec    float64            `json:"median_submit_sec"`
-	P90SubmitSec       float64            `json:"p90_submit_sec"`
-	WasteHours         map[string]float64 `json:"waste_hours"`
-	DedupeHits         int                `json:"dedupe_hits"`
+	PanelActions       bool            `json:"panel_actions,omitempty"` // local dashboard order and event actions
+	Admin              bool            `json:"admin,omitempty"`         // the machine that asked may change the fleet (it is trusted)
+	CoordinatorVersion string          `json:"coordinator_version,omitempty"`
+	Draining           bool            `json:"draining,omitempty"` // takt drain: no new job starts until the coordinator restarts
+	Machines           []MachineStatus `json:"machines"`
+	Running            []Job           `json:"running"`
+	Queued             []Job           `json:"queued"`
+	// Uploads are jobs whose files are still on their way here: they are
+	// submitted once the files have arrived, so they are no jobs yet.
+	Uploads         []Upload           `json:"uploads,omitempty"`
+	Recent          []Job              `json:"recent"`
+	MedianSubmitSec float64            `json:"median_submit_sec"`
+	P90SubmitSec    float64            `json:"p90_submit_sec"`
+	WasteHours      map[string]float64 `json:"waste_hours"`
+	DedupeHits      int                `json:"dedupe_hits"`
 	// Events is what happened outside jobs that someone may want to know
 	// (an image build that failed), newest first, until dismissed.
 	Events []Event `json:"events"`

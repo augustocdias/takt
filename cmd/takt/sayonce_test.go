@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -37,5 +38,14 @@ func TestFirstInSession(t *testing.T) {
 	}
 	if !firstInSession(dir, "agent 1", line, now) {
 		t.Error("a day-old mark still silenced it")
+	}
+}
+
+func TestHandBackSaysWhyAndWhatToDo(t *testing.T) {
+	got := handBackText("j1", "waits for laptop to run jobs again")
+	for _, want := range []string{"j1 is still queued", "waits for laptop to run jobs again", "exit 75", "takt wait j1", "takt cancel j1"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("hand-back text lacks %q:\n%s", want, got)
+		}
 	}
 }

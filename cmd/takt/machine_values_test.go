@@ -75,19 +75,23 @@ func TestKeepWords(t *testing.T) {
 	}
 }
 
-// takt machine set takes --submit on|off, and its help says where it is
+// takt machine set takes --trusted on|off, and its help says where it is
 // changed and what off leaves a machine's commands able to do.
 func TestMachineSetSubmitFlag(t *testing.T) {
 	fs := flag.NewFlagSet("machine set", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	o := defineMachineSetFlags(fs)
-	if err := fs.Parse([]string{"--submit", "off"}); err != nil || *o.submit != "off" {
-		t.Fatalf("--submit off: %q %v", *o.submit, err)
+	if err := fs.Parse([]string{"--trusted", "off"}); err != nil || *o.submit != "off" {
+		t.Fatalf("--trusted off: %q %v", *o.submit, err)
 	}
-	usage := fs.Lookup("submit").Usage
-	for _, want := range []string{"On by default", "--here", "coordinator's machine only"} {
+	// Its name before the rename still works.
+	if err := fs.Parse([]string{"--submit", "on"}); err != nil || *o.submit != "on" {
+		t.Fatalf("--submit on: %q %v", *o.submit, err)
+	}
+	usage := fs.Lookup("trusted").Usage
+	for _, want := range []string{"On by default", "--here", "can't make itself trusted"} {
 		if !strings.Contains(usage, want) {
-			t.Errorf("--submit's help lacks %q: %s", want, usage)
+			t.Errorf("--trusted's help lacks %q: %s", want, usage)
 		}
 	}
 }

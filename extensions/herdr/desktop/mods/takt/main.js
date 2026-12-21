@@ -153,7 +153,7 @@ function liveState(panel, t) {
   if (panel.demo || panel.data?.demo) return [t.amber,"Demo"];
   if (panel.problem) return [t.amber,"Refresh failed"];
   if (!panel.data) return [t.muted,panel.host === undefined ? "No host selected" : "Connecting"];
-  return [t.green,panel.view === "accounts" ? "Live · checks accounts every 10 seconds" : "Live · checks Fleet every 2 seconds"];
+  return [t.green,panel.view === "accounts" ? "Live · checks accounts every 2 seconds" : "Live · checks Fleet every 2 seconds"];
 }
 
 // Use the row's available width. A wide dashboard can still have a narrow queue.
@@ -269,7 +269,9 @@ function spark(stat, t, compact, detailed = false) {
   const bar = detailed ? 2 : 1;
   const samples = (stat.samples || []).slice(-Math.floor((width+1)/(bar+1)));
   if (!samples.length) return div().h(1).w(width).bg(t.border);
-  const chart = h_flex().w(width).justify_end().items_end().gap(1).flex_none().h(h);
+  // Clip: at a fractional display scale each 1px bar and gap can round up, and
+  // a row wider than its box would grow leftwards over the label.
+  const chart = h_flex().w(width).justify_end().items_end().gap(1).flex_none().h(h).overflow_hidden();
   if (detailed && io) {
     // Match the web strip: reads and uploads above, writes and downloads below.
     const floor = stat.name === "DSK" ? 524288 : 10240;
@@ -567,7 +569,7 @@ export default class Takt extends View {
     this.host = host;
     this.view = view;
     this.showPermissions = false;
-    this.pending = this.data = this.problem = this.notice = this.login = this.accountHover = null;
+    this.pending = this.data = this.problem = this.notice = this.login = this.accountHover = this.rename = null;
     this.busy = false;
     this.due = 0;
     this.token++;
@@ -634,8 +636,9 @@ export default class Takt extends View {
         if (this.token === token) {
           this.busy = false;
           // Measure from dispatch so the round trip does not add another tick.
-          const signingIn = this.login && Date.now() < this.login.until;
-          this.due = this.problem ? Date.now() + 10000 : started + (view === "accounts" && !signingIn ? 10000 : 2000);
+          // Both views read local state, in milliseconds: usage itself is
+          // measured about once a minute, whatever the panel asks.
+          this.due = this.problem ? Date.now() + 10000 : started + 2000;
           cx.notify();
         }
       }
@@ -674,6 +677,44 @@ export default class Takt extends View {
     run("tab.new", {space: space.id, name, argv});
     this.login = {provider: r?.provider, account: r?.account, until: Date.now() + 120000};
     this.due = Date.now() + 2000;
+  }
+
+  // Click a name, type, press Enter. Escape or clicking away leaves the name
+  // as it was. The edit outlives a refresh, so it is tied to the account,
+  // never to a row object.
+  startRename(r, cx) {
+    if (this.pending || this.demo || !this.data || this.data.demo || this.view !== "accounts" ||
+        this.host === undefined || target() !== this.host || !this.data.rows.includes(r) ||
+        !providers.includes(r.provider) || typeof r.name !== "string" ||
+        !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$/.test(r.account)) return;
+    const input = InputState.new({placeholder: r.name});
+    input.set_value(r.name);
+    const edit = this.rename = {key: r.provider + "/" + r.account, provider: r.provider, account: r.account,
+      name: r.name, host: this.host, input, focused: false};
+    input.on("focus", () => { edit.focused = true; });
+    input.on("blur", (_, cx) => { if (edit.focused && this.rename === edit) { this.rename = null; cx.notify(); } });
+    input.on("submit", (_, cx) => this.finishRename(edit, cx));
+    input.focus();
+    cx.timer.after(60, () => { if (this.rename === edit && !edit.focused) input.focus(); });
+    cx.notify();
+  }
+
+  finishRename(edit, cx, tries = 30) {
+    if (this.rename === edit) this.rename = null;
+    else if (tries === 30) return;
+    cx.notify();
+    const name = edit.input.value().trim().replace(/\s+/g, " ");
+    if (!name || name === edit.name || this.pending || this.view !== "accounts" || target() !== edit.host || this.host !== edit.host) return;
+    if (!/^[\p{L}\p{N} ._+()/-]{1,48}$/u.test(name)) {
+      this.notice = "Names take letters, digits, spaces and . _ + ( ) / -";
+      return;
+    }
+    // A refresh may be in flight: it takes milliseconds, so wait it out.
+    if (this.busy) {
+      if (tries > 0) cx.timer.after(100, cx => this.finishRename(edit, cx, tries - 1));
+      return;
+    }
+    this.fetchData(cx, {host: this.host, token: this.token, args: ["accounts", "rename", edit.provider, edit.account, name]});
   }
 
   askPermission(p, cx) {
@@ -815,18 +856,19 @@ export default class Takt extends View {
           ["machine","set",m.title,"--"+key,"default"],cx),t)));
     };
     toggle("Take jobs", "jobs", !h.paused);
-    toggle("Interactive", "interactive", h.interactive);
-    adjust("interactive-cores","Keep cores", "");
-    adjust("interactive-mem","Keep MB", "M");
     if (!h.coordinator) {
-      toggle("Submit jobs", "submit", h.submit);
       toggle("Auto-sleep", "auto-sleep", h.auto_sleep, h.sleep_block);
       if (!h.sleep_block) adjust("auto-sleep-after","Idle minutes","m");
     }
+    toggle("Interactive", "interactive", h.interactive);
+    adjust("interactive-cores","Keep cores", "");
+    adjust("interactive-mem","Keep MB", "M");
     for (const c of h.runs || []) {
       const key = {windows_vms:"windows", macos_vms:"macos", linux_vm:"linux-vm"}[c.key];
       if (typeof key === "string") toggle(c.label, key, c.on, c.why_not);
     }
+    // Trust comes last: it is set once, if ever.
+    if (!h.coordinator) toggle("Trusted", "trusted", h.submit);
     const actions = h_flex().gap(6);
     if (h.online) actions.child(button("check", "Check again", cx =>
       this.machineAction(m, "Check readiness", ["machine", "check", m.title], cx), t).bg(t.background));
@@ -919,7 +961,7 @@ export default class Takt extends View {
     if (this.data.pending_pairs) {
       const pairs = v_flex().flex_none().gap(5).p(10).mt(8).rounded(8).bg(t.raised)
         .child(label(this.data.pending_pairs + " waiting to join").text_color(t.amber));
-      if (!this.data.admin) pairs.child(div().child("Review on the coordinator."));
+      if (!this.data.admin) pairs.child(div().child("This machine isn't trusted. Review on another."));
       else if (!this.code) pairs.child(button("review-pair","Review request",cx => {
         this.code = InputState.new({placeholder:"Code on the joining machine"});
         cx.notify();
@@ -1018,7 +1060,21 @@ export default class Takt extends View {
     const profile = h_flex().items_center().gap(5).min_h(23);
     if (r.highlight) profile.child(div().text_size(13).font_semibold().text_color(t.green)
       .accessibility_label("Selected account").tooltip("Selected account").child("✓"));
-    profile.child(label(r.subtitle || r.account).flex_1().text_size(12).text_color(r.highlight ? t.foreground : t.muted));
+    const naming = provider && !this.pending && this.rename?.key === r.provider + "/" + r.account;
+    const canRename = !naming && editable && provider && typeof r.name === "string";
+    const named = (canRename ? div().id("name-" + r.provider + "/" + r.account).min_w(0).truncate() : div().min_w(0).truncate())
+      .child(r.subtitle || r.account).flex_1().text_size(12).text_color(r.highlight ? t.foreground : t.muted);
+    if (naming) {
+      const edit = this.rename;
+      profile.child(div().flex_1().min_w(0).on_key_down((e, cx) => {
+        if (e.key !== "escape" || this.rename !== edit) return;
+        this.rename = null;
+        cx.stop_propagation();
+        cx.notify();
+      }).child(Input.new(edit.input).h(22).px(4).rounded(4).bg(t.background).text_size(12)));
+    } else if (canRename) {
+      profile.child(named.cursor_pointer().tooltip("Rename").on_click((_, cx) => this.startRename(r, cx)));
+    } else profile.child(named);
     if (editable && r.reauth) profile.child(button("reauth-" + i, "Sign in again", () => this.manage("login",r), t).h(22).bg(t.raised));
     else if (editable && r.switch) profile.child(button("switch-" + i, "Switch", cx => this.ask(r, false, cx), t).h(22).bg(t.raised));
     if (editable && !r.reauth) profile.child(button("start-" + i, svg("icons/shell.svg").size(14).text_color(t.muted), () => this.manage("start",r), t)

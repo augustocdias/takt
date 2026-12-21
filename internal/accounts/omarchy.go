@@ -2,10 +2,12 @@ package accounts
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -79,7 +81,9 @@ type omarchyRegistry struct {
 
 // A profile label can outlive the account that occupied its home.
 // Compare locally without sending either address to the panel.
+// A dot after the domain names the same domain, so it is not a mismatch.
 func mismatchedLabel(label, email string) bool {
+	label, email = strings.TrimRight(label, "."), strings.TrimRight(email, ".")
 	return email != "" && strings.Count(label, "@") == 1 && !strings.ContainsAny(label, " <>") && !strings.EqualFold(label, email)
 }
 
@@ -232,6 +236,34 @@ func (v Provider) switchTo(home, id string) error {
 		return nil
 	}
 	return errors.New("unknown Omarchy account")
+}
+
+// rename asks Omarchy, which owns these accounts, and reports the ID the
+// account answers to under its new name.
+func (v Provider) rename(home, id, name string) (string, error) {
+	if !slices.ContainsFunc(v.Accounts, func(a Account) bool { return a.ID == id }) {
+		return "", errors.New("unknown Omarchy account")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "omarchy-agent-account-state", "rename", v.ID, id, name)
+	cmd.Dir = home
+	out, err := cmd.Output()
+	var renamed struct {
+		ID string `json:"id"`
+	}
+	if !filepath.IsAbs(cmd.Path) || err != nil || json.Unmarshal(out, &renamed) != nil || !validID.MatchString(renamed.ID) {
+		return "", errors.New("Omarchy could not rename the account, check omarchy agent account list before retrying")
+	}
+	// Omarchy's panel takes account names from its usage record.
+	if update, err := exec.LookPath("omarchy-agent-usage-update"); err == nil {
+		refresh := exec.Command(update, "--limits-only", v.ID)
+		refresh.Dir = home
+		if refresh.Start() == nil {
+			go func() { _ = refresh.Wait() }()
+		}
+	}
+	return renamed.ID, nil
 }
 
 // Recheck under the same lock used to disable the policy. Only Omarchy

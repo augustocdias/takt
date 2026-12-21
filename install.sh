@@ -32,6 +32,8 @@
 #   --no-agents          don't teach this machine's coding agents
 #   --whole-machine      a Mac: run from boot, for Linux container jobs only
 #   --no-wizard          install, and leave the fleet for later
+#   --beta               Linux: also add the beta repository ("plenty-beta"),
+#                        which has the pre-releases, and install its newest
 #   --dry-run            print the commands it would run, and run none
 #
 # For the lab and tests: TAKT_FROM_DIR (a folder with the release archive)
@@ -136,6 +138,14 @@ get_key() {
   check_key "$WORK/key" "$1"
 }
 
+# The beta channel: a repository of its own in the stable one's beta/
+# folder, named plenty-beta and signed by the same key. It has every
+# pre-release and every stable release, so a machine that reads it is
+# offered the newest of both.
+beta_note() {
+  [ -n "$DRY_RUN" ] || ok "Added the beta repository, $PKGS_URL/$1/beta: this machine is offered pre-releases too"
+}
+
 # added says the repository is in, and whose key signs it.
 added() {
   [ -n "$DRY_RUN" ] || ok "Added $PKGS_URL, its signing key checked ($(printf %s "$KEY_FINGERPRINT" | cut -c1-4)...$(printf %s "$KEY_FINGERPRINT" | cut -c37-40))"
@@ -194,6 +204,16 @@ Components: main
 Signed-By: $keyring
 EOF
   added
+  if [ -n "$BETA" ]; then
+    put_file /etc/apt/sources.list.d/$REPO_NAME-beta.sources <<EOF
+Types: deb
+URIs: $PKGS_URL/$APT_PREFIX/beta
+Suites: beta
+Components: main
+Signed-By: $keyring
+EOF
+    beta_note "$APT_PREFIX"
+  fi
   quiet $SUDO apt-get update
   quiet $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y takt
 }
@@ -217,7 +237,23 @@ install_dnf() {
   [ -n "$DRY_RUN" ] || sed -i.bak "s|^gpgkey *=.*|gpgkey=file://$key_file|" "$WORK/$REPO_NAME.repo"
   run $SUDO install -m 0644 "$WORK/$REPO_NAME.repo" /etc/yum.repos.d/$REPO_NAME.repo
   added
+  if [ -n "$BETA" ]; then
+    beta_url="$PKGS_URL/$RPM_PREFIX/beta/$REPO_NAME-beta.repo"
+    show "curl -fsSL $beta_url -o $WORK/$REPO_NAME-beta.repo"
+    if [ -z "$DRY_RUN" ]; then
+      fetch "$beta_url" "$WORK/$REPO_NAME-beta.repo" || die "couldn't download $beta_url." "Takt's stable repository was added, and nothing was installed. Try again in a moment."
+      grep -q '^repo_gpgcheck *= *1' "$WORK/$REPO_NAME-beta.repo" ||
+        die "$beta_url doesn't check the repository's signature (repo_gpgcheck=1), so Takt won't add it. Nothing was installed." \
+          "Report it at https://github.com/crmne/takt/issues."
+      sed -i.bak "s|^gpgkey *=.*|gpgkey=file://$key_file|" "$WORK/$REPO_NAME-beta.repo"
+    fi
+    run $SUDO install -m 0644 "$WORK/$REPO_NAME-beta.repo" /etc/yum.repos.d/$REPO_NAME-beta.repo
+    beta_note "$RPM_PREFIX"
+  fi
   quiet $SUDO dnf install -y takt
+  # dnf install leaves an installed takt as it is: the beta repository's
+  # newer build needs an upgrade, with its list read again.
+  [ -z "$BETA" ] || quiet $SUDO dnf upgrade -y --refresh takt
 }
 # install_zypper reads the same repository as dnf. rpm trusts the key
 # checked here; zypper checks the repository's signed metadata, which
@@ -230,7 +266,14 @@ install_zypper() {
     quiet $SUDO zypper --non-interactive addrepo --refresh --gpgcheck-allow-unsigned-package "$PKGS_URL/$RPM_PREFIX" "$REPO_NAME"
   fi
   added
+  if [ -n "$BETA" ]; then
+    if [ -n "$DRY_RUN" ] || ! zypper --non-interactive repos "$REPO_NAME-beta" >/dev/null 2>&1; then
+      quiet $SUDO zypper --non-interactive addrepo --refresh --gpgcheck-allow-unsigned-package "$PKGS_URL/$RPM_PREFIX/beta" "$REPO_NAME-beta"
+    fi
+    beta_note "$RPM_PREFIX"
+  fi
   quiet $SUDO zypper --non-interactive install takt
+  [ -z "$BETA" ] || quiet $SUDO zypper --non-interactive update takt
 }
 
 # on_omarchy says whether this Arch is Omarchy, which wants every system
@@ -252,12 +295,30 @@ install_pacman() {
     [ -n "$DRY_RUN" ] || printf '%s\n' "$section" | $SUDO tee -a /etc/pacman.conf >/dev/null
   fi
   added
+  if [ -n "$BETA" ]; then
+    # Above the stable section: pacman takes a package from the first
+    # repository that lists it.
+    beta_section=$(printf '[%s-beta]\nSigLevel = Required\nServer = %s/%s/beta/$arch\n' "$REPO_NAME" "$PKGS_URL" "$ARCH_PREFIX")
+    if ! grep -qxF "[$REPO_NAME-beta]" /etc/pacman.conf 2>/dev/null; then
+      show "add to /etc/pacman.conf, above [$REPO_NAME]:"
+      printf '%s\n' "$beta_section" | sed 's/^/    /' | while IFS= read -r line; do say "$(paint 2 "$line")"; done
+      if [ -z "$DRY_RUN" ]; then
+        SECTION=$beta_section awk -v stable="[$REPO_NAME]" '
+          $0 == stable && !done { print ENVIRON["SECTION"]; print ""; done = 1 }
+          { print }
+          END { if (!done) { print ""; print ENVIRON["SECTION"] } }' /etc/pacman.conf >"$WORK/pacman.conf"
+        $SUDO cp "$WORK/pacman.conf" /etc/pacman.conf
+      fi
+    fi
+    beta_note "$ARCH_PREFIX"
+  fi
   if on_omarchy; then
     # Only the repository's own list is refreshed: omarchy update upgrades
     # the rest, and keeps Takt up to date from now on.
     only="$WORK/pacman-$REPO_NAME.conf"
     [ -n "$DRY_RUN" ] || {
       pacman-conf | awk '/^\[/ { keep = ($0 == "[options]") } keep' >"$only"
+      [ -z "$BETA" ] || printf '%s\n' "$beta_section" >>"$only"
       printf '[%s]\nSigLevel = Required\nServer = %s/%s/$arch\n' "$REPO_NAME" "$PKGS_URL" "$ARCH_PREFIX" >>"$only"
     }
     quiet $SUDO pacman -Sy --config "$only"
@@ -450,6 +511,7 @@ DRY_RUN=""
 ANSWERED=""
 FROM=""
 STAGED=""
+BETA=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --join | --fleet | --name | --jobs | --auto-sleep | --interactive)
@@ -463,9 +525,10 @@ while [ $# -gt 0 ]; do
       WIZARD_ARGS="$WIZARD_ARGS $1"; ANSWERED=1; shift ;;
     --no-wizard) NO_WIZARD=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
+    --beta) BETA=1; shift ;;
     coordinator) WIZARD_ARGS="$WIZARD_ARGS --coordinator"; ANSWERED=1; shift ;; # an older spelling
     --user) echo "takt install: this installer does not accept --user. For per-user setup, download the binary and run takt setup --user" >&2; exit 2 ;;
-    *) echo "takt install: unknown argument $1 (--join <code>, --fleet <name>, --coordinator, --yes, --name <name>, --no-agents, --no-wizard, --dry-run)" >&2; exit 2 ;;
+    *) echo "takt install: unknown argument $1 (--join <code>, --fleet <name>, --coordinator, --yes, --name <name>, --no-agents, --no-wizard, --beta, --dry-run)" >&2; exit 2 ;;
   esac
 done
 [ -n "${TAKT_JOIN:-}${TAKT_FLEET:-}${TAKT_COORDINATOR:-}${TAKT_YES:-}" ] && ANSWERED=1
@@ -499,6 +562,10 @@ command -v curl >/dev/null 2>&1 || die "the installer needs curl, which isn't in
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/takt-install.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 
+if [ -n "$BETA" ] && { [ "$OS" != linux ] || [ -n "${TAKT_FROM_DIR:-}${TAKT_RELEASE_URL:-}" ]; }; then
+  die "--beta adds the beta package repository, which only Linux packages have. Nothing was installed." \
+    "Download a pre-release for this machine from $RELEASES"
+fi
 if [ "$OS" = linux ] && [ -z "${TAKT_FROM_DIR:-}${TAKT_RELEASE_URL:-}" ]; then
   install_linux
 elif [ "$OS" = linux ]; then

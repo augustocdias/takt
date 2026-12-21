@@ -175,6 +175,10 @@ func TestMachineValuesFromTheDashboardAndFromTheMachineItself(t *testing.T) {
 	if m, _, _ := c.store.GetMachine("gpubox"); m.SleepsAfter() != 5*time.Minute || m.InteractiveKeepCores != 3 || m.InteractiveKeepMemMB != 0 {
 		t.Fatalf("gpubox's own values didn't stick: %+v", m)
 	}
+	// Any joined machine changes another's settings, unless it isn't trusted.
+	if err := c.SetSubmit("gpubox", false, "a test"); err != nil {
+		t.Fatal(err)
+	}
 	if err := cl.SetAutoSleepAfter(ctx, "laptop", 5*time.Minute); err == nil || !strings.Contains(err.Error(), "only its own") {
 		t.Fatalf("gpubox setting when the laptop sleeps: %v", err)
 	}

@@ -72,7 +72,7 @@ Docs: https://takt.now
 
 Run a command as a Takt job and wait for it.
 
-Takt ships your Git working tree, including uncommitted changes. Portable jobs use the project image or an offline Linux MXC sandbox. macOS and Windows jobs use MXC or a VM. Local execution requires --here. The log streams here. When the job ends, takt run prints what it used and exits with the command's exit code.
+Takt ships your Git working tree, including uncommitted changes. Portable jobs use the project image or an offline Linux MXC sandbox. macOS and Windows jobs use MXC or a VM. Local execution requires --here. The log streams here. When the job ends, takt run prints what it used and exits with the command's exit code. When the job waits on something only a person can change, such as a machine with Run jobs here off, and nothing prints to a terminal, it stops waiting after 30 seconds: it says why and exits 75, and the job stays queued.
 
 The job's ID comes first, on stderr: "takt: job ID queued". takt wait ID waits for it from anywhere. With --detach, takt run prints "ID STATE" on stdout and returns at once.
 
@@ -158,7 +158,7 @@ Global options:
 
 Wait for a job and print how it ended.
 
-takt wait prints one line: the job's ID, its state, its exit code and what it used. It brings back the job's artifacts, then exits with the job's exit code.
+takt wait prints one line: the job's ID, its state, its exit code and what it used. It brings back the job's artifacts, then exits with the job's exit code. When the job waits on something only a person can change, such as a machine with Run jobs here off, and nothing prints to a terminal, it stops waiting after 30 seconds: it says why and exits 75, and the job stays queued.
 
 Use it for a job started with takt run --detach, or one whose takt run you lost. It waits through a coordinator restart.
 
@@ -419,7 +419,7 @@ Global options:
 
 Change how Takt uses a machine.
 
-A joined machine can change its own settings. The coordinator's machine can change any machine's.
+Any machine in the fleet can change any machine's settings. A machine that isn't trusted can change only its own, and can't make itself trusted.
 
 ```text
 Usage:
@@ -443,7 +443,7 @@ Global options:
 
 Change a machine's settings.
 
-Most options take on or off. --auto-sleep-after, --interactive-cores and --interactive-mem take a value, or default for Takt's own, and stay set while their switch is off. On a joined machine, takt machine set --jobs on|off with no machine changes that machine. --submit is changed on the coordinator's machine only: it says whether commands on a machine may send jobs to the others.
+Most options take on or off. --auto-sleep-after, --interactive-cores and --interactive-mem take a value, or default for Takt's own, and stay set while their switch is off. On a joined machine, takt machine set --jobs on|off with no machine changes that machine. --trusted says whether commands on a machine may send jobs to the others and change the fleet. A machine that isn't trusted can't make itself trusted.
 
 ```text
 Examples:
@@ -452,7 +452,7 @@ Examples:
   takt machine set build-box --jobs off
   takt machine set build-box --windows on --auto-sleep on
   takt machine set build-box --auto-sleep-after 30m
-  takt machine set guest-laptop --submit off
+  takt machine set guest-laptop --trusted off
   takt machine set burst-1 --wake-command 'gcloud compute instances start burst-1 --zone europe-west4-a' --sleep-command 'gcloud compute instances stop burst-1 --zone europe-west4-a'
 
 Usage:
@@ -488,13 +488,15 @@ How Takt uses it:
                       8G, from 1G to all but 1G (default: 4G)
 
 What it may ask of the fleet:
-  --submit on|off     Let commands on it send jobs to other machines. On by
-                      default. When off, jobs automatically stay on that
-                      machine with the requested isolation. No --here flag
-                      needed. Commands can still read status and wait on
-                      their own jobs, but can't cancel others' jobs or sleep
-                      and wake other machines. Changed on the coordinator's
-                      machine only
+  --trusted on|off    Trust commands on it with the rest of the fleet. On by
+                      default. When off, its jobs automatically stay on that
+                      machine with the requested isolation, no --here flag
+                      needed. Commands there can still read status and wait
+                      on their own jobs, but can't cancel others' jobs,
+                      sleep and wake other machines, change their settings,
+                      or add and remove machines. Any trusted machine
+                      changes it for any machine; one that isn't trusted
+                      can't make itself trusted
 
 What it runs in VMs:
   --windows on|off    Run Windows jobs there in VMs (x86_64 Linux with KVM,
@@ -853,7 +855,7 @@ Global options:
 
 Manage local agent profiles, usage limits and switching.
 
-New sessions use the selected profile. Takt does not restart conversations. Automatic switching is off by default and stays within a provider. Refresh asks the available usage sources for current limits. Record accepts a usage report on stdin. Removing a Takt profile keeps its files. Removing an Omarchy account deletes its saved login after confirmation.
+New sessions use the selected profile. Takt does not restart conversations. Automatic switching is off by default and stays within a provider. Refresh asks the available usage sources for current limits. Record accepts a usage report on stdin. Rename changes the name an account is shown under; an Omarchy account also takes a new ID from it. Removing a Takt profile keeps its files. Removing an Omarchy account deletes its saved login after confirmation.
 
 ```text
 Usage:
@@ -864,6 +866,7 @@ Usage:
   takt accounts use PROVIDER ID
   takt accounts auto PROVIDER on|off
   takt accounts skip-permissions AGENT on|off
+  takt accounts rename PROVIDER ID NAME
   takt accounts order PROVIDER ID...
   takt accounts remove PROVIDER ID
   takt accounts record PROVIDER [ID]
@@ -884,7 +887,7 @@ Global options:
 
 Open a terminal panel or manage Herdr extensions for this user.
 
-The terminal panel opens on Accounts by default. Change machine order and retry or dismiss machine events on the coordinator. Installation and removal apply to both Herdr clients unless you name one. For remote sessions, run the panel where your agents run.
+The terminal panel opens on Accounts by default. Change machine order and retry or dismiss machine events from any machine in the fleet. Installation and removal apply to both Herdr clients unless you name one. For remote sessions, run the panel where your agents run.
 
 ```text
 Usage:
@@ -1142,6 +1145,8 @@ takt exits with:
   2    the command line is wrong: an unknown command, option or argument
   3    there's no such job, machine or join code
   4    no coordinator answered, or this machine is in no fleet
+  75   the job is still queued and only a person can end its wait
+       (takt run and takt wait, when they print to no terminal)
   130  you interrupted it (Ctrl-C)
 
 takt run, takt wait and takt logs -f exit with their job's own code.

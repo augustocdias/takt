@@ -156,14 +156,15 @@ func defineInitFlags(fs *flag.FlagSet) *initOptions {
 type machineSetOptions struct {
 	wakeCommand, sleepCommand                        *string
 	auto, jobs, interactive, windows, macos, linuxVM *string
-	// submit: whether commands there may send jobs to other machines.
+	// submit is --trusted (--submit before): whether commands there may
+	// use and change the rest of the fleet.
 	submit *string
 	// The values beside the switches: "" is not asked, "default" Takt's own.
 	autoAfter, keepCores, keepMem *string
 }
 
 func defineMachineSetFlags(fs *flag.FlagSet) *machineSetOptions {
-	return &machineSetOptions{
+	o := &machineSetOptions{
 		wakeCommand:  fs.String("wake-command", "", "Coordinator command to start an overflow worker (set both commands, or clear both with empty strings)"),
 		sleepCommand: fs.String("sleep-command", "", "Coordinator command to stop the worker when idle"),
 		jobs:         fs.String("jobs", "", "Run jobs there, or nothing (its running jobs go back to the queue)"),
@@ -172,11 +173,14 @@ func defineMachineSetFlags(fs *flag.FlagSet) *machineSetOptions {
 		interactive:  fs.String("interactive", "", "Someone uses it: Takt keeps cores and memory free for them, and runs jobs at the lowest priority"),
 		keepCores:    fs.String("interactive-cores", "", "How many cores Interactive mode keeps free, from 1 to all but one (default: 2, or 1 on a machine with 4 or fewer)"),
 		keepMem:      fs.String("interactive-mem", "", "How much memory Interactive mode keeps free, such as 8G, from 1G to all but 1G (default: 4G)"),
-		submit:       fs.String("submit", "", "Let commands on it send jobs to other machines. On by default. When off, jobs automatically stay on that machine with the requested isolation. No --here flag needed. Commands can still read status and wait on their own jobs, but can't cancel others' jobs or sleep and wake other machines. Changed on the coordinator's machine only"),
+		submit:       fs.String("trusted", "", "Trust commands on it with the rest of the fleet. On by default. When off, its jobs automatically stay on that machine with the requested isolation, no --here flag needed. Commands there can still read status and wait on their own jobs, but can't cancel others' jobs, sleep and wake other machines, change their settings, or add and remove machines. Any trusted machine changes it for any machine; one that isn't trusted can't make itself trusted"),
 		windows:      fs.String("windows", "", "Run Windows jobs there in VMs (x86_64 Linux with KVM, or Windows). Off by default. Off deletes its Windows image"),
 		macos:        fs.String("macos", "", "Use host tools (native), enable the optional Xcode VM alongside MXC (on, about 71 GB), or disable shipped macOS jobs (off)"),
 		linuxVM:      fs.String("linux-vm", "", "Enable a Linux VM for containers on Mac or Windows (off by default)"),
 	}
+	// Scripts written before the rename still say --submit.
+	fs.StringVar(o.submit, "submit", "", "--trusted, by its older name")
+	return o
 }
 
 type machineDrainOptions struct{ remove, cancel *bool }
@@ -232,7 +236,7 @@ var commands = []*command{
 		name: "run", group: "Jobs", passthrough: true,
 		summary: "Run a command as a job and wait for it",
 		about:   "Run a command as a Takt job and wait for it.",
-		details: "Takt ships your Git working tree, including uncommitted changes. Portable jobs use the project image or an offline Linux MXC sandbox. macOS and Windows jobs use MXC or a VM. Local execution requires --here. The log streams here. When the job ends, takt run prints what it used and exits with the command's exit code." +
+		details: "Takt ships your Git working tree, including uncommitted changes. Portable jobs use the project image or an offline Linux MXC sandbox. macOS and Windows jobs use MXC or a VM. Local execution requires --here. The log streams here. When the job ends, takt run prints what it used and exits with the command's exit code. When the job waits on something only a person can change, such as a machine with Run jobs here off, and nothing prints to a terminal, it stops waiting after 30 seconds: it says why and exits 75, and the job stays queued." +
 			"\n\nThe job's ID comes first, on stderr: \"takt: job ID queued\". takt wait ID waits for it from anywhere. With --detach, takt run prints \"ID STATE\" on stdout and returns at once." +
 			"\n\nA single word that names a job in the project's takt.yml runs that job. Anything else runs as a command." +
 			"\n\nIf the session that ran takt run goes away, Takt cancels its job. A --detach job keeps running on its own." +
@@ -259,7 +263,7 @@ var commands = []*command{
 		name: "wait", group: "Jobs",
 		summary: "Wait for a job and print how it ended",
 		about:   "Wait for a job and print how it ended.",
-		details: "takt wait prints one line: the job's ID, its state, its exit code and what it used. It brings back the job's artifacts, then exits with the job's exit code." +
+		details: "takt wait prints one line: the job's ID, its state, its exit code and what it used. It brings back the job's artifacts, then exits with the job's exit code. When the job waits on something only a person can change, such as a machine with Run jobs here off, and nothing prints to a terminal, it stops waiting after 30 seconds: it says why and exits 75, and the job stays queued." +
 			"\n\nUse it for a job started with takt run --detach, or one whose takt run you lost. It waits through a coordinator restart.",
 		examples: []string{"takt wait 20261203-142210-8c1f3a2e", "takt wait --json 20261203-142210-8c1f3a2e"},
 		usage:    []string{"takt wait [--json] ID"},
@@ -378,21 +382,21 @@ var commands = []*command{
 		name: "machine", group: "Machines",
 		summary: "Change a machine: jobs, drain, auto-sleep, Interactive, VMs",
 		about:   "Change how Takt uses a machine.",
-		details: "A joined machine can change its own settings. The coordinator's machine can change any machine's.",
+		details: "Any machine in the fleet can change any machine's settings. A machine that isn't trusted can change only its own, and can't make itself trusted.",
 		usage:   []string{"takt machine set MACHINE OPTION on|off...", "takt machine set MACHINE OPTION VALUE...", "takt machine drain MACHINE [--remove | --cancel]", "takt machine check MACHINE"},
 	},
 	{
 		name: "machine set", group: "Machines",
 		summary: "Turn jobs, auto-sleep, Interactive or VMs on or off",
 		about:   "Change a machine's settings.",
-		details: "Most options take on or off. --auto-sleep-after, --interactive-cores and --interactive-mem take a value, or default for Takt's own, and stay set while their switch is off. On a joined machine, takt machine set --jobs on|off with no machine changes that machine. --submit is changed on the coordinator's machine only: it says whether commands on a machine may send jobs to the others.",
+		details: "Most options take on or off. --auto-sleep-after, --interactive-cores and --interactive-mem take a value, or default for Takt's own, and stay set while their switch is off. On a joined machine, takt machine set --jobs on|off with no machine changes that machine. --trusted says whether commands on a machine may send jobs to the others and change the fleet. A machine that isn't trusted can't make itself trusted.",
 		examples: []string{
 			"takt machine set mac-mini --interactive on",
 			"takt machine set mac-mini --interactive-cores 4 --interactive-mem 8G",
 			"takt machine set build-box --jobs off",
 			"takt machine set build-box --windows on --auto-sleep on",
 			"takt machine set build-box --auto-sleep-after 30m",
-			"takt machine set guest-laptop --submit off",
+			"takt machine set guest-laptop --trusted off",
 			"takt machine set burst-1 --wake-command 'gcloud compute instances start burst-1 --zone europe-west4-a' --sleep-command 'gcloud compute instances stop burst-1 --zone europe-west4-a'",
 		},
 		usage: []string{"takt machine set MACHINE OPTION on|off...", "takt machine set MACHINE OPTION VALUE..."},
@@ -400,9 +404,10 @@ var commands = []*command{
 		options: []optionGroup{
 			{"Overflow workers", []string{"wake-command COMMAND", "sleep-command COMMAND"}},
 			{"How Takt uses it", []string{"jobs on|off", "auto-sleep on|off", "auto-sleep-after TIME", "interactive on|off", "interactive-cores N", "interactive-mem SIZE"}},
-			{"What it may ask of the fleet", []string{"submit on|off"}},
+			{"What it may ask of the fleet", []string{"trusted on|off"}},
 			{"What it runs in VMs", []string{"windows on|off", "macos native|on|off", "linux-vm on|off"}},
 		},
+		internal: []string{"submit"}, // --trusted's name before the rename
 	},
 	{
 		name: "machine drain", group: "Machines",
@@ -555,8 +560,8 @@ var commands = []*command{
 		name: "accounts", group: "Agents",
 		summary: "Check usage and select an agent account",
 		about:   "Manage local agent profiles, usage limits and switching.",
-		usage:   []string{"takt accounts [list | refresh] [--json]", "takt accounts manage [add PROVIDER | login|remove PROVIDER ID]", "takt accounts edit-instructions", "takt accounts add PROVIDER ID [--home PATH | --bin PATH]", "takt accounts use PROVIDER ID", "takt accounts auto PROVIDER on|off", "takt accounts skip-permissions AGENT on|off", "takt accounts order PROVIDER ID...", "takt accounts remove PROVIDER ID", "takt accounts record PROVIDER [ID]"},
-		details: "New sessions use the selected profile. Takt does not restart conversations. Automatic switching is off by default and stays within a provider. Refresh asks the available usage sources for current limits. Record accepts a usage report on stdin. Removing a Takt profile keeps its files. Removing an Omarchy account deletes its saved login after confirmation.",
+		usage:   []string{"takt accounts [list | refresh] [--json]", "takt accounts manage [add PROVIDER | login|remove PROVIDER ID]", "takt accounts edit-instructions", "takt accounts add PROVIDER ID [--home PATH | --bin PATH]", "takt accounts use PROVIDER ID", "takt accounts auto PROVIDER on|off", "takt accounts skip-permissions AGENT on|off", "takt accounts rename PROVIDER ID NAME", "takt accounts order PROVIDER ID...", "takt accounts remove PROVIDER ID", "takt accounts record PROVIDER [ID]"},
+		details: "New sessions use the selected profile. Takt does not restart conversations. Automatic switching is off by default and stays within a provider. Refresh asks the available usage sources for current limits. Record accepts a usage report on stdin. Rename changes the name an account is shown under; an Omarchy account also takes a new ID from it. Removing a Takt profile keeps its files. Removing an Omarchy account deletes its saved login after confirmation.",
 		flags: func(fs *flag.FlagSet) {
 			defineJSONFlag(fs)
 			fs.String("home", "", "Use an agent profile directory")
@@ -569,7 +574,7 @@ var commands = []*command{
 		summary: "Show accounts or fleet activity",
 		about:   "Open a terminal panel or manage Herdr extensions for this user.",
 		usage:   []string{"takt panel [--demo] [--json] [accounts|fleet]", "takt panel install [desktop|tui]", "takt panel uninstall [desktop|tui]", "takt panel up|down MACHINE", "takt panel retry|dismiss EVENT"},
-		details: "The terminal panel opens on Accounts by default. Change machine order and retry or dismiss machine events on the coordinator. Installation and removal apply to both Herdr clients unless you name one. For remote sessions, run the panel where your agents run.",
+		details: "The terminal panel opens on Accounts by default. Change machine order and retry or dismiss machine events from any machine in the fleet. Installation and removal apply to both Herdr clients unless you name one. For remote sessions, run the panel where your agents run.",
 		flags: func(fs *flag.FlagSet) {
 			defineJSONFlag(fs)
 			fs.Bool("demo", false, "Show synthetic data and disable account changes")

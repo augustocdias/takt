@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -791,6 +792,28 @@ var snapshotLockDir = func() string {
 	return filepath.Join(dir, "takt", "snapshot-locks")
 }
 
+type uploadKey struct{}
+
+// ForJob says which job the snapshots pushed under ctx are for, so the
+// coordinator can show the job as uploading while they travel.
+func ForJob(ctx context.Context, j *model.Job) context.Context {
+	return context.WithValue(ctx, uploadKey{}, j)
+}
+
+// uploadQuery names the job a bundle is for, and about how big the bundle
+// is, in the request's query.
+func uploadQuery(ctx context.Context, estimate int64) string {
+	j, _ := ctx.Value(uploadKey{}).(*model.Job)
+	if j == nil {
+		return ""
+	}
+	q := url.Values{"name": {j.Kind}, "project": {j.Project}, "priority": {strconv.Itoa(int(j.Priority))}, "by": {j.RequestedBy}}
+	if estimate > 0 {
+		q.Set("estimate", strconv.FormatInt(estimate, 10))
+	}
+	return "?" + q.Encode()
+}
+
 // PushSnapshot puts commit sha of the repository at repoRoot into the
 // coordinator's copy of repoID at ref, for workers to fetch. On the
 // coordinator's machine that is a git push into its bare repository; from
@@ -835,7 +858,7 @@ func (c *Client) PushSnapshot(ctx context.Context, repoRoot, repoID, ref, sha st
 		_ = pw.CloseWithError(err)
 		written <- err
 	}()
-	req, err := c.newRequest(ctx, "POST", "/repos/"+url.PathEscape(repoID)+"/bundle", pr)
+	req, err := c.newRequest(ctx, "POST", "/repos/"+url.PathEscape(repoID)+"/bundle"+uploadQuery(ctx, gitship.BundleEstimate(repoRoot, sha, known)), pr)
 	if err != nil {
 		_ = pr.CloseWithError(err)
 		<-written

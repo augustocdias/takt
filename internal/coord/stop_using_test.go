@@ -266,12 +266,16 @@ func TestCheckAgainReadsAMachinesPowerSettingsNow(t *testing.T) {
 		t.Fatalf("check again on an offline machine: %d", code)
 	}
 
-	// Over HTTPS gpubox checks itself, never another machine.
+	// Over HTTPS gpubox checks itself.
 	cl := NewRemoteClient(cfg)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if ms, err := cl.CheckAgain(ctx, "gpubox"); err != nil || ms.SleepWhyNot != "" {
 		t.Fatalf("gpubox checking itself: %+v %v", ms, err)
+	}
+	// Any joined machine changes another's settings, unless it isn't trusted.
+	if err := c.SetSubmit("gpubox", false, "a test"); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := cl.CheckAgain(ctx, "homeserver"); err == nil || !strings.Contains(err.Error(), "only its own") {
 		t.Fatalf("gpubox checking homeserver: %v", err)

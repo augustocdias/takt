@@ -154,6 +154,12 @@ and link.
   and reset display. Keep Takt independent of Omarchy at runtime. List
   every signed-in account: one without a usage reading says why on a muted
   line. Omit agents that are not signed in, and preserve measured zeroes.
+- Every other host's panel (Paseo, Orca and any later one) matches the Herdr
+  desktop panel in every detail: the same two tabs, rows, readings, charts,
+  menus and their order, wording, colors, confirmations and refresh timing,
+  with no feature added and none left out. Use the host's own surfaces, text
+  and borders, as Herdr does. A difference the host forces is documented in
+  that panel's README; any other difference blocks the pull request.
 - Compare synthetic screenshots at narrow and wide sizes in both themes.
   Document intentional differences, including host limitations and data
   excluded for privacy, in `extensions/herdr/README.md`.

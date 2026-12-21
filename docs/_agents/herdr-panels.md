@@ -136,7 +136,7 @@ Open **Takt Sidebar** in the command palette on the layout you use.
 
 The sidebar opens on Fleet and follows the selected space. Both tabs
 show connection status in the same spot. Fleet checks for updates about
-every two seconds and Accounts about every ten seconds while the window is
+every two seconds, and so does Accounts, while the window is
 visible. Individual usage readings can be older. CPU and memory
 history stay visible on narrow panes when space permits. Shorter machine
 and job names leave more room for charts and resource details.
@@ -182,7 +182,7 @@ prints a single snapshot. Use `takt panel --json fleet` for JSON.
   below the bar. Takt asks each provider once a minute, and shows a
   reading's age only once it is older than five minutes.
   If new usage is unavailable, you’ll see the saved limits and their age.
-  The desktop panel reads the host’s account data every ten seconds.
+  The desktop panel reads the host’s account data every two seconds.
 - The terminal button starts a protected agent with that profile in a new tab on the
   connected host. The default profile stays unchanged. Remaining credits
   appear separately from time-based limits when the provider supplies them.
@@ -237,7 +237,7 @@ within an availability group. The web dashboard and `takt status` use the
 same order. The event log can dismiss machine events and retry those
 marked retryable. These controls are hidden on older coordinators.
 
-Review join requests on the coordinator. Enter the code from the installer
+Review join requests from any machine in the fleet. Enter the code from the installer
 on the machine you intend to add and check it before approving.
 
 ### Switch accounts

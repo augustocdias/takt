@@ -333,6 +333,10 @@ func TestCapabilityFromTheDashboardAndTheMachineItself(t *testing.T) {
 	if m, _, _ := c.store.GetMachine("gpubox"); !m.WindowsVMsOn() {
 		t.Fatal("gpubox's own setting didn't stick")
 	}
+	// Any joined machine changes another's settings, unless it isn't trusted.
+	if err := c.SetSubmit("gpubox", false, "a test"); err != nil {
+		t.Fatal(err)
+	}
 	if err := cl.SetCapability(ctx, "laptop", "windows_vms", false); err == nil || !strings.Contains(err.Error(), "only its own") {
 		t.Fatalf("gpubox turning off the laptop's Windows VMs: %v", err)
 	}

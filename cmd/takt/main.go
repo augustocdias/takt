@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/term"
 	"takt.now/takt/extensions/herdr/desktop"
 	"takt.now/takt/internal/config"
 	"takt.now/takt/internal/coord"
@@ -771,7 +772,7 @@ func runMachines(stateDir string) {
 			desk += "  sleeps after " + model.IdleWords(m.SleepsAfter()) + " idle"
 		}
 		if !m.MaySubmit() {
-			desk += "  submit off"
+			desk += "  not trusted"
 		}
 		fmt.Printf("%-18s %-20s %s/%-6s %2d cores  %5d/%5d MB avail%s  features=%s\n",
 			label, state, m.OS, m.Arch, m.Cores, m.MemAvailMB, m.MemTotalMB, desk, strings.Join(m.Features, ","))
@@ -997,7 +998,7 @@ func runSubmit(stateDir, sub string, args []string, block bool) {
 		}
 		return
 	}
-	stopSaying := sayWhyItWaits(stateDir, j.ID)
+	stopSaying := sayWhyItWaits(stateDir, j.ID, noOneWatches())
 	stopCtrlC := cancelOnCtrlC(stateDir, j.ID)
 	done, err := coord.NewClient(stateDir).Wait(context.Background(), j.ID)
 	stopCtrlC()
@@ -1059,10 +1060,17 @@ func deliverArtifacts(stateDir string, j model.Job) int {
 // sayWhyItWaits tells, on stderr, why job id still waits in the queue after
 // a few seconds, and again whenever that changes, until stop is called: a
 // takt run that waits says so rather than going quiet.
-func sayWhyItWaits(stateDir, id string) (stop func()) {
+//
+// A wait that only a person can end is different when no one watches: an
+// agent that ran this, often behind a pipe that holds the line above back,
+// would wait out its whole timeout. With handBack, after handBackAfter of
+// such a wait the command says so and exits exitNeedsPerson; the job stays
+// queued.
+func sayWhyItWaits(stateDir, id string, handBack bool) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		said := ""
+		var stuckSince time.Time
 		t := time.NewTicker(10 * time.Second)
 		defer t.Stop()
 		for {
@@ -1075,15 +1083,47 @@ func sayWhyItWaits(stateDir, id string) (stop func()) {
 			if err != nil {
 				continue
 			}
+			stuck := false
 			for _, q := range st.Queued {
-				if q.ID == id && q.WaitReason != "" && q.WaitReason != said && ctx.Err() == nil {
+				if q.ID != id || q.WaitReason == "" || ctx.Err() != nil {
+					continue
+				}
+				if q.WaitReason != said {
 					said = q.WaitReason
 					fmt.Fprintf(os.Stderr, "takt: %s waits: %s\n", id, said)
 				}
+				stuck = q.WaitNeedsPerson
+			}
+			switch {
+			case !stuck:
+				stuckSince = time.Time{}
+			case stuckSince.IsZero():
+				stuckSince = time.Now()
+			case handBack && time.Since(stuckSince) >= handBackAfter && ctx.Err() == nil:
+				fmt.Fprint(os.Stderr, handBackText(id, said))
+				os.Exit(exitNeedsPerson)
 			}
 		}
 	}()
 	return cancel
+}
+
+// handBackAfter is how long a job may wait on a person before a takt run
+// or takt wait that no one watches stops waiting for it.
+const handBackAfter = 30 * time.Second
+
+// noOneWatches says this command prints to no terminal: an agent or a
+// script ran it. A person who only redirects stdout still reads stderr.
+func noOneWatches() bool {
+	return !term.IsTerminal(int(os.Stdout.Fd())) && !term.IsTerminal(int(os.Stderr.Fd()))
+}
+
+// handBackText is what a command that stops waiting says: why, that the
+// job is still queued, and what to do next.
+func handBackText(id, why string) string {
+	return fmt.Sprintf("takt: %s is still queued, and only a person can end its wait: %s\n"+
+		"takt: stopped waiting here (exit %d). The job stays queued and starts once that changes. Say so to the person, then takt wait %s for its result, or takt cancel %s.\n",
+		id, why, exitNeedsPerson, id, id)
 }
 
 // cancelOnCtrlC stops job id, until stop is called, when someone presses
@@ -1129,7 +1169,9 @@ func runWait(stateDir string, args []string) {
 	asJSON := defineJSONFlag(fs)
 	parseFlags("wait", fs, args)
 	id := oneArg("wait", fs.Args(), "give the job's ID")
+	stopSaying := sayWhyItWaits(stateDir, id, noOneWatches())
 	j, err := coord.NewClient(stateDir).Wait(context.Background(), id)
+	stopSaying()
 	if err != nil {
 		fatal(jobErr(id, err))
 	}
@@ -1487,7 +1529,7 @@ func runMachineSet(stateDir string, args []string) {
 		{"--linux-vm", "linux_vm", "the Linux VM for containers", *linuxVM},
 	}
 	submit := o.submit
-	vals := map[string]string{"--auto-sleep": *auto, "--jobs": *jobs, "--interactive": *interactive, "--submit": *submit}
+	vals := map[string]string{"--auto-sleep": *auto, "--jobs": *jobs, "--interactive": *interactive, "--trusted": *submit}
 	for _, c := range caps {
 		vals[c.flag] = c.v
 	}
@@ -1593,9 +1635,9 @@ func runMachineSet(stateDir string, args []string) {
 			fatal(machineErr(name, err))
 		}
 		if *submit == "on" {
-			fmt.Printf("takt: commands on %s may send jobs to other machines.\n", name)
+			fmt.Printf("takt: %s is trusted: commands there may use and change the whole fleet.\n", name)
 		} else {
-			fmt.Printf("takt: commands on %s may no longer send jobs to other machines, cancel others' jobs, or sleep and wake other machines. New jobs automatically stay on %s with the requested isolation. Commands can still read status and wait on their own jobs.\n", name, name)
+			fmt.Printf("takt: %s is no longer trusted: commands there can't send jobs to other machines, cancel others' jobs, sleep and wake other machines, change their settings, or add and remove machines. New jobs automatically stay on %s with the requested isolation. Commands can still read status and wait on their own jobs.\n", name, name)
 		}
 	}
 	if *jobs != "" {

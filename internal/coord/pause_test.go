@@ -171,6 +171,10 @@ func TestAMachinePausesOnlyItselfOverHTTPS(t *testing.T) {
 	if res, err := cl.SetPaused(ctx, "gpubox", false); err != nil || res.Machine.Paused() {
 		t.Fatalf("gpubox resuming itself by name: %+v %v", res, err)
 	}
+	// Any joined machine changes another's settings, unless it isn't trusted.
+	if err := c.SetSubmit("gpubox", false, "a test"); err != nil {
+		t.Fatal(err)
+	}
 	// Another machine: refused, and left alone.
 	_, err = cl.SetPaused(ctx, "workstation", true)
 	if err == nil || !strings.Contains(err.Error(), "only its own") {
@@ -307,7 +311,7 @@ func TestAutoSleepFromTheDashboardAndFromTheMachineItself(t *testing.T) {
 		t.Fatalf("sleep_why_not: %q", why)
 	}
 
-	// Over HTTPS gpubox sets its own auto-sleep, never another machine's.
+	// Over HTTPS gpubox sets its own auto-sleep.
 	cl := NewRemoteClient(cfg)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -316,6 +320,10 @@ func TestAutoSleepFromTheDashboardAndFromTheMachineItself(t *testing.T) {
 	}
 	if m, _, _ := c.store.GetMachine("gpubox"); !m.AutoSleep {
 		t.Fatal("gpubox's own auto-sleep didn't stick")
+	}
+	// Any joined machine changes another's settings, unless it isn't trusted.
+	if err := c.SetSubmit("gpubox", false, "a test"); err != nil {
+		t.Fatal(err)
 	}
 	if err := cl.SetAutoSleep(ctx, "homeserver", false); err == nil || !strings.Contains(err.Error(), "only its own") {
 		t.Fatalf("gpubox turning off homeserver's auto-sleep: %v", err)
@@ -417,6 +425,10 @@ func TestAMachineDrainsOnlyItselfOverHTTPS(t *testing.T) {
 	}
 	if res, err := cl.DrainMachine(ctx, "gpubox", false, false); err != nil || res.Machine.Draining() {
 		t.Fatalf("gpubox ending its drain: %+v %v", res, err)
+	}
+	// Any joined machine changes another's settings, unless it isn't trusted.
+	if err := c.SetSubmit("gpubox", false, "a test"); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := cl.DrainMachine(ctx, "workstation", true, false); err == nil || !strings.Contains(err.Error(), "only its own") {
 		t.Fatalf("gpubox draining the coordinator's machine: %v", err)
@@ -616,5 +628,33 @@ func TestRetirementRetriesWhenTokenWriteFails(t *testing.T) {
 	}
 	if _, err := c.tokens.auth(token, hello); err != link.ErrRevoked {
 		t.Fatalf("retired worker could rejoin: %v", err)
+	}
+}
+
+// A wait nothing ends by itself is marked, so a takt run no one watches
+// hands it back instead of waiting out its timeout. A full machine isn't one.
+func TestAWaitOnlyAPersonEndsIsMarked(t *testing.T) {
+	now := time.Now()
+	ms := []model.MachineStatus{
+		{Machine: model.Machine{Name: "laptop", OS: "linux", Cores: 8, MemTotalMB: 16384, MemAvailMB: 12000, Online: true, Features: []string{"linux", "on:laptop"}}},
+		{Machine: model.Machine{Name: "server", OS: "linux", Cores: 8, MemTotalMB: 16384, MemAvailMB: 12000, Online: true, Features: []string{"linux"}}},
+	}
+	here := model.Job{ID: "here", Here: true, Needs: model.Needs{Cores: 1, MemMB: 512, Features: []string{"on:laptop"}}}
+	full := map[string]sched.Usage{"laptop": {Cores: 8, Jobs: 4}, "server": {Cores: 8, Jobs: 4}}
+	if w := waitWordsFor(here, ms, full, "", nil, false, now); w.person {
+		t.Fatalf("a full machine frees up by itself: %q", w.why)
+	}
+	ms[0].PausedSince = now
+	if w := waitWordsFor(here, ms, nil, "", nil, false, now); !w.person {
+		t.Fatalf("Run jobs here off needs a person: %q", w.why)
+	}
+	// Another machine has room for a job that goes anywhere.
+	plain := model.Job{ID: "any", SnapshotRef: "refs/x", Needs: model.Needs{Cores: 1, MemMB: 512}}
+	if w := waitWordsFor(plain, ms, full, "", nil, false, now); w.person {
+		t.Fatalf("the server only lacks room: %q", w.why)
+	}
+	ms[1].Online = false
+	if w := waitWordsFor(plain, ms, nil, "", nil, false, now); !w.person {
+		t.Fatalf("jobs off on the only machine online: %q", w.why)
 	}
 }

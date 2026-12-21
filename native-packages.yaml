@@ -7,7 +7,7 @@
 ---
 schema: 1
 tool:
-  version: 0.16.1
+  version: 0.17.0
   nfpm: 2.47.0
 nfpm: packaging/nfpm.yaml
 # Windows programs and installers are signed through Azure Artifact Signing
@@ -68,8 +68,10 @@ targets:
 release:
   repository: crmne/takt
   checksums: checksums.txt
-  # A prerelease (v0.1.0-rc.1) builds only the MSIs from this file, with
-  # its recipes deferred; native-packages.preview.yaml has its DEB and RPM.
+  # A prerelease (v0.1.0-rc.1) builds from this file too: its DEB, RPM,
+  # Arch and Windows Installer packages, with no Alpine package and none
+  # of the recipes in templates, which native-packages leaves to stable
+  # releases.
   prereleases: true
 assets:
   LINUX_AMD64:
@@ -131,16 +133,20 @@ repositories:
     title: "Point the Nix flake at Takt @VERSION@"
     publish: push
 # The signed repositories machines install and update Takt from, shared
-# with the other apps published there under one name, "plenty". Stable
-# releases only: native-packages never publishes a prerelease here, and
-# packaging.yml publishes only when the repository variable PUBLISH_HOSTED
-# is true. keep: the versions a worker can still be asked for while its
-# coordinator lags behind the newest release.
+# with the other apps published there under one name, "plenty". Each has a
+# beta channel (beta: true), a repository of its own named "plenty-beta" in
+# its beta/ folder: a stable release goes to both, a prerelease to beta
+# alone, so only machines that added the
+# beta repository are offered one. packaging.yml publishes only when the
+# repository variable PUBLISH_HOSTED is true. keep: the versions a worker
+# can still be asked for while its coordinator lags behind the newest
+# release.
 apt:
   url: https://pkgs.plenty.is/apt
   name: plenty
   signing_key: B0B95BF2B3E883399AD408210F7B5D50F63E25E8
   keep: 5
+  beta: true
   bucket:
     endpoint: https://7750c5bde5546d783eb87779b06ea410.r2.cloudflarestorage.com
     name: pkgs
@@ -151,6 +157,7 @@ dnf:
   name: plenty
   signing_key: B0B95BF2B3E883399AD408210F7B5D50F63E25E8
   keep: 5
+  beta: true
   bucket:
     endpoint: https://7750c5bde5546d783eb87779b06ea410.r2.cloudflarestorage.com
     name: pkgs
@@ -161,6 +168,7 @@ pacman:
   name: plenty
   signing_key: B0B95BF2B3E883399AD408210F7B5D50F63E25E8
   keep: 5
+  beta: true
   bucket:
     endpoint: https://7750c5bde5546d783eb87779b06ea410.r2.cloudflarestorage.com
     name: pkgs

@@ -15,7 +15,7 @@ import (
 	"takt.now/takt/internal/sched"
 )
 
-// With Submit jobs off for a machine, commands there (its token) run jobs
+// With Trusted off for a machine, commands there (its token) run jobs
 // on that machine only: they still read the fleet and cancel their own
 // jobs, and can't send jobs elsewhere, cancel others' jobs or sleep other
 // machines. It is on for every machine until someone turns it off, and
@@ -54,18 +54,14 @@ func TestSubmitOffKeepsAMachinesCommandsToItself(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Only the coordinator's machine turns it off: not the machine itself.
-	if err := cl.SetSubmit(ctx, "gpubox", false); err == nil || !strings.Contains(err.Error(), "coordinator's machine only") {
-		t.Fatalf("a machine changed its own Submit jobs setting: %v", err)
-	}
 	if err := c.SetSubmit("desk", false, "a test"); err == nil {
-		t.Fatal("Submit jobs went off for the coordinator's own machine")
+		t.Fatal("the coordinator's own machine stopped being trusted")
 	}
 	if err := c.SetSubmit("gpubox", false, "a test"); err != nil {
 		t.Fatal(err)
 	}
 	if err := cl.SetSubmit(ctx, "gpubox", true); err == nil {
-		t.Fatal("a machine turned its own Submit jobs back on")
+		t.Fatal("a machine turned its own Trusted setting back on")
 	}
 
 	// No client changes or --here needed. The token wins over a supplied
@@ -79,25 +75,25 @@ func TestSubmitOffKeepsAMachinesCommandsToItself(t *testing.T) {
 	if sched.FeaturesFit(model.Machine{Name: "tower", Hostname: "gpubox"}, local, local.Needs) {
 		t.Fatal("a hostname alias matched a restricted job")
 	}
-	if _, err := cl.Submit(ctx, withPin(fleetJob, "tower")); err == nil || !strings.Contains(err.Error(), "takt machine set gpubox --submit on") {
+	if _, err := cl.Submit(ctx, withPin(fleetJob, "tower")); err == nil || !strings.Contains(err.Error(), "takt machine set gpubox --trusted on") {
 		t.Fatalf("explicit remote pin: %v", err)
 	}
 	impossible := fleetJob
 	impossible.Needs.Features = []string{"cuda"}
-	if _, err := cl.Submit(ctx, impossible); err == nil || !strings.Contains(err.Error(), "Submit jobs is off for gpubox") {
+	if _, err := cl.Submit(ctx, impossible); err == nil || !strings.Contains(err.Error(), "gpubox isn't trusted") {
 		t.Fatalf("missing local capability: %v", err)
 	}
 	// Jobs on itself still go: --here, and one sent to itself by name.
 	mine, err := cl.Submit(ctx, hereJob)
 	if err != nil {
-		t.Fatalf("a --here job with Submit jobs off: %v", err)
+		t.Fatalf("a --here job that isn't trusted: %v", err)
 	}
 	if _, err := cl.Submit(ctx, withPin(fleetJob, "gpubox")); err != nil {
-		t.Fatalf("a job sent to itself with Submit jobs off: %v", err)
+		t.Fatalf("a job sent to itself that isn't trusted: %v", err)
 	}
 	// It reads the fleet, and cancels what it submitted, nothing else.
 	if _, err := cl.Status(ctx); err != nil {
-		t.Fatalf("status with Submit jobs off: %v", err)
+		t.Fatalf("status that isn't trusted: %v", err)
 	}
 	if err := cl.Cancel(ctx, theirs.ID); err == nil || !strings.Contains(err.Error(), "only the jobs it submitted") {
 		t.Fatalf("cancelled another machine's job: %v", err)
@@ -126,7 +122,7 @@ func TestSubmitOffKeepsAMachinesCommandsToItself(t *testing.T) {
 	cur, _, _ := c.store.GetMachine("gpubox")
 	keepCoordinatorFields(&probed, cur)
 	if probed.MaySubmit() {
-		t.Fatal("a probe turned Submit jobs back on")
+		t.Fatal("a probe turned Trusted back on")
 	}
 	if err := c.SetSubmit("gpubox", true, "a test"); err != nil {
 		t.Fatal(err)
@@ -141,7 +137,7 @@ func withPin(j model.Job, machine string) model.Job {
 	return j
 }
 
-// The dashboard's Submit jobs toggle does what takt machine set --submit
+// The dashboard's Trusted toggle does what takt machine set --trusted
 // does, from this machine's browser only.
 func TestDashboardSubmitToggle(t *testing.T) {
 	c, err := New(Config{StateDir: t.TempDir()})
@@ -200,7 +196,7 @@ func TestSubmitOffShipsOnlyToLocalRunner(t *testing.T) {
 	if err := cl.Ship(ctx, &noImage); err == nil || !strings.Contains(err.Error(), "no Linux MXC") || noImage.Here {
 		t.Fatalf("remote MXC changed local execution: %v", err)
 	}
-	if !strings.Contains(strings.Join(notes.Lines(), " "), "Submit jobs is off for "+cfg.Name) {
+	if !strings.Contains(strings.Join(notes.Lines(), " "), cfg.Name+" isn't trusted") {
 		t.Fatal("missing local-only explanation for MCP")
 	}
 	job := model.Job{WorkDir: gitRepo(t, map[string]string{"Dockerfile": "FROM alpine\n"}), Command: "echo ok", Isolation: "isolated"}
@@ -245,5 +241,36 @@ func TestSubmitOffRunsOnSubmittingWorker(t *testing.T) {
 	done, err := cl.Wait(ctx, job.ID)
 	if err != nil || done.State != model.StateDone || done.Machine != cfg.Name || done.Here {
 		t.Fatalf("local job finished on %q, state %q: %v", done.Machine, done.State, err)
+	}
+}
+
+// A person at any joined machine changes the fleet's settings from there,
+// not only from the coordinator's machine.
+func TestAJoinedMachineChangesAnotherMachinesSettings(t *testing.T) {
+	c, cfg := remoteFleet(t)
+	_ = c.store.UpsertMachine(model.Machine{Name: "gpubox", OS: "linux", Arch: "amd64", Online: true})
+	_ = c.store.UpsertMachine(model.Machine{Name: "laptop", OS: "linux", Arch: "amd64", Online: true})
+	cl := NewRemoteClient(cfg)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	if err := cl.SetAutoSleepAfter(ctx, "laptop", 5*time.Minute); err != nil {
+		t.Fatalf("gpubox setting when the laptop sleeps: %v", err)
+	}
+	if m, _, _ := c.store.GetMachine("laptop"); m.SleepsAfter() != 5*time.Minute {
+		t.Fatalf("the laptop sleeps after %v, want 5m", m.SleepsAfter())
+	}
+	if res, err := cl.SetPaused(ctx, "laptop", true); err != nil || !res.Machine.Paused() {
+		t.Fatalf("gpubox turning the laptop's jobs off: %+v %v", res, err)
+	}
+
+	if err := c.SetSubmit("gpubox", false, "a test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := cl.SetAutoSleepAfter(ctx, "laptop", 10*time.Minute); err == nil || !strings.Contains(err.Error(), "isn't trusted") {
+		t.Fatalf("gpubox, that isn't trusted, setting when the laptop sleeps: %v", err)
+	}
+	if m, _, _ := c.store.GetMachine("laptop"); m.SleepsAfter() != 5*time.Minute {
+		t.Fatalf("a machine that isn't trusted changed the laptop: sleeps after %v", m.SleepsAfter())
 	}
 }

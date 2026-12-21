@@ -36,7 +36,7 @@ func herdrResume(getenv func(string) string, agent string, pid int, in input) {
 		return
 	}
 	// stdout is the hook JSON channel. Only write to the controlling terminal.
-	tty, err := resumeTTY()
+	tty, err := resumeTTY(pid)
 	if err != nil {
 		return
 	}

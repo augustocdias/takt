@@ -93,7 +93,9 @@ in {
       default = let
         h = config.users.users.${user}.home or null;
       in
-        if h != null then h else "/Users/${user}";
+        if h != null
+        then h
+        else "/Users/${user}";
       defaultText = lib.literalExpression "config.users.users.\${config.system.primaryUser}.home, else \"/Users/\${config.system.primaryUser}\"";
       description = "`system.primaryUser`'s home: its Library holds the worker's credential and the agents' logs. Unused with `wholeMachine`.";
     };
@@ -114,6 +116,17 @@ in {
           };
         };
       };
+    };
+    devcontainer = mkOption {
+      type = types.nullOr (pkgs.formats.json {}).type;
+      default = null;
+      example = lib.literalExpression ''
+        {
+          image = "nixos/nix:2.36.1";
+          containerEnv.NIX_CONFIG = "experimental-features = nix-command flakes";
+        }
+      '';
+      description = "Written to /etc/takt/devcontainer.json: the image jobs run in when their project has no takt.yml image, devcontainer or Dockerfile. It must name an image; a build context outside the project never ships with the job.";
     };
     wholeMachine = {
       enable = mkEnableOption "Takt for the whole Mac: a hidden `takt` account and LaunchDaemons that start at boot with nobody logged in. macOS VMs need a login session, so such a Mac runs Linux container jobs only. Join its worker as root, with every address `takt join-command` prints: `sudo takt worker join --url 'URL' --urls 'URLS' --pin 'PIN' --token-file FILE --no-agents`, or without `--urls 'URLS'` when that line prints none, as a coordinator on an older Takt does, whose printed line ends in `/install`: give `--url` that base address without the suffix (`https://HOST:PORT`), since the worker appends `/worker/connect` itself. Then run `takt skill install` and `takt herdr setup` as yourself, since the join sets up no coding agents or launchers as root; run `takt herdr setup` again after each Nix update, and point Takt's MCP command at the new Takt in the file `takt skill status` names when it shows that server outdated or broken, then open a new interactive shell, where `takt doctor` confirms the install and `takt sessions` shows a started agent protected";
@@ -155,7 +168,13 @@ in {
   };
 
   config = mkIf cfg.enable (lib.mkMerge [
-    {environment.systemPackages = [cfg.package];}
+    {
+      assertions = [(import ./devcontainer.nix {inherit lib;} cfg.devcontainer)];
+      environment.systemPackages = [cfg.package];
+      environment.etc."takt/devcontainer.json" = mkIf (cfg.devcontainer != null) {
+        source = (pkgs.formats.json {}).generate "takt-devcontainer.json" cfg.devcontainer;
+      };
+    }
 
     (mkIf (!whole) {
       # A join stores the credential and restarts this module's agent (its nix-darwin label) instead of installing its own.
@@ -168,14 +187,15 @@ in {
           };
         })
         (mkIf cfg.worker.enable {
-          takt-worker = lib.recursiveUpdate (agent "worker" cfg.worker.path {
-            ProgramArguments = [program "worker" "serve"];
-            # Runs while the user's credential exists: a join starts it, a removal (which deletes it) stops it.
-            KeepAlive.PathState."${cfg.home}/Library/Application Support/takt/worker.json" = true;
-          }) {
-            # A revocation, which the worker itself runs, then leaves this agent in place.
-            environment.TAKT_EXTERNAL_SERVICE = config.launchd.user.agents.takt-worker.serviceConfig.Label;
-          };
+          takt-worker =
+            lib.recursiveUpdate (agent "worker" cfg.worker.path {
+              ProgramArguments = [program "worker" "serve"];
+              # Runs while the user's credential exists: a join starts it, a removal (which deletes it) stops it.
+              KeepAlive.PathState."${cfg.home}/Library/Application Support/takt/worker.json" = true;
+            }) {
+              # A revocation, which the worker itself runs, then leaves this agent in place.
+              environment.TAKT_EXTERNAL_SERVICE = config.launchd.user.agents.takt-worker.serviceConfig.Label;
+            };
         })
       ];
     })

@@ -157,6 +157,70 @@ func TestInstallScriptDryRunPerDistribution(t *testing.T) {
 	}
 }
 
+// --beta adds the beta repository beside the stable one, for each package
+// manager: it has the pre-releases, which the stable one never offers. For
+// pacman it goes above the stable section, as pacman takes a package from
+// the first repository that lists it.
+func TestInstallScriptBetaAddsTheBetaRepository(t *testing.T) {
+	cases := []struct {
+		name, release, manager string
+		want                   []string
+	}{
+		{"Ubuntu", ubuntu, "apt-get", []string{
+			"Suites: stable",
+			"+ write /etc/apt/sources.list.d/plenty-beta.sources:\n    Types: deb\n    URIs: https://pkgs.plenty.is/apt/beta\n    Suites: beta\n    Components: main\n    Signed-By: /etc/apt/keyrings/plenty.gpg\n",
+			"apt-get install -y takt",
+		}},
+		{"Fedora", fedora, "dnf", []string{
+			"/etc/yum.repos.d/plenty.repo",
+			"+ curl -fsSL https://pkgs.plenty.is/rpm/beta/plenty-beta.repo -o ",
+			"/etc/yum.repos.d/plenty-beta.repo",
+			"+ sudo dnf install -y takt\n+ sudo dnf upgrade -y --refresh takt\n",
+		}},
+		{"Arch", arch, "pacman", []string{
+			"+ append to /etc/pacman.conf:\n    [plenty]\n",
+			"+ add to /etc/pacman.conf, above [plenty]:\n    [plenty-beta]\n    SigLevel = Required\n    Server = https://pkgs.plenty.is/arch/beta/$arch\n",
+			"--noconfirm takt",
+		}},
+		{"openSUSE Tumbleweed", "PRETTY_NAME=\"openSUSE Tumbleweed\"\nID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n", "zypper", []string{
+			"https://pkgs.plenty.is/rpm plenty\n",
+			"+ sudo zypper --non-interactive addrepo --refresh --gpgcheck-allow-unsigned-package https://pkgs.plenty.is/rpm/beta plenty-beta\n",
+			"+ sudo zypper --non-interactive install takt\n+ sudo zypper --non-interactive update takt\n",
+		}},
+	}
+	for _, c := range cases {
+		env, log := fakeSystem(t, c.release, "Linux", "x86_64", c.manager, "pacman-key", "pacman-conf", "rpm")
+		out, ok := runInstall(t, env, "--dry-run", "--beta", "--no-wizard")
+		t.Logf("%s, --dry-run --beta:\n%s", c.name, out)
+		if !ok {
+			t.Errorf("%s: failed:\n%s", c.name, out)
+			continue
+		}
+		for _, w := range c.want {
+			if !strings.Contains(out, w) {
+				t.Errorf("%s: lacks %q:\n%s", c.name, w, out)
+			}
+		}
+		if ran := calls(t, log); ran != "" {
+			t.Errorf("%s: a dry run ran %q", c.name, ran)
+		}
+		// Without --beta, nothing names the beta repository.
+		if out, _ := runInstall(t, env, "--dry-run", "--no-wizard"); strings.Contains(out, "beta") {
+			t.Errorf("%s: the beta repository without --beta:\n%s", c.name, out)
+		}
+	}
+}
+
+// A Mac has no package repository to add, so --beta refuses there and
+// points at the releases, never installing the stable build in its place.
+func TestInstallScriptBetaRefusesOffLinux(t *testing.T) {
+	env, _ := fakeSystem(t, "", "Darwin", "arm64")
+	out, ok := runInstall(t, env, "--dry-run", "--beta")
+	if ok || !strings.Contains(out, "--beta adds the beta package repository") || !strings.Contains(out, "Nothing was installed") {
+		t.Errorf("ok=%v\n%s", ok, out)
+	}
+}
+
 // TAKT_PKGS_URL points the lab at another repository: every URL the
 // installer writes follows it.
 func TestInstallScriptPackageRepositoryOverride(t *testing.T) {
