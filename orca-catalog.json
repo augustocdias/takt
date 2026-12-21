@@ -1,0 +1,46 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-catalog.v2.schema.json",
+  "catalogVersion": 2,
+  "name": "Takt",
+  "owner": "crmne",
+  "plugins": [
+    {
+      "id": "crmne.takt",
+      "description": "Takt's Fleet and Accounts in Orca's sidebar: machines, running and queued jobs, the event log, and each agent account's usage, with the same controls as Takt's Herdr panel.",
+      "categories": [
+        "panels",
+        "integrations"
+      ],
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/crmne/takt.git",
+        "ref": "main",
+        "path": "extensions/orca"
+      },
+      "releases": [
+        {
+          "version": "0.4.0",
+          "commit": "b71109f5aa79095c78186263daa6915e0ac11c5e",
+          "contentHash": "287f8390c5d6bd815c35aca5fa0feaaeb0812414e50806a630ca407b8930156b",
+          "execution": "trusted-worker",
+          "minimumOrca": "1.4.248",
+          "name": "Takt",
+          "contributes": [
+            {
+              "kind": "panels",
+              "name": "Takt"
+            }
+          ],
+          "capabilities": [
+            "workspace:read",
+            "workspace:write",
+            "terminal:send"
+          ],
+          "license": "AGPL-3.0-only",
+          "repository": "https://github.com/crmne/takt",
+          "homepage": "https://takt.now"
+        }
+      ]
+    }
+  ]
+}
