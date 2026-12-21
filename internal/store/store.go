@@ -348,6 +348,28 @@ func (s *Store) SaveJob(j model.Job) error {
 	return err
 }
 
+// RequeueJob writes a job back to the queue, but only while its row is still
+// attempt `attempt` of a running job: a cancellation, or a newer attempt,
+// that lands first stands. It reports whether it wrote.
+func (s *Store) RequeueJob(j model.Job, attempt int) (bool, error) {
+	raw, err := json.Marshal(j)
+	if err != nil {
+		return false, err
+	}
+	res, err := s.db.Exec(
+		`UPDATE jobs SET state = ?, priority = ?, group_id = ?, dedupe_key = ?, machine = ?, ended_at = 0, data = ?
+		 WHERE id = ? AND state = ?
+		   AND COALESCE(json_extract(data, '$.retries'), 0) + COALESCE(json_extract(data, '$.requeues'), 0) = ?`,
+		string(j.State), int(j.Priority), j.GroupID, j.DedupeKey, j.Machine, string(raw),
+		j.ID, string(model.StateRunning), attempt,
+	)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
 func (s *Store) GetJob(id string) (model.Job, bool, error) {
 	var raw string
 	err := s.db.QueryRow(`SELECT data FROM jobs WHERE id = ?`, id).Scan(&raw)
