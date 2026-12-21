@@ -92,7 +92,7 @@ in {
       };
     };
     worker = {
-      enable = mkEnableOption "the Takt worker (`takt worker serve`). Join it once, as root, with the URL, pin and token from the line `takt join-command` prints: `sudo takt worker join --url URL --pin PIN --token-file FILE`";
+      enable = mkEnableOption "the Takt worker (`takt worker serve`). Join it once, as root, with the URL, URLs, pin and token from the line `takt join-command` prints: `sudo takt worker join --url 'URL' --urls 'URLS' --pin 'PIN' --token-file FILE --no-agents`, or without `--urls 'URLS'` when that line prints none, as a coordinator on an older Takt does, whose printed line ends in `/install`: give `--url` that base address without the suffix (`https://HOST:PORT`), since the worker appends `/worker/connect` itself. Then run `takt skill install` and `takt herdr setup` as yourself, since the join sets up no coding agents or launchers as root; run `takt herdr setup` again after each Nix update, and point Takt's MCP command at the new Takt in the file `takt skill status` names when it shows that server outdated or broken, then open a new interactive shell, where `takt doctor` confirms the install and `takt sessions` shows a started agent protected";
       path = mkOption {
         type = types.listOf types.package;
         default = with pkgs; [git docker-client bubblewrap];

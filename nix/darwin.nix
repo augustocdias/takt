@@ -129,7 +129,7 @@ in {
       description = "Written to /etc/takt/devcontainer.json: the image jobs run in when their project has no takt.yml image, devcontainer or Dockerfile. It must name an image; a build context outside the project never ships with the job.";
     };
     wholeMachine = {
-      enable = mkEnableOption "Takt for the whole Mac: a hidden `takt` account and LaunchDaemons that start at boot with nobody logged in. macOS VMs need a login session, so such a Mac runs Linux container jobs only. Join its worker as root: `sudo takt worker join --url URL --pin PIN --token-file FILE`";
+      enable = mkEnableOption "Takt for the whole Mac: a hidden `takt` account and LaunchDaemons that start at boot with nobody logged in. macOS VMs need a login session, so such a Mac runs Linux container jobs only. Join its worker as root, with every address `takt join-command` prints: `sudo takt worker join --url 'URL' --urls 'URLS' --pin 'PIN' --token-file FILE --no-agents`, or without `--urls 'URLS'` when that line prints none, as a coordinator on an older Takt does, whose printed line ends in `/install`: give `--url` that base address without the suffix (`https://HOST:PORT`), since the worker appends `/worker/connect` itself. Then run `takt skill install` and `takt herdr setup` as yourself, since the join sets up no coding agents or launchers as root; run `takt herdr setup` again after each Nix update, and point Takt's MCP command at the new Takt in the file `takt skill status` names when it shows that server outdated or broken, then open a new interactive shell, where `takt doctor` confirms the install and `takt sessions` shows a started agent protected";
       users = mkOption {
         type = types.listOf types.str;
         default = [user];
@@ -157,7 +157,7 @@ in {
       };
     };
     worker = {
-      enable = mkEnableOption "the Takt worker (`takt worker serve`) as a LaunchAgent, or a LaunchDaemon with `wholeMachine`. Per user, join it once, as `system.primaryUser`, in a shell started after activation (it needs TAKT_EXTERNAL_SERVICE), with the URL, pin and token from the line `takt join-command` prints: `takt worker join --url URL --pin PIN --token-file FILE`. TAKT_EXTERNAL_SERVICE keeps the join from installing a second agent";
+      enable = mkEnableOption "the Takt worker (`takt worker serve`) as a LaunchAgent, or a LaunchDaemon with `wholeMachine`. Per user, join it once, as `system.primaryUser`, in a shell started after activation (it needs TAKT_EXTERNAL_SERVICE), with the URL, URLs, pin and token from the line `takt join-command` prints: `takt worker join --url 'URL' --urls 'URLS' --pin 'PIN' --token-file FILE`, or without `--urls 'URLS'` when that line prints none, as a coordinator on an older Takt does, whose printed line ends in `/install`: give `--url` that base address without the suffix (`https://HOST:PORT`), since the worker appends `/worker/connect` itself. TAKT_EXTERNAL_SERVICE keeps the join from installing a second agent";
       path = mkOption {
         type = types.listOf types.package;
         default = with pkgs; [git tart];
