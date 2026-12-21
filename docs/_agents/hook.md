@@ -9,7 +9,7 @@ description: "Takt's Claude Code and Codex hooks protect each session, give it a
 
 # The hooks
 
-Takt adds two hooks to Claude Code and Codex. The session-start hook protects each session, gives it a scratch folder and tells the agent about the fleet. The command hook moves heavy work out of the session into Takt jobs. The skill tells agents what to send to Takt; the hooks make sure, even when an agent forgets.
+Takt adds two hooks to Claude Code, Codex and Hermes. The session-start hook protects each session, gives it a scratch folder and tells the agent about the fleet. The command hook moves heavy work out of the session into Takt jobs. The skill tells agents what to send to Takt; the hooks make sure, even when an agent forgets.
 
 ## When a session starts
 
@@ -140,6 +140,16 @@ Takt: this session is at its memory cap (12.5G of 12G, 98% stalled), so everythi
 ```
 
 It speaks when the session's scope is within 5% of its memory limit and its processes all waited for memory at least 20% of the last 10 seconds. Below that, it says nothing.
+
+## In Hermes
+
+Hermes runs the same two hooks as shell hooks from `~/.hermes/config.yaml`, once you [approve them]({{ '/agents/#approving-the-hook-in-hermes' | relative_url }}). Three things differ:
+
+- **Session context arrives with the first message.** Hermes takes context for the model only before a turn, so `takt hook session-start` runs before each turn and answers a session's first one. A resumed session gets no context.
+- **No context beside a command.** Hermes has no place for it, so a moved command says it was moved in its own output, and the memory-cap warning reaches Hermes only inside a denial.
+- **Older versions deny.** An older Hermes, such as 0.19 from PyPI, doesn't take a rewritten command, so there the hook denies with the `takt run` line to use. Hermes 1.0.8 takes it.
+
+The hooks cover Hermes's `terminal` and `write_file` tools. A `terminal` that runs somewhere other than this computer (Docker, SSH, a cloud sandbox) has no `takt` to run the moved command with: turn the command hook off there.
 
 ## Turning it off
 

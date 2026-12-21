@@ -10,7 +10,8 @@ import (
 )
 
 // The agents' hooks, in Claude Code's ~/.claude/settings.json and Codex's
-// ~/.codex/hooks.json (the same format):
+// ~/.codex/hooks.json (the same format), and in Hermes's
+// ~/.hermes/config.yaml (hermes.go):
 //
 //   - takt hook pre-tool, a PreToolUse hook on the shell tool, moves heavy
 //     commands into Takt jobs;
@@ -68,6 +69,9 @@ func hookProgram(cmd, args string) string {
 // AddHook registers Takt's hooks in the settings file at path, keeping
 // everything else in it. changed is false when they are there already.
 func AddHook(path, takt string) (changed bool, err error) {
+	if isHermesConfig(path) {
+		return addHermesHooks(path, takt)
+	}
 	return editHooks(path, func(hooks map[string]any) (bool, error) {
 		changed := false
 		for _, th := range taktHooks {
@@ -137,6 +141,9 @@ func addTaktHook(list []any, th taktHook, cmd string) ([]any, bool) {
 // RemoveHook takes Takt's hooks out of the settings file at path, and the
 // groups and keys they leave empty; the person's hooks stay.
 func RemoveHook(path string) (removed bool, err error) {
+	if isHermesConfig(path) {
+		return removeHermesHooks(path)
+	}
 	return editHooks(path, func(hooks map[string]any) (bool, error) {
 		removed := false
 		for _, th := range taktHooks {
@@ -212,6 +219,13 @@ func readHooks(path string) (map[string]any, error) {
 // taktHookPrograms is, for each of Takt's hooks in the settings file at
 // path, the takt it runs (missing: not there).
 func taktHookPrograms(path string) (map[taktHook]string, error) {
+	if isHermesConfig(path) {
+		cmds, err := hermesHookCommands(path)
+		for th, c := range cmds {
+			cmds[th] = hookProgram(c, th.args)
+		}
+		return cmds, err
+	}
 	hooks, err := readHooks(path)
 	if err != nil {
 		return nil, err

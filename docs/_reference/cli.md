@@ -1007,7 +1007,7 @@ Global options:
 
 Takt's hooks: one moves heavy shell commands into Takt jobs, one protects each session as it starts.
 
-Claude Code and Codex run takt hook pre-tool before each shell command, and takt hook session-start as each session starts. takt hook check says whether they run them.
+Claude Code, Codex and Hermes run takt hook pre-tool before each shell command, and takt hook session-start as each session starts. takt hook check says whether they run them.
 
 ```text
 Usage:
@@ -1029,7 +1029,7 @@ Global options:
 
 Say whether the coding agents here run Takt's hooks.
 
-For Claude Code and Codex, when they are installed, takt hook check says whether Takt's hooks are in their settings. For Codex, it also says whether Codex trusts them: Codex runs hooks only once you trust them in /hooks. It exits 1 when an agent won't run them.
+For Claude Code, Codex and Hermes, when they are installed, takt hook check says whether Takt's hooks are in their settings. For Codex and Hermes, it also says whether the agent trusts them: Codex runs hooks only once you trust them in /hooks, and Hermes once you approve them in hermes chat. It exits 1 when an agent won't run them.
 
 ```text
 Usage:
@@ -1047,7 +1047,7 @@ Global options:
 
 The agents' hook: move heavy shell commands into Takt jobs.
 
-Claude Code and Codex run it before each shell command, with the hook's JSON on stdin. When a command starts heavy work in the session, it rewrites the command to run that work as a Takt job (takt run --from-hook ...), or denies it with the takt run line to use instead.
+Claude Code, Codex and Hermes run it before each shell command, with the hook's JSON on stdin. When a command starts heavy work in the session, it rewrites the command to run that work as a Takt job (takt run --from-hook ...), or denies it with the takt run line to use instead.
 
 TAKT_HOOK=deny in the environment, or hook: deny in a project's takt.yml, makes it deny instead of rewriting. It always exits 0: anything it can't read runs as usual.
 
@@ -1064,7 +1064,7 @@ Global options:
 
 The agents' session hook: protect the session, and tell it about the fleet.
 
-Claude Code and Codex run it as each session starts, with the hook's JSON on stdin. On Linux with systemd, macOS and Windows it checks protection as takt protect --self does. It tells the agent how many machines are ready and whether this project has an image. It gives the session its scratch folder (see takt gc). It always exits 0.
+Claude Code and Codex run it as each session starts, and Hermes before a session's first turn, with the hook's JSON on stdin. On Linux with systemd, macOS and Windows it checks protection as takt protect --self does. It tells the agent how many machines are ready and whether this project has an image. It gives the session its scratch folder (see takt gc). It always exits 0.
 
 ```text
 Usage:

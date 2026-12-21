@@ -27,7 +27,7 @@ const (
 	StateBroken      = "broken"      // missing MCP executable that needs a manual fix
 	StateMissing     = "missing"     // not there: takt skill install adds it
 	StateForeign     = "foreign"     // something that isn't Takt's is in its place; Takt leaves it alone
-	StateUntrusted   = "untrusted"   // Codex has the hooks but runs them only once the person trusts them
+	StateUntrusted   = "untrusted"   // Codex or Hermes has the hooks but runs them only once the person trusts them
 	StateDisabled    = "disabled"    // the person turned Takt's hooks off in Codex
 	StateUnknown     = "unknown"     // Takt can't tell whether Codex trusts its hooks
 	StateUnreadable  = "unreadable"  // a file Takt can't read or parse
@@ -282,6 +282,9 @@ func (a codingAgent) hookStatus(home string) StatusItem {
 			it.State, it.Detail = StateUnknown, "Takt can't read Codex's config.toml to tell whether Codex trusts them; see /hooks"
 		}
 	}
+	if a.key == "hermes" && !hermesTrusted(it.Path) {
+		it.State, it.Detail = StateUntrusted, "Hermes runs them once you approve them in hermes chat"
+	}
 	return it
 }
 
@@ -298,7 +301,7 @@ func runnable(prog string) bool {
 // fixes says whether anything needs fixing, and what to run.
 func fixes(r AgentReport) (ok bool, out []string) {
 	ok = true
-	install, codexTrust, codexOn, foundAny := false, false, false, false
+	install, codexTrust, hermesTrust, codexOn, foundAny := false, false, false, false, false
 	for _, a := range r.Agents {
 		foundAny = foundAny || a.Found
 		for _, it := range a.Items {
@@ -311,7 +314,11 @@ func fixes(r AgentReport) (ok bool, out []string) {
 			case StateBroken:
 				out = append(out, "Set the takt MCP command in "+it.Path+" to a working Takt executable.")
 			case StateUntrusted:
-				codexTrust = true
+				if a.Key == "hermes" {
+					hermesTrust = true
+				} else {
+					codexTrust = true
+				}
 			case StateDisabled:
 				codexOn = true
 			}
@@ -322,6 +329,9 @@ func fixes(r AgentReport) (ok bool, out []string) {
 	}
 	if codexTrust {
 		out = append(out, "Codex runs Takt's hooks only once you trust them: "+CodexTrustHow+".")
+	}
+	if hermesTrust {
+		out = append(out, "Hermes runs Takt's hooks only once you approve them: "+HermesTrustHow+".")
 	}
 	if codexOn {
 		out = append(out, "Takt's hooks are turned off in Codex: turn them on again in /hooks.")
@@ -414,7 +424,11 @@ func HookCheck(home string) (lines []string, ok bool) {
 		case StateUnreadable:
 			lines = append(lines, a.name+": Takt can't read "+p+": "+it.Detail)
 		case StateUntrusted:
-			lines = append(lines, a.name+": Takt's hooks are in "+p+" but Codex hasn't trusted them, so they don't run: "+CodexTrustHow)
+			how := CodexTrustHow
+			if a.key == "hermes" {
+				how = HermesTrustHow
+			}
+			lines = append(lines, a.name+": Takt's hooks are in "+p+" but "+a.name+" hasn't trusted them, so they don't run: "+how)
 		case StateDisabled:
 			lines = append(lines, a.name+": Takt's hooks are in "+p+" but turned off in Codex; turn them on again in /hooks")
 		case StateUnknown:

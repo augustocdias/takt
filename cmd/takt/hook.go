@@ -53,7 +53,7 @@ func runHook(args []string) {
 	}
 	// Exit 0 even here: an agent treats a hook that exits 2 as a block,
 	// and a hook must never stop the agent.
-	fmt.Fprintln(os.Stderr, "takt hook: say which: takt hook check, or takt hook pre-tool or session-start (Claude Code and Codex run these themselves). Run takt help hook for more.")
+	fmt.Fprintln(os.Stderr, "takt hook: say which: takt hook check, or takt hook pre-tool or session-start (Claude Code, Codex and Hermes run these themselves). Run takt help hook for more.")
 }
 
 // Keep the identity found during protection for scratch cleanup. The same
@@ -133,7 +133,7 @@ func runHookCheck(asJSON bool) {
 		return
 	}
 	if len(lines) == 0 {
-		fmt.Println("takt: no agent here runs hooks (Claude Code and Codex do)")
+		fmt.Println("takt: no agent here runs hooks (Claude Code, Codex and Hermes do)")
 	}
 	for _, l := range lines {
 		fmt.Println("takt: " + l)

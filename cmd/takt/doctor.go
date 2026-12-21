@@ -438,6 +438,9 @@ func agentItemCheck(it install.StatusItem) (part, status string, needsInstall bo
 		case install.StateOutdated:
 			return "hooks outdated", checkWarning, true
 		case install.StateUntrusted:
+			if strings.HasPrefix(it.Detail, "Hermes") {
+				return "hooks not trusted yet: " + install.HermesTrustHow, checkProblem, false
+			}
 			return "hooks not trusted yet: " + install.CodexTrustHow, checkProblem, false
 		case install.StateDisabled:
 			return "hooks turned off: turn them on again in /hooks", checkProblem, false

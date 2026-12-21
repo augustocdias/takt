@@ -71,6 +71,7 @@ Codex (found)
   mcp     missing      ~/.codex/config.toml
   hook    untrusted    ~/.codex/hooks.json: Codex runs them once you trust them in /hooks
 Cursor (not found)
+Hermes (not found)
 Antigravity (found)
   skill   foreign      ~/.gemini/config/skills/takt/SKILL.md: not Takt's skill; Takt leaves it alone
   mcp     unsupported  Takt can't register its MCP server with Antigravity; the skill works without it

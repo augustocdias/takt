@@ -37,7 +37,7 @@ type codingAgent struct {
 	mcpGet    []string
 	mcpRemove []string
 	mcpJSON   string // or its documented mcp.json, relative to home
-	hooks     string // the settings file its PreToolUse hooks live in, relative to home ("" for none)
+	hooks     string // the settings file its pre-tool hooks live in, relative to home ("" for none)
 }
 
 var codingAgents = []codingAgent{
@@ -51,6 +51,9 @@ var codingAgents = []codingAgent{
 		hooks: ".codex/hooks.json"}, // Codex runs it once the person trusts it (codextrust.go)
 	{key: "cursor", name: "Cursor", skill: ".cursor/skills/takt", dirs: []string{".cursor"}, bins: []string{"cursor", "cursor-agent"},
 		mcpJSON: ".cursor/mcp.json"},
+	// Hermes runs them once the person approves them (hermes.go).
+	{key: "hermes", name: "Hermes", skill: ".hermes/skills/takt", dirs: []string{".hermes"}, bins: []string{"hermes"},
+		hooks: ".hermes/config.yaml"},
 	// Antigravity's CLI (agy) reads skills from ~/.gemini/config/skills.
 	{key: "antigravity", name: "Antigravity", skill: ".gemini/config/skills/takt", dirs: []string{".gemini/antigravity-cli"}, bins: []string{"agy", "antigravity"}},
 	// The shared skills folder other agents read (Codex among them).
@@ -283,7 +286,7 @@ func InstallAgents(home, takt string, opts AgentInstall) (AgentSetup, error) {
 
 // addAgentHook adds Takt's hook to a's settings and records the file. note
 // is what the person still has to do for the agent to run it ("" for
-// nothing): Codex runs it only once they trust it.
+// nothing): Codex and Hermes run it only once they trust it.
 func addAgentHook(home, takt string, a codingAgent, rec *agentRecord) (note string, err error) {
 	p := agentPath(home, a.hooks)
 	changed, err := AddHook(p, takt)
@@ -293,8 +296,13 @@ func addAgentHook(home, takt string, a codingAgent, rec *agentRecord) (note stri
 	if !slices.Contains(rec.Hooks, p) {
 		rec.Hooks = append(rec.Hooks, p)
 	}
-	if a.key == "codex" {
+	switch a.key {
+	case "codex":
 		note = codexTrustNote(home, changed)
+	case "hermes":
+		if !hermesTrusted(p) {
+			note = "Hermes runs Takt's hooks once you approve them: " + HermesTrustHow
+		}
 	}
 	return note, nil
 }

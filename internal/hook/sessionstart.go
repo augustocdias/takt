@@ -1,6 +1,7 @@
 package hook
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,7 +12,7 @@ import (
 )
 
 // takt hook session-start: the coding agents' SessionStart hook (Claude
-// Code, Codex). It protects the session as takt protect --self does, and
+// Code, Codex, and the first pre_llm_call of a Hermes session). It protects the session as takt protect --self does, and
 // gives the agent two lines of context, so every session starts knowing
 // what it would otherwise spend a command finding out: whether it is
 // protected and the fleet is ready, and whether the project has an image.
@@ -48,7 +49,13 @@ func SessionStart(r io.Reader, w io.Writer, getenv func(string) string, s Sessio
 	}
 	var in input
 	b, _ := io.ReadAll(io.LimitReader(r, 4<<20))
-	_ = json.Unmarshal(b, &in)
+	err := json.Unmarshal(b, &in)
+	// Hermes runs this before every turn, with the whole conversation on
+	// stdin: only a session's first turn is its start.
+	hermes := bytes.Contains(b[:min(len(b), 64)], []byte(hermesPreTurn))
+	if hermes && (err != nil || string(in.Extra["is_first_turn"]) != "true") {
+		return
+	}
 	if getenv("TAKT_AGENTS") == "off" {
 		s.Protect = nil // leave command routing, scratch and fleet context enabled
 	}
@@ -65,6 +72,10 @@ func SessionStart(r io.Reader, w io.Writer, getenv func(string) string, s Sessio
 		}
 	}
 	if text == "" {
+		return
+	}
+	if hermes {
+		_ = json.NewEncoder(w).Encode(map[string]string{"context": text})
 		return
 	}
 	_ = json.NewEncoder(w).Encode(output{HookSpecificOutput: hookOutput{HookEventName: "SessionStart", AdditionalContext: text}})

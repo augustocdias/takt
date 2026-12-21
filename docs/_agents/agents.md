@@ -115,6 +115,7 @@ The installer also adds skills, hooks and MCP servers to supported agents alread
 | Claude Code | `~/.claude/skills/takt` | `claude mcp add --scope user takt -- <takt> mcp` | `~/.claude/settings.json` |
 | Codex | `~/.codex/skills/takt` | `codex mcp add takt -- <takt> mcp` | `~/.codex/hooks.json` |
 | Cursor | `~/.cursor/skills/takt` | an entry in `~/.cursor/mcp.json` | |
+| Hermes | `~/.hermes/skills/takt` | | `~/.hermes/config.yaml` |
 | Antigravity | `~/.gemini/config/skills/takt` | | |
 | Others reading `~/.agents` | `~/.agents/skills/takt` | | |
 
@@ -149,6 +150,12 @@ record. Fix the reported problem and run the command again in the same profile.
 Codex runs a hook from `~/.codex/hooks.json` only once you trust it, and skips it until then. Takt can't record that trust for you.
 
 So after Takt adds or changes its hooks, start `codex` and choose **Trust all and continue** when it says hooks need review. Or open `/hooks` and trust `takt hook pre-tool` and `takt hook session-start`. A one-off `codex exec --dangerously-bypass-hook-trust` runs hooks without trust, for that run only.
+
+### Approving the hook in Hermes
+
+Hermes runs a shell hook from `~/.hermes/config.yaml` only once you approve it, and skips it until then. Takt doesn't approve its own hooks for you.
+
+So after Takt adds or changes its hooks, start `hermes chat` and approve `takt hook pre-tool` and `takt hook session-start` when it asks. `hermes hooks list` shows whether each one is approved. A gateway, cron or other session with nobody to ask never prompts: approve them once in `hermes chat` first.
 
 ## Check it's working
 

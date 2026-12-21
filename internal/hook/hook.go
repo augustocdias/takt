@@ -1,5 +1,5 @@
 // Package hook is takt hook pre-tool: a coding agent's PreToolUse hook
-// (Claude Code, Codex) that stops a shell command from starting heavy work
+// (Claude Code, Codex, and Hermes's pre_tool_call) that stops a shell command from starting heavy work
 // in the agent's own session (a test runner, even for one file, a build, a
 // container, a browser, a server, a render, an eval, or any of these over
 // ssh on another machine): it rewrites the command line to run that
@@ -23,9 +23,9 @@ import (
 	"takt.now/takt/internal/scratch"
 )
 
-// input is the part of the hook's JSON Takt reads. Claude Code and Codex
-// both send tool_name, tool_input.command and cwd; only Codex sends
-// turn_id.
+// input is the part of the hook's JSON Takt reads. Claude Code, Codex and
+// Hermes all send tool_name, tool_input.command and cwd; only Codex sends
+// turn_id, and only Hermes extra.
 type input struct {
 	HookEventName string                     `json:"hook_event_name"`
 	ToolName      string                     `json:"tool_name"`
@@ -33,6 +33,41 @@ type input struct {
 	Cwd           string                     `json:"cwd"`
 	TurnID        string                     `json:"turn_id"`
 	SessionID     string                     `json:"session_id"`
+	Extra         map[string]json.RawMessage `json:"extra"`
+	Profile       *string                    `json:"profile"`
+}
+
+// rewrites says whether the agent that sent in takes a rewritten command.
+// A Hermes from before it sent profile (0.19, the last on PyPI) reads only
+// a block, and would run the command as typed.
+func (in input) rewrites() bool {
+	return in.HookEventName != hermesPreTool || in.Profile != nil
+}
+
+// Hermes's names for the events Takt's hooks run on, and for the tool that
+// writes a file. It reads another answer than Claude Code and Codex do
+// (answer, below), and takes context only before a turn, never beside a
+// tool call.
+const (
+	hermesPreTool = "pre_tool_call"
+	hermesPreTurn = "pre_llm_call"
+	hermesWrite   = "write_file"
+)
+
+// answer writes the pre-tool hook's answer in the dialect of the agent
+// that sent in. Hermes takes {"action": "block", "message": ...} or
+// {"action": "modify", "args": {...}}, merged over the tool's arguments.
+func answer(w io.Writer, in input, out hookOutput) {
+	if in.HookEventName != hermesPreTool {
+		_ = json.NewEncoder(w).Encode(output{out})
+		return
+	}
+	switch {
+	case out.PermissionDecision == "deny":
+		_ = json.NewEncoder(w).Encode(map[string]string{"action": "block", "message": out.PermissionDecisionReason})
+	case out.UpdatedInput != nil:
+		_ = json.NewEncoder(w).Encode(map[string]any{"action": "modify", "args": map[string]json.RawMessage{"command": out.UpdatedInput["command"]}})
+	}
 }
 
 type output struct {
@@ -86,7 +121,7 @@ func PreTool(r io.Reader, w io.Writer, getenv func(string) string) {
 	if json.Unmarshal(b, &in) != nil {
 		return
 	}
-	if in.HookEventName != "" && in.HookEventName != "PreToolUse" {
+	if in.HookEventName != "" && in.HookEventName != "PreToolUse" && in.HookEventName != hermesPreTool {
 		return
 	}
 	warning := sessionWarning()
@@ -95,8 +130,8 @@ func PreTool(r io.Reader, w io.Writer, getenv func(string) string) {
 	if getenv("TAKT_HOOK") == modeDeny {
 		mode = modeDeny
 	}
-	var out output
-	if f != nil && mode != modeDeny {
+	var out hookOutput
+	if f != nil && mode != modeDeny && in.rewrites() {
 		if line, ok := Rewrite(command, f, project); ok {
 			updated := make(map[string]json.RawMessage, len(in.ToolInput))
 			for k, v := range in.ToolInput {
@@ -110,14 +145,14 @@ func PreTool(r io.Reader, w io.Writer, getenv func(string) string) {
 			if warning != "" {
 				context += "\n\n" + warning
 			}
-			out = output{hookOutput{HookEventName: "PreToolUse", UpdatedInput: updated, AdditionalContext: context}}
+			out = hookOutput{HookEventName: "PreToolUse", UpdatedInput: updated, AdditionalContext: context}
 			// Codex takes a rewritten command only with allow; Claude Code
 			// gets none, so the rewritten line goes through its usual
 			// permission rules and prompts, as the typed one would have.
 			if in.TurnID != "" {
-				out.HookSpecificOutput.PermissionDecision = "allow"
+				out.PermissionDecision = "allow"
 			}
-			_ = json.NewEncoder(w).Encode(out)
+			answer(w, in, out)
 			return
 		}
 	}
@@ -131,9 +166,12 @@ func PreTool(r io.Reader, w io.Writer, getenv func(string) string) {
 	stray := ""
 	if f == nil && scratchDir != "" {
 		root := scratch.Root(getenv)
-		if in.ToolName == "Write" {
+		if in.ToolName == "Write" || in.ToolName == hermesWrite {
 			var path string
 			_ = json.Unmarshal(in.ToolInput["file_path"], &path)
+			if in.ToolName == hermesWrite {
+				_ = json.Unmarshal(in.ToolInput["path"], &path)
+			}
 			stray = strayPath(path, in.Cwd, getenv("HOME"), root)
 		} else {
 			stray = strayFolder(command, in.Cwd, getenv("HOME"), root)
@@ -145,19 +183,19 @@ func PreTool(r io.Reader, w io.Writer, getenv func(string) string) {
 		if warning != "" {
 			reason += "\n\n" + warning
 		}
-		out = output{hookOutput{HookEventName: "PreToolUse", PermissionDecision: "deny", PermissionDecisionReason: reason}}
+		out = hookOutput{HookEventName: "PreToolUse", PermissionDecision: "deny", PermissionDecisionReason: reason}
 	case f != nil:
 		reason := Reason(f, project)
 		if warning != "" {
 			reason += "\n\n" + warning
 		}
-		out = output{hookOutput{HookEventName: "PreToolUse", PermissionDecision: "deny", PermissionDecisionReason: reason}}
+		out = hookOutput{HookEventName: "PreToolUse", PermissionDecision: "deny", PermissionDecisionReason: reason}
 	case warning != "":
-		out = output{hookOutput{HookEventName: "PreToolUse", AdditionalContext: warning}}
+		out = hookOutput{HookEventName: "PreToolUse", AdditionalContext: warning}
 	default:
 		return
 	}
-	_ = json.NewEncoder(w).Encode(out)
+	answer(w, in, out)
 }
 
 // deniedCommand is what in command starts heavy work in the session, the
