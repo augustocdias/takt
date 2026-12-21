@@ -144,7 +144,7 @@ in {
       };
     };
     worker = {
-      enable = mkEnableOption "the Takt worker (`takt worker serve`) as a LaunchAgent, or a LaunchDaemon with `wholeMachine`. Per user, join it once, as `system.primaryUser`, in a shell started after activation (it needs TAKT_EXTERNAL_SERVICE), with the URL, URLs, pin and token from the line `takt join-command` prints: `takt worker join --url 'URL' --urls 'URLS' --pin 'PIN' --token-file FILE`, or without `--urls 'URLS'` when that line prints none, as a coordinator on an older Takt does. TAKT_EXTERNAL_SERVICE keeps the join from installing a second agent";
+      enable = mkEnableOption "the Takt worker (`takt worker serve`) as a LaunchAgent, or a LaunchDaemon with `wholeMachine`. Per user, join it once, as `system.primaryUser`, in a shell started after activation (it needs TAKT_EXTERNAL_SERVICE), with the URL, URLs, pin and token from the line `takt join-command` prints: `takt worker join --url 'URL' --urls 'URLS' --pin 'PIN' --token-file FILE`, or without `--urls 'URLS'` when that line prints none, as a coordinator on an older Takt does, whose printed line ends in `/install`: give `--url` that base address without the suffix (`https://HOST:PORT`), since the worker appends `/worker/connect` itself. TAKT_EXTERNAL_SERVICE keeps the join from installing a second agent";
       path = mkOption {
         type = types.listOf types.package;
         default = with pkgs; [git tart];
