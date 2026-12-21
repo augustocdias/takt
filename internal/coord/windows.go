@@ -163,29 +163,25 @@ func winVMAttempt(name string) (int, bool) {
 var WinVMBootTimeout = 6 * time.Minute
 
 // windowsVMBinary is the Windows build the job's VM runs: the staged one
-// for a canary job. It says why it has none, which is no job for the host's
-// SSH runner: that has only the live Windows image, so a canary can't go
-// there. The host's worker reads that path as this account, so a link
-// planted in the folder is no build (servedFile).
-// limit: the worker reads the path later, so an entry swapped for a link
-// after the check is read; revisit when the build must not be handed as a
-// path.
-func windowsVMBinary(canary bool) (string, error) {
-	dir := BinDir()
+// for a canary job. ok is false when this coordinator has none, and the
+// host's SSH runner takes the job instead.
+func windowsVMBinary(canary bool) (string, bool) {
 	if canary {
-		dir = worker.CanaryStagingDir()
+		p := filepath.Join(worker.CanaryStagingDir(), worker.WindowsBinary)
+		_, err := os.Stat(p)
+		return p, err == nil
 	}
-	p, _, err := servedFile(dir, worker.WindowsBinary)
-	if err != nil && !canary && errors.Is(err, os.ErrNotExist) {
-		// A coordinator from a release fetches its release's.
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-		defer cancel()
-		if _, ferr := fetchReleaseBuild(ctx, worker.WindowsBinary); ferr != nil {
-			return "", ferr
-		}
-		p, _, err = servedFile(dir, worker.WindowsBinary)
+	p := filepath.Join(BinDir(), worker.WindowsBinary)
+	if _, err := os.Stat(p); err == nil {
+		return p, true
 	}
-	return p, err
+	// A coordinator from a release fetches its release's.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	if _, err := fetchReleaseBuild(ctx, worker.WindowsBinary); err != nil {
+		return p, false
+	}
+	return p, true
 }
 
 // vmLinkURLs are where a VM on host reaches the coordinator: through
@@ -202,39 +198,18 @@ func (c *Coordinator) vmLinkURLs(host model.Machine) []string {
 	return urls
 }
 
-// hostRunnerInstead is what a Windows VM job that couldn't start hands the
-// caller: the host's SSH runner takes it. Two jobs can't go there. A canary
-// needs the staged build for its verdict, and that runner has only the live
-// Windows image. A job that asked to run its Windows setup again (--no-cache)
-// would get the image that runner already built, so its request would be
-// dropped in silence.
-func (c *Coordinator) hostRunnerInstead(j model.Job, host model.Machine, why string) bool {
-	switch {
-	case j.Canary != "":
-		c.handleInfraFailure(j, host, "a canary job can't run in a Windows VM: "+why, 0)
-		return true
-	case j.NoCache && j.WindowsSetup != "":
-		c.handleInfraFailure(j, host, "a job that asked to run its Windows setup again can't reuse the host's image: "+why, 0)
-		return true
-	}
-	// Say it, rather than let the job quietly take the host's SSH runner.
-	fmt.Fprintf(os.Stderr, "takt: %s\n", why)
-	return false
-}
-
 // runWindowsVMJob runs j on a worker of its own in a fresh VM on host. It
 // reports false when it couldn't start that way and the caller should
-// fall back to the host's SSH runner; a canary job never falls back, and
-// ends here instead.
+// fall back to the host's SSH runner.
 func (c *Coordinator) runWindowsVMJob(ctx context.Context, j model.Job, host model.Machine, req worker.ExecRequest, capMem int, logFile *os.File) bool {
-	binary, err := windowsVMBinary(j.Canary != "")
-	if err != nil {
-		return c.hostRunnerInstead(j, host, "no Windows VM build: "+err.Error())
+	binary, ok := windowsVMBinary(j.Canary != "")
+	if !ok {
+		return false
 	}
 	name := winVMMachine(j)
 	token, err := c.tokens.mintFor(name, j.ID, host.Name)
 	if err != nil {
-		return c.hostRunnerInstead(j, host, "no token for its VM: "+err.Error())
+		return false
 	}
 	spec := worker.WinVMStart{Machine: name, JobID: j.ID, Attempt: j.Attempt(), Cores: req.Cores, MemMB: req.MemMB,
 		URLs: c.vmLinkURLs(host), Pin: c.linkPin, Token: token, Interactive: req.Interactive, Owner: c.id,
@@ -265,11 +240,9 @@ func (c *Coordinator) runWindowsVMJob(ctx context.Context, j model.Job, host mod
 	if err != nil && strings.Contains(err.Error(), "refused") {
 		c.tokens.drop(name)
 		if budget > 0 {
-			j = c.setSetupSec(j, 0, "")
+			c.setSetupSec(j, 0, "")
 		}
-		// Its SSH runner runs the live Windows image: a worker from before
-		// ephemeral VMs takes a job that isn't a canary, and no canary.
-		return c.hostRunnerInstead(j, host, "the host's worker has no ephemeral VMs (it is older than this coordinator)")
+		return false // a worker from before ephemeral VMs: its SSH runner takes the job
 	}
 	// The start itself was cut off: the host's worker went away mid-start.
 	// A start that failed says so in its answer.

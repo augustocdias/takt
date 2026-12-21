@@ -58,9 +58,9 @@ func canaryExecutable(version string) (string, error) {
 }
 
 // FetchCanary puts the staged build of version in this machine's cache:
-// copied from the staging folder on the coordinator's own machine when it is
-// a regular file there, downloaded over the link otherwise. It checks the
-// build says it is that version before keeping it.
+// copied from the staging folder on the coordinator's own machine,
+// downloaded over the link everywhere else. It checks the build says it is
+// that version before keeping it.
 func FetchCanary(version string) error {
 	if !canaryVersion.MatchString(version) {
 		return fmt.Errorf("bad canary version %q", version)
@@ -82,7 +82,7 @@ func FetchCanary(version string) error {
 	f.Close()
 	defer os.Remove(tmp)
 	name := ownBuild()
-	if src, ok := stagedBuild(filepath.Join(CanaryStagingDir(), name)); ok {
+	if src, err := os.Open(filepath.Join(CanaryStagingDir(), name)); err == nil {
 		err = writeExecutable(tmp, src)
 		src.Close()
 		if err != nil {
@@ -130,34 +130,6 @@ func FetchCanary(version string) error {
 		return err
 	}
 	return nil
-}
-
-// stagedBuild opens the staged build at p when it is a regular file, whoever
-// wrote it. The staging folder is Takt's group's to write (nix/nixos.nix), so
-// a link planted in it is not a deploy's copy and is refused, as the
-// coordinator refuses one it did not make into the store (servedFile): the
-// caller downloads the build from /bin/canary instead of running the link's
-// target.
-// limit: the folder itself is not checked, so a member who renames builds and
-// replaces builds/canary with a folder of their own still gets a build run,
-// the grant that already lets the group publish one the fleet runs. Revisit if
-// the deploy gives the folder an owner of its own.
-func stagedBuild(p string) (*os.File, bool) {
-	fi, err := os.Lstat(p)
-	if err != nil || !fi.Mode().IsRegular() {
-		return nil, false
-	}
-	// Opened by the name just looked at, then compared with it: an entry
-	// swapped for a link in between opens as another file, and is refused.
-	f, err := os.Open(p)
-	if err != nil {
-		return nil, false
-	}
-	if opened, err := f.Stat(); err != nil || !os.SameFile(fi, opened) {
-		f.Close()
-		return nil, false
-	}
-	return f, true
 }
 
 func writeExecutable(path string, r io.Reader) error {

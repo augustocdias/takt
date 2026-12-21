@@ -169,10 +169,11 @@ in {
     (mkIf cfg.coordinator.enable {
       systemd.tmpfiles.settings.takt-builds = mkIf (cfg.coordinator.builds != null) (
         {
+          # Only Nix and the coordinator write here: the builds come from the store, not from the takt group.
           "${home}/builds".d = {
             user = account;
             group = account;
-            mode = "2775";
+            mode = "0755";
           };
         }
         // lib.genAttrs' cfg.coordinator.builds.files (f: lib.nameValuePair "${home}/builds/${f}" {"L+".argument = "${cfg.coordinator.builds}/${f}";})

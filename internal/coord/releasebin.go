@@ -75,21 +75,8 @@ func fetchReleaseBuild(ctx context.Context, file string) (string, error) {
 	if err := os.MkdirAll(BinDir(), 0o755); err != nil {
 		return "", err
 	}
-	// Removed first and created exclusively: the folder is the takt group's
-	// to write, so a link planted at this name would otherwise be written
-	// through, onto the file it names. A leftover goes with it.
 	tmp := dst + ".download"
-	_ = os.Remove(tmp)
-	df, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
-	if err != nil {
-		return "", err
-	}
-	_, err = df.Write(bin)
-	if cerr := df.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		_ = os.Remove(tmp)
+	if err := os.WriteFile(tmp, bin, 0o755); err != nil {
 		return "", err
 	}
 	if err := os.Rename(tmp, dst); err != nil {
@@ -137,7 +124,7 @@ var servedBuilds = []string{
 func dropStaleBuilds() []string {
 	dir := BinDir()
 	stamp := filepath.Join(dir, buildsVersionFile)
-	if b, err := readStamp(stamp); err == nil && strings.TrimSpace(string(b)) == model.BuildVersion {
+	if b, err := os.ReadFile(stamp); err == nil && strings.TrimSpace(string(b)) == model.BuildVersion {
 		return nil
 	}
 	var dropped []string
@@ -147,73 +134,10 @@ func dropStaleBuilds() []string {
 		}
 	}
 	if _, err := os.Stat(dir); err == nil {
-		// Replace the stamp rather than write through it: a Nix-installed
-		// builds folder links VERSION into the read-only store. The name is
-		// the coordinator's own, so a running deploy's VERSION.new is untouched.
-		staged := stamp + ".tmp"
-		if err := writeStamp(staged, model.BuildVersion); err != nil {
-			// The next start finds no stamp of its own and drops these
-			// builds again, so say why rather than let the folder empty on
-			// every start.
-			fmt.Fprintf(os.Stderr, "takt: writing %s: %v (the next start drops these builds again)\n", stamp, err)
-		} else {
-			_ = os.Rename(staged, stamp)
-		}
+		_ = os.WriteFile(stamp, []byte(model.BuildVersion+"\n"), 0o664)
 	}
 	if len(dropped) > 0 {
 		fmt.Fprintf(os.Stderr, "takt: dropped builds from another version than this coordinator's (%s): %s\n", model.BuildVersion, strings.Join(dropped, ", "))
 	}
 	return dropped
-}
-
-// buildsStampMax is the most the version stamp holds: a version, and a
-// newline, so a larger file there is no stamp.
-const buildsStampMax = 256
-
-// readStamp reads the stamp at path: a regular file, or a link to one, of a
-// few bytes. The folder is the takt group's to write, so a member can put a
-// FIFO or a device there, and reading one waits or never ends. O_NONBLOCK
-// opens one without waiting for a writer, and the mode is checked before a
-// byte is read, so a start is never stopped by one.
-func readStamp(path string) ([]byte, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|stampNoBlock, 0)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", path)
-	}
-	b, err := io.ReadAll(io.LimitReader(f, buildsStampMax+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(b) > buildsStampMax {
-		return nil, fmt.Errorf("%s is larger than %d bytes", path, buildsStampMax)
-	}
-	return b, nil
-}
-
-// writeStamp writes version to the staged stamp at path, never through a link:
-// the folder is the takt group's to write, so a member can plant one at the
-// name between the remove and the open. O_EXCL refuses a name that exists,
-// link or file, and Windows has no O_NOFOLLOW, which it makes unnecessary.
-func writeStamp(path, version string) error {
-	_ = os.Remove(path)
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o664)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write([]byte(version + "\n"))
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		_ = os.Remove(path)
-	}
-	return err
 }

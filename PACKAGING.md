@@ -108,9 +108,7 @@ services.takt = {
 };
 ```
 
-The NixOS coordinator links `takt-builds` (`services.takt.coordinator.builds`), the release's builds for Linux, macOS and Windows, into its builds folder. It serves them to joining machines and to a Mac's Linux VM without fetching them from GitHub. The folder is that group's to write, so the coordinator serves a regular file it finds there, or a link root made; a link planted by anyone else is refused.
-
-Those links replace what is there on every activation: an operator's own build of the same name, and `VERSION`, are overwritten with the release's. `services.takt.coordinator.builds = null` stops that: the module leaves the folder alone, and a link of the coordinator's own version that is already there stays and is served. The coordinator downloads a build only when the folder has none of that name. For its own platform it serves the running program instead of downloading one, and a development build has no release to download from, so an operator puts the builds it needs in the folder. Remove those links to get the other platforms' builds from the release again.
+The NixOS coordinator links `takt-builds` (`services.takt.coordinator.builds`), the release's builds for Linux, macOS and Windows, into its builds folder. It serves them to joining machines and to a Mac's Linux VM without fetching them from GitHub. The folder is then the `takt` account's alone, not its group's, so `script/deploy-local` can't put builds there; set `services.takt.coordinator.builds = null` to deploy them by hand instead.
 
 On a Mac they run as LaunchAgents of `system.primaryUser`, as a per-user install does, since nix-darwin installs user agents for that user only:
 

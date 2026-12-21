@@ -51,33 +51,21 @@ LDFLAGS="-s -w -X takt.now/takt/internal/model.BuildVersion=${VER}"
 mkdir -p dist
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "$LDFLAGS" -o dist/takt-linux-amd64 ./cmd/takt
 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags "$LDFLAGS" -o dist/takt-darwin-arm64 ./cmd/takt
-CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags "$LDFLAGS" -o dist/takt-darwin-amd64 ./cmd/takt
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "$LDFLAGS" -o dist/takt-linux-arm64 ./cmd/takt
 # Windows jobs run this build as their own worker, inside their VM.
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "$LDFLAGS" -o dist/takt-windows-amd64.exe ./cmd/takt
-CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -ldflags "$LDFLAGS" -o dist/takt-windows-arm64.exe ./cmd/takt
 # A Windows machine's Scheduled Task runs the same code built windowless
 # (no console window at logon); the installer downloads both.
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "$LDFLAGS -H windowsgui" -o dist/takt-worker-windows-amd64.exe ./cmd/takt
-CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -ldflags "$LDFLAGS -H windowsgui" -o dist/takt-worker-windows-arm64.exe ./cmd/takt
 # Signed with Authenticode when signing is configured (script/sign-windows says how).
-script/sign-windows dist/takt-windows-amd64.exe dist/takt-windows-arm64.exe \
-  dist/takt-worker-windows-amd64.exe dist/takt-worker-windows-arm64.exe
-
-# Every build the coordinator serves (servedBuilds in
-# internal/coord/releasebin.go); nix/builds.nix links the same set into a
-# module host's folder, and a release puts the same set in one.
-SERVED="takt-linux-amd64 takt-linux-arm64 takt-darwin-amd64 takt-darwin-arm64 \
-  takt-windows-amd64.exe takt-windows-arm64.exe \
-  takt-worker-windows-amd64.exe takt-worker-windows-arm64.exe"
+script/sign-windows dist/takt-windows-amd64.exe dist/takt-worker-windows-amd64.exe
 
 # Stage the build beside the live one and run real jobs with it on every
 # machine type (script/canary). Only if they all pass does it go live.
 CANARY=$BUILDS/canary
 mkdir -p "$CANARY"
-for f in $SERVED; do
-  cp dist/$f "$CANARY/$f.new"
-  mv "$CANARY/$f.new" "$CANARY/$f"
+for f in takt-linux-amd64 takt-linux-arm64 takt-darwin-arm64 takt-windows-amd64.exe takt-worker-windows-amd64.exe; do
+  cp dist/$f "$CANARY/$f.new" && mv "$CANARY/$f.new" "$CANARY/$f"
 done
 echo "$VER" > "$CANARY/VERSION"
 if [ "${TAKT_SKIP_CANARY:-}" = 1 ]; then
@@ -92,35 +80,19 @@ else
   fi
 fi
 
-# The program goes first, so a deploy that fails before the stamp below
-# leaves the running coordinator's builds folder as it found it.
+# The coordinator serves these to joined workers, which update themselves to
+# its build within a few minutes (takt join-command machines).
+mkdir -p "$BUILDS"
+for f in takt-linux-amd64 takt-linux-arm64 takt-darwin-arm64 takt-windows-amd64.exe takt-worker-windows-amd64.exe; do
+  cp dist/$f "$BUILDS/$f.new" && mv "$BUILDS/$f.new" "$BUILDS/$f"
+done
+# Their version: a coordinator of another version (one a package or the
+# installer put in place later) drops them instead of serving them.
+echo "$VER" > "$BUILDS/VERSION"
+
 cp dist/takt-linux-amd64 "$PROG.new"
 chmod 755 "$PROG.new"
 mv "$PROG.new" "$PROG"
-
-# The coordinator serves these to joined workers, which update themselves to
-# its build within a few minutes (takt join-command machines). Copy every one
-# aside first: a copy that fails, as a full disk does, leaves the folder as
-# the running coordinator wrote it. The renames and the stamp come after, so
-# VERSION never names bytes this deploy did not write.
-# limit: the renames are not atomic together, so a rename that fails halfway
-# leaves two versions in the folder under the old stamp; revisit if a rename
-# ever fails after its copy.
-mkdir -p "$BUILDS"
-for f in $SERVED; do
-  cp dist/$f "$BUILDS/$f.new"
-done
-for f in $SERVED; do
-  mv "$BUILDS/$f.new" "$BUILDS/$f"
-done
-# Their version: a coordinator of another version (one a package or the
-# installer put in place later) drops them instead of serving them. The
-# stamp may be a link into the read-only store (nix/nixos.nix), so replace
-# it rather than write through it, each step on its own so set -e stops a
-# deploy whose stamp cannot be written.
-rm -f "$BUILDS/VERSION.new"
-echo "$VER" > "$BUILDS/VERSION.new"
-mv "$BUILDS/VERSION.new" "$BUILDS/VERSION"
 
 echo "Restarting takt.service (no drain; running jobs reattach automatically)..."
 restart

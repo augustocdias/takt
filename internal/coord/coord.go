@@ -1540,8 +1540,7 @@ func (c *Coordinator) handleMemoryCapOOM(j model.Job, m model.Machine, capMemMB,
 
 func (c *Coordinator) handleInfraFailure(j model.Job, m model.Machine, reason string, peakMemMB int) {
 	m = c.hostOf(m) // history, sizing and failures count against the physical machine
-	cur, ok, _ := c.store.GetJob(j.ID)
-	if !ok || cur.State != model.StateRunning || cur.Attempt() != j.Attempt() {
+	if cur, ok, _ := c.store.GetJob(j.ID); !ok || cur.State != model.StateRunning || cur.Attempt() != j.Attempt() {
 		// Cancelled, or back in the queue because its machine was stopped:
 		// this run ending is no failure, and uses up no retry.
 		return
@@ -1596,11 +1595,8 @@ func (c *Coordinator) handleInfraFailure(j model.Job, m model.Machine, reason st
 			j.State = model.StateQueued
 			j.Machine, j.VM, j.PlaceNote = "", "", ""
 			j.Reason = "retrying elsewhere after infra failure: " + reason
-			// Written only while the row is still this running attempt: a
-			// cancellation that landed in between stands.
-			if requeued, err := c.store.RequeueJob(j, cur.Attempt()); err == nil && requeued {
-				c.triggerTick()
-			}
+			_ = c.store.SaveJob(j)
+			c.triggerTick()
 			return
 		}
 	}
