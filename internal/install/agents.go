@@ -328,7 +328,7 @@ func InstallHooks(home, takt string, agents []string) (written, notes []string) 
 }
 
 // addMCP leaves existing servers alone except for Takt's own registrations
-// still pointing into a keg Homebrew has removed.
+// still pointing at an executable an update removed.
 func (a codingAgent) addMCP(home, takt string) (added bool, err error) {
 	switch {
 	case a.mcpCLI != "":
@@ -427,12 +427,12 @@ func missingMCPCommand(server map[string]any) string {
 	return ""
 }
 
-// staleMCP returns the command to replace only for an unmodified registration
-// Takt added in a versioned Homebrew keg. A lost link can be restored
-// without removing the registration.
+// staleMCP returns the command to replace for an unmodified registration
+// Takt added whose executable is gone: a Homebrew keg a cleanup removed, or
+// a Nix store path an update replaced. A new Takt repoints it.
 func (a codingAgent) staleMCP(home string, server map[string]any) string {
 	cmd := missingMCPCommand(server)
-	if cellarPrefix(cmd) == "" {
+	if cmd == "" {
 		return ""
 	}
 	rec := loadAgentRecord(home)

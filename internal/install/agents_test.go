@@ -231,6 +231,53 @@ func TestInstallRepairsMissingCellarMCP(t *testing.T) {
 	}
 }
 
+// An update replaces the Takt a machine runs. On Nix the old store path is
+// gone after `nix flake update takt`, so running takt skill install again
+// repoints the server Takt recorded, and leaves anyone else's alone.
+func TestInstallRepointsMissingMCPCommand(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		args   string
+		record bool
+		state  string
+	}{
+		{"recorded by Takt", `["mcp"]`, true, StateOutdated},
+		{"edited by the person", `["mcp","--verbose"]`, true, StateBroken},
+		{"not Takt's", `["mcp"]`, false, StateBroken},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, _ := agentsHome(t)
+			dead := filepath.Join(home, "nix/store/abc-takt-0.3.0/bin/takt")
+			file := filepath.Join(home, ".cursor/mcp.json")
+			write(t, file, `{"mcpServers":{"takt":{"command":"`+dead+`","args":`+tc.args+`}}}`)
+			if tc.record {
+				if err := saveAgentRecord(home, agentRecord{MCP: []string{"cursor"}, Takt: dead}); err != nil {
+					t.Fatalf("record: %v", err)
+				}
+			}
+			for _, a := range CheckAgents(home, "").Agents {
+				for _, item := range a.Items {
+					if item.Kind == "mcp" && item.State != tc.state {
+						t.Errorf("%s before install: %+v", a.Name, item)
+					}
+				}
+			}
+			current := filepath.Join(home, "nix/store/def-takt-0.4.0/bin/takt")
+			write(t, current, "")
+			if _, err := InstallAgents(home, current, AgentInstall{NoHook: true}); err != nil {
+				t.Fatal(err)
+			}
+			want := dead
+			if tc.state == StateOutdated {
+				want = current
+			}
+			if server, err := jsonMCPServer(file); err != nil || server["command"] != want {
+				t.Errorf("command %v, want %s (%v)", server["command"], want, err)
+			}
+		})
+	}
+}
+
 func TestInstallLeavesCustomCellarMCP(t *testing.T) {
 	home, _ := agentsHome(t)
 	file := filepath.Join(home, ".cursor/mcp.json")
