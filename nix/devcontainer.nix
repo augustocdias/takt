@@ -41,7 +41,7 @@ in {
       && !(has "dockerComposeFile")
       && lib.all (k: absent k || builtins.isString dc.${k}) strings
       && lib.all (k: absent k || (builtins.isList dc.${k} && lib.all stringOrNull dc.${k})) stringLists
-      && lib.all (k: absent k || (builtins.isAttrs dc.${k} && lib.all stringOrNull (builtins.attrValues dc.${k}))) stringMaps
+      && lib.all (k: absent k || (builtins.isAttrs dc.${k} && lib.all builtins.isString (builtins.attrValues dc.${k}))) stringMaps
       && (let v = dc.hostRequirements or null; in v == null || builtins.isAttrs v)
     );
   message = "services.takt.devcontainer must be null or an attribute set with a non-empty image, no build, dockerFile or dockerComposeFile, top-level keys in printable ASCII spelled as devcontainer.json spells them (the reader matches keys case-insensitively), and only strings, string lists and string maps for its other settings, and no attribute set carrying outPath, which Nix would write as the path alone.";

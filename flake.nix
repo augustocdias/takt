@@ -56,11 +56,26 @@
           accepted = false;
         }
         {
-          name = "null in an env map and an absent dockerFile";
+          name = "an absent dockerFile";
+          dc = {
+            image = "x";
+            dockerFile = "";
+          };
+          accepted = true;
+        }
+        {
+          name = "a null env entry, which reaches the job as an empty value";
           dc = {
             image = "x";
             containerEnv.FOO = null;
-            dockerFile = "";
+          };
+          accepted = false;
+        }
+        {
+          name = "a whole env map of null, which is absent";
+          dc = {
+            image = "x";
+            remoteEnv = null;
           };
           accepted = true;
         }
