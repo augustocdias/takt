@@ -36,10 +36,14 @@ const CodexTrustHow = `start codex and choose "Trust all and continue" when it s
 // hooks.json and config.toml under home: CodexNoHook when none of them is
 // there, else the least trusted of those that are.
 func codexHookTrust(home string) CodexTrust {
+	return codexTrustAt(agentPath(home, ".codex/hooks.json"))
+}
+
+func codexTrustAt(path string) CodexTrust {
 	worst := CodexNoHook
 	rank := map[CodexTrust]int{CodexNoHook: 0, CodexTrusted: 1, CodexTrustUnknown: 2, CodexUntrusted: 3, CodexDisabled: 4}
 	for _, th := range taktHooks {
-		if t := codexHookTrustFor(home, th); rank[t] > rank[worst] {
+		if t := codexHookTrustFor(path, th); rank[t] > rank[worst] {
 			worst = t
 		}
 	}
@@ -53,8 +57,7 @@ var codexEvent = map[string]string{"PreToolUse": "pre_tool_use", "SessionStart":
 // and says whether Codex trusts Takt's hook th. A trust Codex recorded
 // for an older form of the hook (Takt moved, so its command changed)
 // still reads as trusted: telling the two apart needs Codex's own hash.
-func codexHookTrustFor(home string, th taktHook) CodexTrust {
-	hooksPath := agentPath(home, ".codex/hooks.json")
+func codexHookTrustFor(hooksPath string, th taktHook) CodexTrust {
 	b, err := os.ReadFile(hooksPath)
 	if os.IsNotExist(err) {
 		return CodexNoHook
@@ -91,7 +94,7 @@ func codexHookTrustFor(home string, th taktHook) CodexTrust {
 			} `toml:"state"`
 		} `toml:"hooks"`
 	}
-	if _, err := toml.DecodeFile(agentPath(home, ".codex/config.toml"), &conf); err != nil {
+	if _, err := toml.DecodeFile(filepath.Join(filepath.Dir(hooksPath), "config.toml"), &conf); err != nil {
 		if os.IsNotExist(err) {
 			return CodexUntrusted
 		}
@@ -127,8 +130,8 @@ func samePath(a, b string) bool {
 // codexTrustNote is the one line to tell the person after Takt added its
 // hook to Codex (changed: the hook is new, or its command changed, so any
 // trust Codex had for it no longer holds), or "" when Codex runs it.
-func codexTrustNote(home string, changed bool) string {
-	switch t := codexHookTrust(home); {
+func codexTrustNote(path string, changed bool) string {
+	switch t := codexTrustAt(path); {
 	case t == CodexDisabled:
 		return "Codex: Takt's hooks are turned off in Codex, so Codex doesn't run them; turn them on again in /hooks"
 	case t == CodexTrusted && !changed, t == CodexNoHook:

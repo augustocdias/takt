@@ -244,12 +244,16 @@ func stringList(v any) []string {
 // hookStatus is the state of Takt's two hooks in a's settings file, and
 // for Codex whether Codex runs them.
 func (a codingAgent) hookStatus(home string) StatusItem {
+	return a.hookStatusAt(agentPath(home, a.hooks))
+}
+
+func (a codingAgent) hookStatusAt(path string) StatusItem {
 	it := StatusItem{Kind: "hook"}
 	if a.hooks == "" {
 		it.State, it.Detail = StateUnsupported, a.name+" runs no hook before a shell command"
 		return it
 	}
-	it.Path = agentPath(home, a.hooks)
+	it.Path = path
 	progs, err := taktHookPrograms(it.Path)
 	switch {
 	case err != nil:
@@ -273,7 +277,7 @@ func (a codingAgent) hookStatus(home string) StatusItem {
 	}
 	it.State = StateCurrent
 	if a.key == "codex" {
-		switch codexHookTrust(home) {
+		switch codexTrustAt(path) {
 		case CodexUntrusted:
 			it.State, it.Detail = StateUntrusted, "Codex runs them once you trust them in /hooks"
 		case CodexDisabled:
@@ -411,6 +415,25 @@ func HookCheck(home string) (lines []string, ok bool) {
 		if a.hooks == "" || !a.installed(home) {
 			continue
 		}
+		paths, err := a.profileHooks(home)
+		if err != nil {
+			lines = append(lines, a.name+": "+err.Error())
+			ok = false
+		}
+		for _, p := range paths {
+			it := a.hookStatusAt(p.path)
+			line := a.name + " (" + p.id + "): hooks " + it.State
+			if it.Detail != "" {
+				line += " (" + it.Detail + ")"
+			}
+			if it.State == StateMissing || it.State == StateOutdated {
+				line += " (run takt herdr setup)"
+			}
+			lines = append(lines, line)
+			if it.NeedsFix() || it.State == StateUnknown {
+				ok = false
+			}
+		}
 		it := a.hookStatus(home)
 		p := it.Path
 		if it.NeedsFix() {
@@ -441,5 +464,6 @@ func HookCheck(home string) (lines []string, ok bool) {
 			}
 		}
 	}
-	return lines, ok
+	reports, ready := checkHerdrReports(home)
+	return append(lines, reports...), ok && ready
 }

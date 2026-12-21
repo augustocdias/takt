@@ -84,3 +84,19 @@ func TestCodexInteractiveScope(t *testing.T) {
 		}
 	}
 }
+
+func TestHerdrAntigravity(t *testing.T) {
+	const id = "00000000-0000-0000-0000-000000000001"
+	for _, tc := range []struct{ in, want string }{
+		{"agy", "agy --no-server"},
+		{"antigravity --conversation " + id, "antigravity --no-server --conversation " + id},
+		{"agy --server", "agy --server"},
+		{"agy --no-server", "agy --no-server"},
+		{"agy --print hello", "agy --print hello"},
+		{"codex", "codex"},
+	} {
+		if got := strings.Join(herdrArgs(strings.Fields(tc.in)), " "); got != tc.want {
+			t.Errorf("%s: got %s", tc.in, got)
+		}
+	}
+}

@@ -301,7 +301,7 @@ Global options:
 
 Enable agent sessions in Herdr TUI and Core for this user.
 
-Run on the host where the agents run. New interactive shells detect installed agents, including those installed later. Existing agent entries keep their names and shortcuts. No machine registration is needed.
+Run on the agent host. This installs launchers for new shells and Herdr Core login environments, checks registered profiles and installs recovery hooks for supported agents on Linux. Run it again after adding an agent or profile. Existing menu entries keep their names and shortcuts.
 
 ```text
 Usage:
@@ -948,6 +948,9 @@ The session:
                       (default: a quarter of it, at least 2G more)
   --account ID        Use this account for this session without changing the
                       default
+  --resume-account ID
+                      Keep this conversation’s account unless the active
+                      account shares its history
   --herdr             Start a kept Herdr Core terminal and attach when
                       interactive
 
@@ -1007,18 +1010,20 @@ Global options:
 
 Takt's hooks: one moves heavy shell commands into Takt jobs, one protects each session as it starts.
 
-Claude Code, Codex and Hermes run takt hook pre-tool before each shell command, and takt hook session-start as each session starts. takt hook check says whether they run them.
+Claude Code, Codex and Hermes run takt hook pre-tool before each shell command and takt hook session-start when a session starts. On Linux, other supported agents use takt hook herdr-resume to report a conversation to Herdr Core.
 
 ```text
 Usage:
   takt hook check [--json]
   takt hook pre-tool
   takt hook session-start
+  takt hook herdr-resume
 
 Commands:
   takt hook check          Say whether the agents here run Takt's hooks
   takt hook pre-tool       The hook itself: agents run it before each shell command
   takt hook session-start  The session hook: agents run it as each session starts
+  takt hook herdr-resume   Report an agent conversation to Herdr Core
 
 Global options:
   -h, --help          Print this help
@@ -1029,7 +1034,7 @@ Global options:
 
 Say whether the coding agents here run Takt's hooks.
 
-For Claude Code, Codex and Hermes, when they are installed, takt hook check says whether Takt's hooks are in their settings. For Codex and Hermes, it also says whether the agent trusts them: Codex runs hooks only once you trust them in /hooks, and Hermes once you approve them in hermes chat. It exits 1 when an agent won't run them.
+Check the command and session hooks for Claude Code, Codex and Hermes, including registered Claude Code and Codex profile directories. On Linux with hc installed, also check the Herdr recovery integrations. For Codex and Hermes, it also says whether the agent trusts them: Codex runs hooks only once you trust them in /hooks, and Hermes once you approve them in hermes chat. It exits 1 when an agent won't run them.
 
 ```text
 Usage:
@@ -1069,6 +1074,19 @@ Claude Code and Codex run it as each session starts, and Hermes before a session
 ```text
 Usage:
   takt hook session-start < EVENT.json
+
+Global options:
+  -h, --help          Print this help
+  -v, --verbose       Say more, the coordinator's own error details included
+```
+
+### takt hook herdr-resume
+
+Send a recovery command for a kept Linux terminal.
+
+```text
+Usage:
+  takt hook herdr-resume < EVENT.json
 
 Global options:
   -h, --help          Print this help

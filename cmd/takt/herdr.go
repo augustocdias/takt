@@ -22,8 +22,13 @@ func runHerdr(args []string) {
 	if err := install.InstallLaunchers(home, worker.AgentProgram()); err != nil {
 		fatal(err)
 	}
-	fmt.Println("Open a new Herdr terminal and start an agent as usual.")
-	written, notes := install.InstallHooks(home, worker.AgentProgram(), []string{"claude", "codex"})
+	fmt.Println("Open a new Herdr terminal. Direct commands in splits and hc run pick up the launchers the next time Core starts with a fresh login environment.")
+	written, notes := install.InstallHooks(home, worker.AgentProgram(), []string{"claude", "codex", "hermes"})
+	reports, warnings := install.HerdrReports(home, install.AgentPath(worker.AgentProgram()))
+	for _, path := range reports {
+		fmt.Println("Installed Herdr recovery in " + tilde(home, path))
+	}
+	notes = append(notes, warnings...)
 	for _, path := range written {
 		fmt.Println("Installed Takt session hooks in " + tilde(home, path))
 	}

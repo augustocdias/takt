@@ -75,3 +75,31 @@ func TestOnlyInteractiveDefaultAndResume(t *testing.T) {
 		t.Setenv(key, "")
 	}
 }
+
+func TestMenuRecoveryPermissions(t *testing.T) {
+	sandbox(t)
+	t.Setenv("TAKT_AGENTS", "")
+	const uuid = "00000000-0000-0000-0000-000000000001"
+	for _, tc := range []struct{ cmd, flag, verb, id string }{
+		{"claude", "--dangerously-skip-permissions", "--resume", uuid},
+		{"codex", "--yolo", "resume", uuid},
+		{"copilot", "--allow-all", "--resume", uuid},
+		{"agent", "--force", "--resume", uuid},
+		{"agy", "--dangerously-skip-permissions", "--conversation", uuid},
+		{"opencode", "--auto", "--session", "ses_1234567890abcdef"},
+	} {
+		a, _ := agentcli.Command(tc.cmd)
+		if err := SetSkip(a.ID, "on"); err != nil {
+			t.Fatal(err)
+		}
+		args := []string{tc.cmd, tc.verb, tc.id}
+		if got := ApplyPermissions(args); !slices.Equal(got, []string{tc.cmd, tc.flag, tc.verb, tc.id}) {
+			t.Fatal(got)
+		}
+		for _, explicit := range [][]string{{tc.cmd, tc.verb, "--last"}, {tc.cmd, tc.verb, tc.id, "prompt"}, {tc.cmd, "--sandbox", "read-only"}, {tc.cmd, "prompt"}} {
+			if got := ApplyPermissions(explicit); !slices.Equal(got, explicit) {
+				t.Fatal(got)
+			}
+		}
+	}
+}

@@ -152,3 +152,48 @@ func TestLauncherUpgradePreservesEdits(t *testing.T) {
 		t.Fatal("removed edited activation", err)
 	}
 }
+
+func TestCoreLoginCapture(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix login shells")
+	}
+	for _, shell := range []string{"fish", "bash", "zsh", "dash"} {
+		t.Run(shell, func(t *testing.T) {
+			exe, err := exec.LookPath(shell)
+			if err != nil {
+				t.Skip(err)
+			}
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+			t.Setenv("ZDOTDIR", home)
+			t.Setenv("SHELL", exe)
+			if err := InstallLaunchers(home, filepath.Join(home, "takt")); err != nil {
+				t.Fatal(err)
+			}
+			bin := filepath.Join(home, "bin")
+			write(t, filepath.Join(bin, "codex"), "#!/bin/sh\n")
+			if err := os.Chmod(filepath.Join(bin, "codex"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			files := profiles(home, shell)
+			line := ". " + quoteShell(files[len(files)-1].path) + "; command -v codex"
+			if shell == "fish" {
+				line = "command -s codex"
+			}
+			for _, tc := range []struct{ env, want string }{
+				{"", bin}, {"HC_LOGIN_CAPTURE=/bin/hc", filepath.Join(home, launcherDir, "codex")},
+			} {
+				c := exec.Command(exe, "-c", line)
+				c.Env = []string{"HOME=" + home, "PATH=" + bin, "XDG_CONFIG_HOME=" + filepath.Join(home, ".config"), "ZDOTDIR=" + home}
+				if tc.env != "" {
+					c.Env = append(c.Env, tc.env)
+				}
+				out, err := c.CombinedOutput()
+				if err != nil || !strings.HasSuffix(strings.TrimSpace(string(out)), filepath.Join(tc.want, "codex")) {
+					t.Fatalf("%s %q %v", tc.env, out, err)
+				}
+			}
+		})
+	}
+}

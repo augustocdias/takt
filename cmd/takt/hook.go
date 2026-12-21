@@ -38,6 +38,12 @@ func runHook(args []string) {
 		hook.PreTool(os.Stdin, os.Stdout, os.Getenv)
 		return
 	}
+	if len(args) == 1 && args[0] == "herdr-resume" {
+		name, pid := agentAncestor()
+		hook.HerdrEvent(os.Stdin, os.Getenv, name, pid)
+		fmt.Println("{}")
+		return
+	}
 	if len(args) == 1 && args[0] == "session-start" {
 		var session hookSession
 		hook.SessionStart(os.Stdin, os.Stdout, os.Getenv, hook.Session{Protect: session.protect, Fleet: fleetReadiness, Agent: session.agent, Sweep: sweepScratch})

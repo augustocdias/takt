@@ -62,15 +62,21 @@ func UnwrapAgent(home string, argv []string) {
 	}
 }
 
+// Core captures PATH once in a non-interactive login shell. Direct runs
+// (including Desktop splits) inherit that PATH without reading an rc file.
 func shellActivation(shell, takt string) string {
 	names := strings.Join(agentCommands, " ")
 	switch shell {
 	case "fish":
 		return launcherMark + `
-if status is-interactive; and not set -q TAKT_JOB_ID; and test "$TAKT_AGENTS" != off
+if begin; status is-interactive; or set -q HC_LOGIN_CAPTURE; end; and not set -q TAKT_JOB_ID; and test "$TAKT_AGENTS" != off
     for _takt_cmd in ` + names + `
         set -l dir "$HOME/` + launcherDir + `/$_takt_cmd"
-        if command -sq $_takt_cmd; and not contains -- "$dir" $PATH
+        # A shell startup tool may have put a real binary before Core's shim.
+        if set -l index (contains -i -- "$dir" $PATH)
+            set -eg PATH[$index]
+        end
+        if command -sq $_takt_cmd
             set -gx PATH "$dir" $PATH
         end
     end
@@ -88,16 +94,20 @@ end
 		return b.String()
 	default:
 		return launcherMark + `
-case $- in
-  *i*) if [ -z "${TAKT_JOB_ID:-}" ] && [ "${TAKT_AGENTS:-}" != off ]; then
+case "${HC_LOGIN_CAPTURE:-}:$-" in
+  ?*:*|:*i*) if [ -z "${TAKT_JOB_ID:-}" ] && [ "${TAKT_AGENTS:-}" != off ]; then
     for _takt_cmd in ` + names + `; do
       _takt_dir="$HOME/` + launcherDir + `/$_takt_cmd"
-      case ":$PATH:" in
-        *":$_takt_dir:"*) ;;
-        *) if command -v "$_takt_cmd" >/dev/null 2>&1; then PATH="$_takt_dir:$PATH"; fi ;;
+      _takt_path=:$PATH:
+      case "$_takt_path" in
+        *":$_takt_dir:"*)
+          _takt_path=${_takt_path%%":$_takt_dir:"*}:${_takt_path#*":$_takt_dir:"}
+          PATH=${_takt_path#:}
+          PATH=${PATH%:} ;;
       esac
+      if command -v "$_takt_cmd" >/dev/null 2>&1; then PATH="$_takt_dir:$PATH"; fi
     done
-    unset _takt_cmd _takt_dir
+    unset _takt_cmd _takt_dir _takt_path
     export PATH
   fi ;;
 esac
@@ -134,6 +144,7 @@ func profiles(home, shell string) []profile {
 			dir = home
 		}
 		add(filepath.Join(dir, ".zshrc"), "sh")
+		add(filepath.Join(dir, ".zprofile"), "sh")
 	case "fish":
 		dir := os.Getenv("XDG_CONFIG_HOME")
 		if !filepath.IsAbs(dir) || home != mustHome() {
@@ -262,14 +273,15 @@ func LaunchersInstalled(home string) bool {
 			}
 		}
 	}
-	for _, p := range profiles(home, userShell()) {
+	targets := profiles(home, userShell())
+	for _, p := range targets {
 		data, _ := readRegular(p.path)
 		script, _ := readRegular(filepath.Join(root, "activate."+p.shell))
-		if strings.Contains(string(data), p.line) && managed(string(script)) {
-			return true
+		if !strings.Contains(string(data), p.line) || !managed(string(script)) || (p.shell != "ps1" && !strings.Contains(string(script), "HC_LOGIN_CAPTURE")) {
+			return false
 		}
 	}
-	return false
+	return len(targets) > 0
 }
 
 func removeLaunchers(home string) []string {

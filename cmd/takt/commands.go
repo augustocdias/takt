@@ -193,18 +193,19 @@ func defineMachineDrainFlags(fs *flag.FlagSet) *machineDrainOptions {
 }
 
 type agentOptions struct {
-	account               *string
-	name, memHigh, memMax *string
-	herdr                 *bool
+	account, resumeAccount *string
+	name, memHigh, memMax  *string
+	herdr                  *bool
 }
 
 func defineAgentFlags(fs *flag.FlagSet) *agentOptions {
 	return &agentOptions{
-		account: fs.String("account", "", "Use this account for this session without changing the default"),
-		herdr:   fs.Bool("herdr", false, "Start a kept Herdr Core terminal and attach when interactive"),
-		name:    fs.String("name", "", "Name its scope (default: the command's name)"),
-		memHigh: fs.String("mem-high", "", "On Linux, slow the session down above this much memory, such as 12G (default: a fifth of the machine's memory, at least 4G)"),
-		memMax:  fs.String("mem-max", "", "Cap the session at this much memory, such as 16G (default: a quarter of it, at least 2G more)"),
+		resumeAccount: fs.String("resume-account", "", "Keep this conversation’s account unless the active account shares its history"),
+		account:       fs.String("account", "", "Use this account for this session without changing the default"),
+		herdr:         fs.Bool("herdr", false, "Start a kept Herdr Core terminal and attach when interactive"),
+		name:          fs.String("name", "", "Name its scope (default: the command's name)"),
+		memHigh:       fs.String("mem-high", "", "On Linux, slow the session down above this much memory, such as 12G (default: a fifth of the machine's memory, at least 4G)"),
+		memMax:        fs.String("mem-max", "", "Cap the session at this much memory, such as 16G (default: a quarter of it, at least 2G more)"),
 	}
 }
 
@@ -332,7 +333,7 @@ var commands = []*command{
 		name:    "herdr setup",
 		summary: "Prepare the existing Herdr agent launchers",
 		about:   "Enable agent sessions in Herdr TUI and Core for this user.",
-		details: "Run on the host where the agents run. New interactive shells detect installed agents, including those installed later. Existing agent entries keep their names and shortcuts. No machine registration is needed.",
+		details: "Run on the agent host. This installs launchers for new shells and Herdr Core login environments, checks registered profiles and installs recovery hooks for supported agents on Linux. Run it again after adding an agent or profile. Existing menu entries keep their names and shortcuts.",
 		usage:   []string{"takt herdr setup"},
 	},
 	{
@@ -598,7 +599,7 @@ var commands = []*command{
 		examples: []string{"takt agent -- claude", "takt agent --mem-max 16G -- codex", "takt agent --herdr -- codex --no-daemon"},
 		usage:    []string{"takt agent [options] -- COMMAND..."},
 		flags:    func(fs *flag.FlagSet) { defineAgentFlags(fs) },
-		options:  []optionGroup{{"The session", []string{"name NAME", "mem-high SIZE", "mem-max SIZE", "account ID", "herdr"}}},
+		options:  []optionGroup{{"The session", []string{"name NAME", "mem-high SIZE", "mem-max SIZE", "account ID", "resume-account ID", "herdr"}}},
 	},
 	{
 		name: "protect", group: "Agents",
@@ -624,14 +625,14 @@ var commands = []*command{
 		name: "hook", group: "Agents",
 		summary: "The agents' hooks, and whether they run them",
 		about:   "Takt's hooks: one moves heavy shell commands into Takt jobs, one protects each session as it starts.",
-		details: "Claude Code, Codex and Hermes run takt hook pre-tool before each shell command, and takt hook session-start as each session starts. takt hook check says whether they run them.",
-		usage:   []string{"takt hook check [--json]", "takt hook pre-tool", "takt hook session-start"},
+		details: "Claude Code, Codex and Hermes run takt hook pre-tool before each shell command and takt hook session-start when a session starts. On Linux, other supported agents use takt hook herdr-resume to report a conversation to Herdr Core.",
+		usage:   []string{"takt hook check [--json]", "takt hook pre-tool", "takt hook session-start", "takt hook herdr-resume"},
 	},
 	{
 		name: "hook check", group: "Agents",
 		summary: "Say whether the agents here run Takt's hooks",
 		about:   "Say whether the coding agents here run Takt's hooks.",
-		details: "For Claude Code, Codex and Hermes, when they are installed, takt hook check says whether Takt's hooks are in their settings. For Codex and Hermes, it also says whether the agent trusts them: Codex runs hooks only once you trust them in /hooks, and Hermes once you approve them in hermes chat. It exits 1 when an agent won't run them.",
+		details: "Check the command and session hooks for Claude Code, Codex and Hermes, including registered Claude Code and Codex profile directories. On Linux with hc installed, also check the Herdr recovery integrations. For Codex and Hermes, it also says whether the agent trusts them: Codex runs hooks only once you trust them in /hooks, and Hermes once you approve them in hermes chat. It exits 1 when an agent won't run them.",
 		usage:   []string{"takt hook check [--json]"},
 		flags:   func(fs *flag.FlagSet) { defineJSONFlag(fs) },
 		options: []optionGroup{{"Output", []string{"json"}}},
@@ -650,6 +651,13 @@ var commands = []*command{
 		about:   "The agents' session hook: protect the session, and tell it about the fleet.",
 		details: "Claude Code and Codex run it as each session starts, and Hermes before a session's first turn, with the hook's JSON on stdin. On Linux with systemd, macOS and Windows it checks protection as takt protect --self does. It tells the agent how many machines are ready and whether this project has an image. It gives the session its scratch folder (see takt gc). It always exits 0.",
 		usage:   []string{"takt hook session-start < EVENT.json"},
+	},
+
+	{
+		name: "hook herdr-resume", passthrough: true,
+		summary: "Report an agent conversation to Herdr Core",
+		about:   "Send a recovery command for a kept Linux terminal.",
+		usage:   []string{"takt hook herdr-resume < EVENT.json"},
 	},
 
 	// Service

@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 
 	"takt.now/takt/internal/accounts"
+	"takt.now/takt/internal/agentcli"
 	"takt.now/takt/internal/install"
 	"takt.now/takt/internal/protect"
 )
@@ -42,6 +44,9 @@ func runAgent(args []string) {
 	if len(cmdArgs) == 0 {
 		fatal(usageErr("agent", "give the agent's command after --"))
 	}
+	if *o.resumeAccount != "" && (*o.herdr || *o.account != "") {
+		fatal(usageErr("agent", "use --resume-account without --account or --herdr"))
+	}
 	if *o.herdr {
 		if err := startHerdrAgent(o, cmdArgs); err != nil {
 			fatal(err)
@@ -53,13 +58,16 @@ func runAgent(args []string) {
 	os.Setenv("TAKT_AGENT_SESSION", id)
 	install.UnwrapAgent(userHome(), cmdArgs)
 	identity := agentName(*name, cmdArgs[0])
-	if stdinIsTerminal() && stdoutIsTerminal() && os.Getenv("TAKT_CODEX_DAEMON") != "shared" {
-		cmdArgs = interactiveArgs(cmdArgs)
-	}
 	if stdinIsTerminal() && stdoutIsTerminal() {
+		if os.Getenv("TAKT_CODEX_DAEMON") != "shared" {
+			cmdArgs = interactiveArgs(cmdArgs)
+		}
+		if runtime.GOOS == "linux" && os.Getenv("HC_TERMINAL_ID") != "" && os.Getenv("TAKT_HERDR_RESUME") != "off" {
+			cmdArgs = herdrArgs(cmdArgs)
+		}
 		cmdArgs = accounts.ApplyPermissions(cmdArgs)
 	}
-	account, err := accounts.ApplyProfile(cmdArgs, *o.account)
+	account, err := accounts.ApplyLaunchProfile(cmdArgs, *o.account, *o.resumeAccount)
 	if err != nil {
 		fatal(err)
 	}
@@ -67,6 +75,7 @@ func runAgent(args []string) {
 		cmdArgs[0] = isolatedCodex(userHome(), cmdArgs[0])
 	}
 	os.Setenv("TAKT_HERDR_PROFILE", *o.account)
+	os.Setenv("TAKT_HERDR_ORIGIN", account)
 	os.Setenv("TAKT_AGENT_NAME", identity)
 	if ok, err := startScratch(id, identity, account); err != nil {
 		fmt.Fprintln(os.Stderr, "takt: could not prepare agent scratch:", err)
@@ -76,6 +85,16 @@ func runAgent(args []string) {
 	if err := protect.RunAgent(*name, *memHigh, *memMax, cmdArgs); err != nil {
 		fatal(err)
 	}
+}
+
+// A shared Antigravity server runs hooks outside the terminal tree.
+// Keep default Herdr sessions in this terminal. Leave explicit flags alone.
+func herdrArgs(argv []string) []string {
+	a, ok := agentcli.Command(agentName("", argv[0]))
+	if ok && a.ID == "agy" && (len(argv) == 1 || a.IsResume(argv[1:])) {
+		return slices.Insert(slices.Clone(argv), 1, "--no-server")
+	}
+	return argv
 }
 
 // Shared app-server processes belong to a previous terminal and may carry

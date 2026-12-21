@@ -110,6 +110,21 @@ func (s store) omarchyProfiles(a agent) (omarchyRegistry, bool) {
 	return reg, active
 }
 
+func (s store) omarchyHome(a agent, r omarchyRegistry, id, home string, primary bool) string {
+	if a.id == "claude" {
+		if id == r.Seated {
+			return ""
+		}
+		if primary {
+			return filepath.Join(s.state, "accounts", "claude", ".primary")
+		}
+	}
+	if primary {
+		return ""
+	}
+	return home
+}
+
 // Herdr can start a binary directly, skipping Omarchy's PATH dispatcher.
 // Pin the same home as omarchy-agent-account-home. Claude's seated account
 // uses the implicit default so it still reads ~/.claude.json. Omarchy can
@@ -124,17 +139,7 @@ func (s store) applyOmarchy(a agent, r omarchyRegistry) (string, error) {
 		dir = ""
 	}
 	for _, p := range r.Accounts {
-		home := p.Home
-		if p.Primary {
-			home = ""
-		}
-		if a.id == "claude" {
-			if p.ID == r.Seated {
-				home = ""
-			} else if p.Primary {
-				home = filepath.Join(s.state, "accounts", "claude", ".primary")
-			}
-		}
+		home := s.omarchyHome(a, r, p.ID, p.Home, p.Primary)
 		if pinned && dir != home || !pinned && p.ID != r.Active {
 			continue
 		}

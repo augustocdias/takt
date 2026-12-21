@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Linux integration check with a private Herdr Core, Fish and synthetic agents.
+
+Requires Node. Pass a built takt binary. Runs no provider CLI and uses no real account.
+"""
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+# The hook child has no controlling terminal, just as in the actual agents.
+AGENT = r"""#!/usr/bin/env python3
+import ctypes, json, os, subprocess, sys, time
+from pathlib import Path
+name = Path(sys.argv[0]).name
+ctypes.CDLL(None).prctl(15, name.encode(), 0, 0, 0)
+user = Path.home()
+sid = '00000000-1234-5678-abcd-000000000001'
+event = dict(cwd=os.getcwd())
+home = user / 'primary'
+if name in ('claude', 'codex'):
+    env = 'CLAUDE_CONFIG_DIR' if name == 'claude' else 'CODEX_HOME'
+    home = Path(os.environ[env])
+    settings = home / ('settings.json' if name == 'claude' else 'hooks.json')
+    hook = json.loads(settings.read_text())['hooks']['SessionStart'][0]['hooks'][0]['command']
+    event.update(hook_event_name='SessionStart', session_id=sid)
+elif name == 'agy':
+    hook = json.loads((user / '.gemini/config/hooks.json').read_text())['takt-herdr']['SessionStart'][0]['command']
+    event.update(conversationId=sid, rootConversationId=sid)
+elif name == 'copilot':
+    hook = json.loads((user / '.copilot/hooks/takt-herdr.json').read_text())['hooks']['sessionStart'][0]['bash']
+    event.update(sessionId=sid)
+elif name == 'agent':
+    hook = json.loads((user / '.cursor/hooks.json').read_text())['hooks']['sessionStart'][0]['command']
+    event = dict(session_id=sid, workspace_roots=[os.getcwd()])
+else:
+    plugin = user / '.config' / name / 'plugins' / ('takt-herdr.ts' if name == 'amp' else 'takt-herdr.js')
+    src = plugin.read_text()
+    if name == 'amp':
+        src = src.replace('export default function (amp)', 'function activate(amp)')
+        src += 'const thread={id:"T-' + sid + '"};activate({activeThread:{current:thread}, on:(k,cb)=>cb({thread})})'
+    else:
+        src += '''
+const id = "ses_1234567890abcdef"
+const plugin = await TaktHerdr({client:{session:{get:async()=>({data:{id}})}}})
+await plugin["chat.message"]({sessionID:id})
+'''
+    subprocess.run(['node', '--input-type=module'], input=src, text=True, start_new_session=True, check=True)
+    hook = None
+if hook:
+    subprocess.run(hook, shell=True, input=json.dumps(event), text=True, capture_output=True,
+                   start_new_session=True, check=True)
+assert os.getenv('TAKT_AGENT_SESSION')
+with (Path.home() / name).open('a') as log:
+    print(home.name, *sys.argv[1:], file=log)
+time.sleep(90)
+"""
+
+
+def check(home, takt):
+    hc = shutil.which("hc")
+    shell = shutil.which("fish")
+    assert hc and shell
+    env = {k: os.environ[k] for k in ("USER", "LOGNAME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS") if k in os.environ}
+    env.update(HOME=str(home), SHELL=shell, HC_SESSION="test" + secrets.token_hex(5),
+               XDG_CONFIG_HOME=str(home / ".config"), XDG_STATE_HOME=str(home / ".state"),
+               PATH=f"{home}/bin:/usr/bin:/bin", TAKT_EPHEMERAL_WORKER="1")
+
+    def run(*cmd):
+        return subprocess.check_output(cmd, env=env, cwd=home, text=True, timeout=20).strip()
+
+    def expect(name, expected):
+        path = home / name
+        until = time.monotonic() + 15
+        while time.monotonic() < until:
+            if path.exists() and path.read_text().splitlines()[-1:] == [expected]:
+                return
+            time.sleep(0.1)
+        raise AssertionError((expected, run(hc, "read", name)[-500:]))
+
+    (home / "bin").mkdir()
+    config = home / ".config/fish/config.fish"
+    config.parent.mkdir(parents=True)
+    config.write_text('set -gx PATH "$HOME/bin" $PATH\n')
+    (home / "bin/node").symlink_to(shutil.which("node"))
+    extra = {"agy": ("--no-server --dangerously-skip-permissions", "--conversation"),
+             "agent": ("--force", "--resume"),
+             "copilot": ("--allow-all", "--resume"),
+             "opencode": ("--auto", "--session"),
+             "amp": ("", "threads continue")}
+    for name in ("claude", "codex", *extra):
+        binary = home / "bin" / name
+        binary.write_text(AGENT)
+        binary.chmod(0o700)
+        if name in extra:
+            if extra[name][0]:
+                run(takt, "accounts", "skip-permissions", "cursor" if name == "agent" else name, "on")
+            continue
+        for profile in ("old", "new"):
+            run(takt, "accounts", "add", name, profile)
+        run(takt, "accounts", "use", name, "old")
+        run(takt, "accounts", "skip-permissions", name, "on")
+    # Claude shares history, Codex has separate homes.
+    profiles = home / ".agent-profiles/claude"
+    (profiles / "old/projects").mkdir()
+    (profiles / "new/projects").symlink_to(profiles / "old/projects")
+    run(takt, "herdr", "setup")
+    try:
+        # Let Core capture the login environment as on a cold start.
+        for name in ("claude", "codex", *extra):
+            path = run(hc, "run", "--no-parent", "--", "/bin/sh", "-c", f"command -v {name}")
+            assert path == str(home / ".local/share/takt/launchers" / name / name), path
+        # Desktop plus menu and a direct split respectively.
+        run(hc, "run", "--no-parent", "--bg", "--keep", "--name", "codex", "--",
+            shell, "-ic", "command $argv[2..]; exec $argv[1] -i", shell, "codex", "--no-daemon")
+        run(hc, "run", "--no-parent", "--bg", "--keep", "--name", "claude", "--", "claude")
+        for name, (flag, _) in extra.items():
+            run(hc, "run", "--no-parent", "--bg", "--keep", "--name", name, "--", name)
+            expect(name, f"primary {flag}".rstrip())
+        expect("codex", "old --no-daemon --yolo")
+        expect("claude", "old --dangerously-skip-permissions")
+        run(hc, "server", "stop")
+        for name in ("claude", "codex"):
+            run(takt, "accounts", "use", name, "new")
+        run(takt, "accounts", "skip-permissions", "claude", "off")
+        run(hc, "ls")
+        sid = "00000000-1234-5678-abcd-000000000001"
+        for name, (flag, resume) in extra.items():
+            key = {"amp": "T-" + sid, "opencode": "ses_1234567890abcdef"}.get(name, sid)
+            expect(name, " ".join(filter(None, ["primary", flag, resume, key])))
+        expect("claude", f"new --resume {sid}")
+        expect("codex", f"old --no-daemon --yolo resume {sid}")
+    finally:
+        run(hc, "server", "stop")
+
+
+with tempfile.TemporaryDirectory(dir=os.environ.get("TAKT_SCRATCH")) as directory:
+    check(Path(directory), Path(sys.argv[1]).resolve())
+print("Herdr menu, direct launch, permissions and recovery passed")

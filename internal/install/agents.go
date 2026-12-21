@@ -288,7 +288,10 @@ func InstallAgents(home, takt string, opts AgentInstall) (AgentSetup, error) {
 // is what the person still has to do for the agent to run it ("" for
 // nothing): Codex and Hermes run it only once they trust it.
 func addAgentHook(home, takt string, a codingAgent, rec *agentRecord) (note string, err error) {
-	p := agentPath(home, a.hooks)
+	return addHookAt(agentPath(home, a.hooks), takt, a, rec)
+}
+
+func addHookAt(p, takt string, a codingAgent, rec *agentRecord) (note string, err error) {
 	changed, err := AddHook(p, takt)
 	if err != nil {
 		return "", err
@@ -298,7 +301,7 @@ func addAgentHook(home, takt string, a codingAgent, rec *agentRecord) (note stri
 	}
 	switch a.key {
 	case "codex":
-		note = codexTrustNote(home, changed)
+		note = codexTrustNote(p, changed)
 	case "hermes":
 		if !hermesTrusted(p) {
 			note = "Hermes runs Takt's hooks once you approve them: " + HermesTrustHow
@@ -317,14 +320,27 @@ func InstallHooks(home, takt string, agents []string) (written, notes []string) 
 		if a.hooks == "" || !slices.Contains(agents, a.key) || !a.installed(home) {
 			continue
 		}
-		note, err := addAgentHook(home, takt, a, &rec)
+		paths, err := a.profileHooks(home)
 		if err != nil {
-			notes = append(notes, a.name+": couldn't add Takt's hook ("+err.Error()+")")
-			continue
+			notes = append(notes, a.name+": "+err.Error())
 		}
-		written = append(written, agentPath(home, a.hooks))
-		if note != "" {
-			notes = append(notes, note)
+		install := func(name, p string) {
+			note, err := addHookAt(p, takt, a, &rec)
+			if err != nil {
+				notes = append(notes, name+": couldn't add Takt's hooks ("+err.Error()+")")
+				return
+			}
+			written = append(written, p)
+			if note != "" {
+				if name != a.name {
+					note = name + ": " + strings.TrimPrefix(note, a.name+": ")
+				}
+				notes = append(notes, note)
+			}
+		}
+		install(a.name, agentPath(home, a.hooks))
+		for _, p := range paths {
+			install(a.name+" ("+p.id+")", p.path)
 		}
 	}
 	if len(written) > 0 {
@@ -616,7 +632,10 @@ func editMCPJSON(config string, change func(servers map[string]any) bool) (bool,
 
 // RemoveUserIntegrations also removes the legacy timer on uninstall.
 func RemoveUserIntegrations(home string) (removed, notes []string) {
-	removed, notes = RemoveAgents(home)
+	removed, notes = removeAgents(home, true)
+	reports, warnings := HerdrReports(home, "")
+	removed = append(removed, reports...)
+	notes = append(notes, warnings...)
 	notes = append(notes, removeLaunchers(home)...)
 	if err := UnscheduleHerdr(home); err != nil {
 		notes = append(notes, err.Error())
@@ -629,8 +648,15 @@ func RemoveUserIntegrations(home string) (removed, notes []string) {
 // never a skill, hook or server the person added. takt skill remove and
 // takt uninstall run it.
 func RemoveAgents(home string) (removed, notes []string) {
+	return removeAgents(home, false)
+}
+
+func removeAgents(home string, allProfiles bool) (removed, notes []string) {
 	rec := loadAgentRecord(home)
 	var hookFiles, skills []string
+	if allProfiles {
+		hookFiles = slices.Clone(rec.Hooks)
+	}
 	for _, a := range codingAgents {
 		if a.hooks != "" && !slices.Contains(hookFiles, agentPath(home, a.hooks)) {
 			hookFiles = append(hookFiles, agentPath(home, a.hooks))

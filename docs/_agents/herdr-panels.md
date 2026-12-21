@@ -39,17 +39,41 @@ Closing the Desktop window leaves the agents running. If the host reboots
 or Herdr Core loses a terminal, Core needs a resume command to reopen the
 same conversation. A folder alone can contain several conversations.
 
-On Linux, Takt’s Claude Code and Codex session-start hook sends Core the
-conversation ID and folder through the terminal’s authenticated OSC 7577
-channel. Use Herdr Core 0.1.23 or later and a kept terminal (the Desktop
-default, or `hc run --keep`). The hook needs a controlling terminal and
-the provider’s session ID. It applies to sessions started after installation.
-Set `TAKT_HERDR_RESUME=off` before launch to disable Takt’s report.
+Use Herdr Core 0.1.23 or later on Linux and a kept terminal (the Desktop
+default, or `hc run --keep`). Run `takt herdr setup` on the agent host after
+adding an agent or profile. Start or resume the conversation once so Core
+receives its ID and folder through the terminal’s authenticated OSC 7577 channel.
+
+| Agent | How Core learns which conversation to reopen |
+| --- | --- |
+| Claude Code, Codex | Takt’s session-start hook. Run `takt hook check` to check registered profiles. Approve Codex hooks in `/hooks` for each profile. |
+| Copilot, Cursor, Antigravity | A session hook runs `takt hook herdr-resume` when the CLI reports a conversation ID. |
+| OpenCode | A plugin reports the main session when you send a message. |
+| Amp | A plugin reports the active thread when its session starts. |
+| Pi | Pi reports directly to Core on versions with OSC 7577 support. |
+
+The recovery-only integrations use `~/.copilot/hooks/takt-herdr.json`
+(also under registered Copilot homes), `~/.cursor/hooks.json`,
+`~/.gemini/config/hooks.json`, `~/.config/opencode/plugins/takt-herdr.js`
+and `~/.config/amp/plugins/takt-herdr.ts`. The two plugin paths follow
+`XDG_CONFIG_HOME`. They do not route commands to Takt. Enable hooks or
+plugins if the CLI asks. Set `TAKT_HERDR_RESUME=off` before launch to
+disable Takt’s reports.
 
 Recovery starts a new process through `takt agent` with the saved ID.
-It does not replay the prompt, restore running jobs or copy permission
-overrides. The original conversation must still be accessible on the host.
-Without a resume command, Core opens a shell in the last folder.
+It does not replay prompts, restore running jobs or copy permission flags.
+For automatic account selection, Takt uses the current Claude Code or Codex
+account when both profiles share the same history directory (`projects` or
+`sessions`). Otherwise it uses the original account for this launch only.
+An explicit Accounts tab selection stays pinned. Takt does not copy chats
+or credentials. An isolated account that has run out of credit may need to
+wait for a reset.
+
+For default Antigravity launches in Herdr on Linux, Takt supplies
+`--no-server` to keep the hook in the terminal’s process tree.
+The agent must have access to the transcript and report from a process
+under the terminal. Detached servers, older clients and sessions that have
+yet to report an ID may leave Core with only a shell in the last folder.
 
 ### Choose which agents can skip permissions
 
@@ -69,10 +93,13 @@ takt accounts skip-permissions codex off
 ```
 
 The setting applies to new interactive launches through Takt, including
-Claude and Codex recovery by conversation ID. Existing sessions, job commands,
+recovery by conversation ID. Existing sessions, job commands,
 noninteractive tools and explicit permission flags keep their own behavior.
 Switching it off restores the provider’s defaults. A custom shell function
-that supplies its own flags takes precedence.
+that supplies its own flags takes precedence when you invoke it. Herdr’s
+**+** menu uses the executable directly in Fish, bypassing functions.
+Choose **Accounts → Permissions** on the agent host to set the same policy
+for the menu and its number keys.
 
 Takt has launch settings for Claude Code, Codex, OpenCode, Cursor, Copilot,
 Grok, DeepSeek Harness, goose, Antigravity, Kimi, Kiro, Hermes, Qoder, Crush,

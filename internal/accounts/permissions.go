@@ -5,14 +5,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
 	"takt.now/takt/internal/agentcli"
 )
-
-var conversationID = regexp.MustCompile(`^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$`)
 
 type Permission struct {
 	ID        string `json:"id"`
@@ -65,13 +62,12 @@ func ApplyPermissions(argv []string) []string {
 		return argv
 	}
 	at := 1
-	if a.ID == "codex" && len(argv) > 1 && argv[1] == "--no-daemon" {
+	if len(argv) > 1 && (a.ID == "codex" && argv[1] == "--no-daemon" || a.ID == "agy" && argv[1] == "--no-server") {
 		at++
 	}
 	rest := argv[at:]
-	if len(rest) > 0 {
-		resume := a.ID == "codex" && rest[0] == "resume" || a.ID == "claude" && (rest[0] == "--resume" || rest[0] == "--session-id")
-		if !resume || len(rest) != 2 || !conversationID.MatchString(rest[1]) {
+	if len(rest) > 0 && !a.IsResume(rest) {
+		if a.ID != "claude" || len(rest) != 2 || rest[0] != "--session-id" || a.Resume(rest[1]) == nil {
 			return argv
 		}
 	}

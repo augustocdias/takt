@@ -82,8 +82,16 @@ the launchers independently of fleet setup. Both Herdr TUI and Core can be
 installed later. Connect Herdr to that machine and let Takt schedule builds.
 The optional [Herdr panels]({{ '/herdr-panels/' | relative_url }}) use the same commands.
 
+Herdr Desktop tabs and spaces load your shell on each launch. On Unix,
+direct split commands and `hc run` inherit the launchers the next time Core
+captures the login environment. A running Core keeps its previous PATH.
+Use `hc run --keep -- takt agent -- claude` for immediate coverage.
+Use `takt agent -- COMMAND` for absolute executable paths and custom
+launchers. See [conversation recovery]({{ '/herdr-panels/#reopen-a-conversation-after-a-restart' | relative_url }})
+for the hooks installed by `takt herdr setup`.
+
 The installer appends one source line to the login shell's startup files.
-Bash uses `~/.bashrc` and its login profile, Zsh uses `.zshrc`, Fish uses
+Bash uses `~/.bashrc` and its login profile, Zsh uses `.zshrc` and `.zprofile`, Fish uses
 `config.fish` and sh, Dash and KornShell use `~/.profile` for interactive
 login shells. In PowerShell, Takt adds functions through the user's
 PowerShell and WindowsPowerShell profiles. Profile loading must be enabled.

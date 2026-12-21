@@ -198,3 +198,34 @@ func TestWriteHookUpgradeKeepsOtherBashHooksOnBash(t *testing.T) {
 		}
 	}
 }
+
+func TestHerdrProfileHooks(t *testing.T) {
+	home, _ := agentsHome(t, "claude", "codex")
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".state"))
+	for _, key := range []string{"claude", "codex"} {
+		dir := filepath.Join(home, "work", key)
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(home, ".config/takt/accounts", key, "profiles.json"), `{"active":"work","profiles":[{"id":"primary"},{"id":"work","home":"`+dir+`"}]}`)
+	}
+	lines, ok := HookCheck(home)
+	if ok || strings.Count(strings.Join(lines, "\n"), "takt herdr setup") != 2 {
+		t.Fatal(lines)
+	}
+	files, _ := InstallHooks(home, fakeTakt(t, home), []string{"claude", "codex"})
+	if len(files) != 4 {
+		t.Fatal(files)
+	}
+	lines, ok = HookCheck(home)
+	report := strings.Join(lines, "\n")
+	if ok || !strings.Contains(report, "Claude Code (work): hooks current") || !strings.Contains(report, "Codex (work): hooks untrusted") {
+		t.Fatal(lines)
+	}
+	RemoveUserIntegrations(home)
+	for _, path := range files {
+		if progs, err := taktHookPrograms(path); err != nil || len(progs) > 0 {
+			t.Fatal(path, progs, err)
+		}
+	}
+}

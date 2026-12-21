@@ -251,6 +251,28 @@ func taktHookPrograms(path string) (map[taktHook]string, error) {
 // editHooks changes the hooks object of a settings file, writing it only
 // when change says so. A file that isn't JSON is left alone.
 func editHooks(path string, change func(hooks map[string]any) (bool, error)) (bool, error) {
+	return editHookDocument(path, func(doc map[string]any) (bool, error) {
+		hooks, ok := doc["hooks"].(map[string]any)
+		if !ok {
+			if doc["hooks"] != nil {
+				return false, errors.New(path + ": hooks isn't an object Takt can read; add the hook there yourself")
+			}
+			hooks = map[string]any{}
+		}
+		changed, err := change(hooks)
+		if err != nil || !changed {
+			return false, err
+		}
+		if len(hooks) == 0 {
+			delete(doc, "hooks")
+		} else {
+			doc["hooks"] = hooks
+		}
+		return true, nil
+	})
+}
+
+func editHookDocument(path string, change func(map[string]any) (bool, error)) (bool, error) {
 	doc := map[string]any{}
 	mode := os.FileMode(0o644)
 	if b, err := os.ReadFile(path); err == nil {
@@ -265,21 +287,8 @@ func editHooks(path string, change func(hooks map[string]any) (bool, error)) (bo
 	} else if !os.IsNotExist(err) {
 		return false, err
 	}
-	hooks, ok := doc["hooks"].(map[string]any)
-	if !ok {
-		if doc["hooks"] != nil {
-			return false, errors.New(path + ": hooks isn't an object Takt can read; add the hook there yourself")
-		}
-		hooks = map[string]any{}
-	}
-	changed, err := change(hooks)
-	if err != nil || !changed {
+	if changed, err := change(doc); err != nil || !changed {
 		return false, err
-	}
-	if len(hooks) == 0 {
-		delete(doc, "hooks")
-	} else {
-		doc["hooks"] = hooks
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
