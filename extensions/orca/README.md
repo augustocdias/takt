@@ -58,9 +58,10 @@ Each of these is forced by Orca. Anything else that differs is a bug.
   selected space's machine.
 - **No Takt Sidebar command.** Orca places panels in its right sidebar
   itself, so there is no layout to edit, and no pane to rename.
-- **Provider initials for provider icons.** Herdr supplies the provider
-  icons. Orca gives a frame none, so each account shows the provider's
-  initial in the provider's tint.
+- **Provider icons ship with the plugin.** Herdr supplies the provider
+  icons to its panel. Orca gives a frame none, so the plugin carries
+  Herdr's own in `images/providers`, with their notices, and draws them
+  the same way.
 - **Terminals for tabs.** Account commands open in a terminal of the
   focused workspace. With no workspace focused they do nothing, as in
   Herdr with no active space.

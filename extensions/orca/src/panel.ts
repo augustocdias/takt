@@ -4,7 +4,7 @@
 // with Orca's surfaces, text and borders. Change both together.
 import {
   accountName, profileName, allocationCaption, clock, filterLog, jobColumns, jobFields, jobInfo, liveState, logSummary,
-  machineName, memory, pairCode, priorityColor, providers, queueLabel, reasonWidth, shares, sparkSize, statSpace,
+  machineName, memory, pairCode, priorityColor, providerIcon, providers, queueLabel, reasonWidth, shares, sparkSize, statSpace,
   summaryStats, thousands, tints, views
 } from './logic.ts'
 
@@ -732,6 +732,14 @@ function meter(m: any, color: string, slim: boolean) {
     label(m.hint || '', 'right', { style: { width: slim ? 46 : 62 } }))
 }
 
+function providerGlyph(id: string, color: string) {
+  const { file, colored } = providerIcon(id)
+  const url = '../images/providers/' + file
+  if (colored) return h('img', { class: 'glyph', src: url, alt: '' })
+  const mask = 'url("' + url + '") center / contain no-repeat'
+  return h('span', { class: 'glyph', style: { 'background-color': color, mask, '-webkit-mask': mask } })
+}
+
 function row(r: any, i: number, slim: boolean) {
   const provider = providers.includes(r.provider)
   const color = provider ? tint(r.provider) : 'var(--accent)'
@@ -742,8 +750,9 @@ function row(r: any, i: number, slim: boolean) {
     // Any profile can be removed: the host switches away from a selected
     // one, and signs the agent out when it is the last.
     const avatar = h('div', { class: 'avatar' + (editable ? ' editable' : ''), 'data-id': 'avatar-' + r.provider + '/' + r.account },
-      // Orca gives a frame no provider icons: the provider's initial, in its tint.
-      h('span', { class: 'glyph', style: { color, 'border-color': color } }, r.title.slice(0, 1).toUpperCase()),
+      // Herdr's own provider icons, shipped with the plugin since Orca gives a
+      // frame none: Codex in its colors, the rest as a shape in the tint.
+      providerGlyph(r.provider, color),
       editable && h('span', { class: 'x' }, '×'))
     if (editable) {
       avatar.title = 'Remove account…'

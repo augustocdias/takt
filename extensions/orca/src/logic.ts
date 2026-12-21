@@ -4,6 +4,9 @@
 
 export const views = ['fleet', 'accounts']
 export const providers = ['claude', 'codex', 'pi', 'opencode', 'copilot', 'grok', 'agy', 'cursor', 'amp']
+// The provider's icon, named as Herdr names its own: Codex keeps its colors,
+// every other one is drawn in the provider's tint.
+export const providerIcon = (id: string) => ({ file: (id === 'agy' ? 'antigravity' : id) + '.svg', colored: id === 'codex' })
 
 // 12345.6 → "12,345", the same on every host.
 export const thousands = (n: number) => String(Math.floor(n)).replace(/\B(?=(\d{3})+$)/g, ',')

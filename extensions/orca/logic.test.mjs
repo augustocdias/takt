@@ -2,7 +2,7 @@
 // the list of commands its worker may run. Run with:
 //   node --experimental-vm-modules --test extensions/orca/logic.test.mjs
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import test from "node:test";
 import { createContext, SourceTextModule, SyntheticModule } from "node:vm";
 import * as orca from "./src/logic.ts";
@@ -118,4 +118,13 @@ test("the worker looks for takt beyond a short PATH and reports a missing one", 
   same(found, { code: 0, stdout: "{}" });
   same(tried.slice(0, 3), ["takt", "/usr/bin/takt", "/usr/local/bin/takt"]);
   same(await takt(["panel", "--json", "fleet"], async () => null), { code: 127, stdout: "" });
+});
+
+test("every provider has Herdr's icon, and only Codex keeps its colors", async () => {
+  for (const id of orca.providers) {
+    const { file, colored } = orca.providerIcon(id);
+    await access(new URL("./images/providers/" + file, import.meta.url));
+    assert.equal(colored, id === "codex", id);
+  }
+  assert.equal(orca.providerIcon("agy").file, "antigravity.svg");
 });
