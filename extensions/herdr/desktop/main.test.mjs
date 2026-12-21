@@ -210,6 +210,7 @@ test("fleet changes need confirmation and cannot follow the user to another host
 
 test("event actions require a supported coordinator and a current retryable event", async () => {
   const {view, cx, commands} = await setup();
+  view.fetchData(cx); // event actions also work while polling
   const event = {id:"13",kind:"event",title:"image",retryable:true};
   view.data.log = [event];
   view.eventAction(event,"retry",cx);
@@ -220,7 +221,8 @@ test("event actions require a supported coordinator and a current retryable even
   assert.equal(view.pending,null);
   view.eventAction(event,"retry",cx);
   assert.deepEqual([...view.pending.args], ["panel","retry","13"]);
-  assert.equal(commands.length,1);
+  assert.equal(commands.length,2);
+  assert.ok(commands.every(c => c[1] === "panel" && c[2] === "--json"));
 });
 
 test("job priorities keep the original palette across themes", async () => {
@@ -427,6 +429,7 @@ test("account actions target the current space with fixed argv", async () => {
 
 test("permission changes require a supported agent and stay on the confirmed host", async () => {
   const {view,cx,host,commands}=await setup({view:"accounts"});
+  view.fetchData(cx);
   const p={id:"codex",name:"Codex",skip:false,supported:false};
   view.data.permissions=[p];
   view.askPermission(p,cx);
@@ -439,11 +442,13 @@ test("permission changes require a supported agent and stay on the confirmed hos
   host.name="other";
   view.pending=null;
   view.fetchData(cx,action);
-  assert.equal(commands.length,1);
+  assert.equal(commands.length,2);
+  assert.ok(commands.every(c => c[1] === "panel"));
 });
 
 test("start pins one profile and opens instructions on the active host", async () => {
-  const {view, commands} = await setup({view:"accounts"});
+  const {view, commands, cx} = await setup({view:"accounts"});
+  view.fetchData(cx);
   commands.length = 0;
   const row = view.data.rows[0];
   row.provider = "codex";
@@ -480,4 +485,41 @@ test("the dashboard keeps update progress separate from setup fixes", async () =
   machine.upgrade = "Upgrading… 42%";
   assert.match(web.upgradeStatus(machine), /Upgrading… 42%/);
   assert.doesNotMatch(web.upgradeStatus(machine), /install/);
+});
+
+test("one Wake click during a refresh opens the confirmation and runs only once", async () => {
+  const {view, host, cx, commands, tasks} = await setup();
+  const machine = {kind:"machine", title:"mini", host:{can_wake:true}};
+  view.data.rows = [machine];
+  let release;
+  host.result = new Promise(resolve => { release = resolve; });
+  view.fetchData(cx);
+  view.fetchData(cx);
+  assert.equal(commands.length, 2, "one background read at a time");
+  const wake = () => view.machineAction(machine, "Wake", ["wake","mini"], cx);
+  wake();
+  assert.equal(view.pending?.title, "Wake on mini?");
+  const action = view.pending;
+  view.pending = null;
+  host.result = null;
+  view.fetchData(cx, action);
+  wake();
+  assert.equal(view.pending, null, "still locked while executing the confirmed command");
+  await tasks.at(-1);
+  release({code:1, stdout:""});
+  await Promise.all(tasks);
+  assert.equal(view.problem, null, "an older read cannot overwrite the action result");
+  assert.equal(view.data.rows[0].title, "Test");
+  assert.deepEqual(commands.slice(2), [["takt","wake","mini","remote"], ["takt","panel","--json","fleet","remote"]]);
+});
+
+test("an account confirmation stays tied to the visible row through a background read", async () => {
+  const {view, host, cx, tasks} = await setup({view:"accounts"});
+  const row = view.data.rows[0];
+  host.result = {code:0, stdout:JSON.stringify({view:"accounts", rows:[]})};
+  view.fetchData(cx);
+  view.ask(row, false, cx);
+  await Promise.all(tasks);
+  assert.equal(view.pending?.title, "Switch Test to Work?");
+  assert.equal(view.data.rows[0], row);
 });

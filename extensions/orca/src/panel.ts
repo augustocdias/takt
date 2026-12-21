@@ -59,7 +59,7 @@ const tint = (id: string) => {
 // The panel's state: the fields of the Herdr view, less its host and overlay.
 // Orca runs a plugin's worker on the desktop, so this is always this computer.
 const p = {
-  view: views[0], width: 354, token: 0, due: 0, busy: false,
+  view: views[0], width: 354, token: 0, due: 0, busy: false, refreshing: false,
   pending: null as any, data: null as any, problem: null as string | null, notice: null as string | null, login: null as any,
   menu: null as string | null, adjustments: new Map<string, string>(), search: null as string | null, code: null as string | null,
   invalidCode: false, filter: 'failed', logOpen: false, logTouched: false, hideIntro: false,
@@ -82,7 +82,7 @@ function reset(view: string) {
   p.view = view
   p.showPermissions = false
   p.pending = p.data = p.problem = p.notice = p.login = p.rename = null
-  p.busy = false
+  p.busy = p.refreshing = false
   p.due = 0
   p.token++
   seen = ''
@@ -92,9 +92,12 @@ const exec = (args: string[]): Promise<{ code: number; stdout: string }> => orca
 const openTab = (name: string, argv: string[]) => { orca.plugin.request('tab', { name, argv }).catch(() => {}) }
 
 async function fetchData(action: any = null) {
-  if (p.busy || p.pending) return
+  if (p.busy || p.pending || (!action && p.refreshing)) return
   if (action && action.token !== p.token) return
-  p.busy = true
+  // Keep visible controls clickable during a background read. A confirmed
+  // action advances the token so an older response can't replace its result.
+  p.refreshing = !action && !!p.data
+  p.busy = !p.refreshing
   p.problem = p.notice = null
   const token = ++p.token, view = p.view
   const started = Date.now()
@@ -124,7 +127,7 @@ async function fetchData(action: any = null) {
     if (result.code !== 0) throw new Error()
     const data = JSON.parse(result.stdout)
     if (data.view !== view || !Array.isArray(data.rows)) throw new Error()
-    if (p.token === token) {
+    if (p.token === token && !p.pending) {
       // Keep the rows already drawn when nothing changed, so their controls stay put.
       if (result.stdout !== seen || !p.data) p.data = data
       seen = result.stdout
@@ -141,7 +144,7 @@ async function fetchData(action: any = null) {
       if (!p.data.pending_pairs) p.code = null
     }
   } catch {
-    if (p.token !== token) return
+    if (p.token !== token || p.pending) return
     p.data = null
     seen = ''
     p.problem = action?.args[0] === 'gc' ? 'Check takt gc --dry-run on this host.'
@@ -150,7 +153,7 @@ async function fetchData(action: any = null) {
       : 'Can’t load ' + view + '. Check the connection and run takt panel --json ' + view + ' on this host.'
   } finally {
     if (p.token === token) {
-      p.busy = false
+      p.busy = p.refreshing = false
       // Measure from dispatch so the round trip does not add another tick.
       // Both views read local state, in milliseconds: usage itself is
       // measured about once a minute, whatever the panel asks.
@@ -229,7 +232,7 @@ function finishRename(edit: any, tries = 30) {
     render()
     return
   }
-  // A refresh may be in flight: it takes milliseconds, so wait it out.
+  // Wait for a previous action to finish before renaming.
   if (p.busy) {
     if (tries > 0) setTimeout(() => finishRename(edit, tries - 1), 100)
     return

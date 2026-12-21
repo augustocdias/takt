@@ -588,15 +588,18 @@ export default class Takt extends View {
     this.view = view;
     this.showPermissions = false;
     this.pending = this.data = this.problem = this.notice = this.login = this.accountHover = this.rename = null;
-    this.busy = false;
+    this.busy = this.refreshing = false;
     this.due = 0;
     this.token++;
   }
 
   fetchData(cx, action = null) {
-    if (checking() || this.busy || this.pending || this.host === undefined || target() !== this.host) return;
+    if (checking() || this.busy || this.pending || (!action && this.refreshing) || this.host === undefined || target() !== this.host) return;
     if (action && (this.demo || action.host !== this.host || action.token !== this.token)) return;
-    this.busy = true;
+    // A background read mustn't swallow clicks. A confirmed action takes
+    // precedence over that read by advancing the request token.
+    this.refreshing = !action && !!this.data;
+    this.busy = !this.refreshing;
     this.problem = this.notice = null;
     const token = ++this.token, view = this.view, host = this.host;
     const opts = { on: host, timeout: 30000 };
@@ -629,7 +632,7 @@ export default class Takt extends View {
         if (result.code !== 0) throw new Error();
         const data = JSON.parse(result.stdout);
         if (data.view !== view || !Array.isArray(data.rows)) throw new Error();
-        if (this.token === token) {
+        if (this.token === token && !this.pending) {
           this.data = data;
           if (this.login && !data.rows.some(r => r.reauth && r.provider === this.login.provider && r.account === this.login.account)) {
             this.login = null;
@@ -644,7 +647,7 @@ export default class Takt extends View {
           if (!data.pending_pairs) this.code = null;
         }
       } catch {
-        if (this.token !== token) return;
+        if (this.token !== token || this.pending) return;
         this.data = null;
         this.problem = action?.args[0] === "gc" ? "Check takt gc --dry-run on this host."
           : action && view === "fleet" ? "Check takt status on this host before trying again."
@@ -652,7 +655,7 @@ export default class Takt extends View {
           : "Can’t load " + view + ". Check the connection and run takt panel --json " + view + " on this host.";
       } finally {
         if (this.token === token) {
-          this.busy = false;
+          this.busy = this.refreshing = false;
           // Measure from dispatch so the round trip does not add another tick.
           // Both views read local state, in milliseconds: usage itself is
           // measured about once a minute, whatever the panel asks.
@@ -727,7 +730,7 @@ export default class Takt extends View {
       this.notice = "Names take letters, digits, spaces and . _ + ( ) / -";
       return;
     }
-    // A refresh may be in flight: it takes milliseconds, so wait it out.
+    // Wait for a previous action to finish before renaming.
     if (this.busy) {
       if (tries > 0) cx.timer.after(100, cx => this.finishRename(edit, cx, tries - 1));
       return;

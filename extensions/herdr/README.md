@@ -97,6 +97,9 @@ Compare Accounts with Omarchy's `shell/plugins/agents/Panel.qml`. Takt
 lists every signed-in profile: one without a limit reading says why on a
 muted line. Herdr supplies the theme and provider icons.
 
+Controls stay active during background refreshes. A confirmed command takes
+precedence over a pending read, and a late response cannot replace its result.
+
 The visible desktop pane checks Fleet every two seconds and Accounts
 every ten. Refreshes never overlap or run over a confirmation. Provider
 rate limits and usage caches are independent of this timer.
