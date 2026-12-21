@@ -164,24 +164,33 @@ var WinVMBootTimeout = 6 * time.Minute
 
 // windowsVMBinary is the Windows build the job's VM runs: the staged one
 // for a canary job. ok is false when this coordinator has none, and the
-// host's SSH runner takes the job instead.
+// host's SSH runner takes the job instead. The host's worker reads that path
+// as this account, so a link planted in the folder is no build (servedFile).
+// limit: the worker reads the path later, so an entry swapped for a link
+// after the check is read; revisit when the build must not be handed as a
+// path.
 func windowsVMBinary(canary bool) (string, bool) {
+	dir := BinDir()
 	if canary {
-		p := filepath.Join(worker.CanaryStagingDir(), worker.WindowsBinary)
-		_, err := os.Stat(p)
-		return p, err == nil
+		dir = worker.CanaryStagingDir()
 	}
-	p := filepath.Join(BinDir(), worker.WindowsBinary)
-	if _, err := os.Stat(p); err == nil {
-		return p, true
+	p, _, err := servedFile(dir, worker.WindowsBinary)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		// A link another group member planted leaves no VM build; say so
+		// rather than let the job quietly take the host's SSH runner.
+		fmt.Fprintf(os.Stderr, "takt: no Windows VM build: %v\n", err)
+		return "", false
 	}
-	// A coordinator from a release fetches its release's.
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-	if _, err := fetchReleaseBuild(ctx, worker.WindowsBinary); err != nil {
-		return p, false
+	if err != nil && !canary {
+		// A coordinator from a release fetches its release's.
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		defer cancel()
+		if _, err := fetchReleaseBuild(ctx, worker.WindowsBinary); err != nil {
+			return "", false
+		}
+		p, _, err = servedFile(dir, worker.WindowsBinary)
 	}
-	return p, true
+	return p, err == nil
 }
 
 // vmLinkURLs are where a VM on host reaches the coordinator: through

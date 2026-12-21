@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -67,6 +68,21 @@ func TestCoordinatorFetchesAnotherOSBuildFromItsRelease(t *testing.T) {
 	}))
 	defer srv.Close()
 	t.Setenv("TAKT_RELEASE_URL", srv.URL+"/v1.2.3")
+	// The folder is the takt group's to write: a link planted at the
+	// download's name must not be written through.
+	var secret string
+	if runtime.GOOS != "windows" {
+		secret = filepath.Join(t.TempDir(), "link-key")
+		if err := os.WriteFile(secret, []byte("OPENSSH PRIVATE KEY"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(BinDir(), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(secret, filepath.Join(BinDir(), "takt-darwin-arm64.download")); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	ctx := context.Background()
 	for file, want := range map[string]string{
@@ -83,6 +99,14 @@ func TestCoordinatorFetchesAnotherOSBuildFromItsRelease(t *testing.T) {
 		}
 	}
 	before := gets
+	if secret != "" {
+		if b, _ := os.ReadFile(secret); string(b) != "OPENSSH PRIVATE KEY" {
+			t.Fatalf("wrote through a planted download link: %q", b)
+		}
+		if fi, err := os.Lstat(filepath.Join(BinDir(), "takt-darwin-arm64")); err != nil || !fi.Mode().IsRegular() {
+			t.Fatalf("takt-darwin-arm64: %v %v", fi, err)
+		}
+	}
 	if _, err := fetchReleaseBuild(ctx, "takt-darwin-arm64"); err != nil || gets != before {
 		t.Fatalf("fetched again (%d gets): %v", gets-before, err)
 	}

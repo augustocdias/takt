@@ -912,15 +912,68 @@ func BinDir() string { return paths.BuildsDir() }
 // same code (-H windowsgui) a Windows machine's Scheduled Task runs.
 var binaryName = regexp.MustCompile(`^takt-(linux|darwin)-(amd64|arm64)$|^takt-(worker-)?windows-(amd64|arm64)\.exe$`)
 
-// binaryPath is the file served as takt-<os>-<arch>: the build in BinDir
-// when there is one, else the coordinator's own binary for its own OS and
-// architecture. A coordinator installed from a release has nothing in
-// BinDir, and its join line must still install takt on machines like it.
-func binaryPath(file string) (string, bool) {
-	p := filepath.Join(BinDir(), file)
-	if _, err := os.Stat(p); err == nil {
-		return p, true
+// openBuild opens the build name in dir and returns it with the file it
+// opened. Its descriptor is what is served, so an entry swapped for another
+// file after servedFile looked at it is refused, not read.
+func openBuild(dir, name string) (*os.File, os.FileInfo, error) {
+	p, fi, err := servedFile(dir, name)
+	if err != nil {
+		return nil, nil, err
 	}
+	// Opened by the name just inspected, then compared with it: an entry
+	// swapped for a link in between opens as another file, and is refused.
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, nil, err
+	}
+	opened, err := f.Stat()
+	if err == nil && (!opened.Mode().IsRegular() || !os.SameFile(fi, opened)) {
+		err = fmt.Errorf("%s changed while it was read", p)
+	}
+	if err != nil {
+		f.Close()
+		return nil, nil, err
+	}
+	return f, opened, nil
+}
+
+// servedFile is the file the build name is served from in dir, for the
+// callers that hand the path on instead of serving it. dir is the takt
+// group's to write: a regular file there is a deploy's copy, whoever wrote
+// it; a link must be one root made, to a file root owns, as the module's
+// links into the store are. Nothing else is a build, so a link another group
+// member plants there cannot read a file of the coordinator's.
+// limit: a hardlink is a regular file, so it is served; fs.protected_hardlinks
+// stops a group member making one to a file they cannot write. Revisit if a
+// host turns that off.
+func servedFile(dir, name string) (string, os.FileInfo, error) {
+	p := filepath.Join(dir, name)
+	fi, err := os.Lstat(p)
+	if err != nil {
+		return "", nil, err
+	}
+	if fi.Mode()&os.ModeSymlink != 0 {
+		link := fi
+		if p, err = filepath.EvalSymlinks(p); err != nil {
+			return "", nil, err
+		}
+		if fi, err = os.Lstat(p); err != nil {
+			return "", nil, err
+		}
+		if !rootOwned(link) || !rootOwned(fi) {
+			return "", nil, fmt.Errorf("%s: the link is not one root made into the store", filepath.Join(dir, name))
+		}
+	}
+	if !fi.Mode().IsRegular() {
+		return "", nil, fmt.Errorf("%s is not a regular file", filepath.Join(dir, name))
+	}
+	return p, fi, nil
+}
+
+// ownBinary is the build a coordinator serves to a machine like itself, for
+// a coordinator installed from a release: it has nothing in BinDir, and its
+// join line must still install takt.
+func ownBinary(file string) (string, bool) {
 	own := "takt-" + runtime.GOOS + "-" + runtime.GOARCH
 	if runtime.GOOS == "windows" {
 		own += ".exe"
@@ -935,7 +988,7 @@ func binaryPath(file string) (string, bool) {
 		}
 	}
 	if file != own {
-		return p, false
+		return "", false
 	}
 	// /proc/self/exe is the running build even after a package upgrade
 	// replaced the file, so a worker gets the version X-Takt-Version names.
@@ -952,17 +1005,24 @@ func (c *Coordinator) serveBinary(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	p, ok := binaryPath(file)
-	if !ok {
-		fetched, err := fetchReleaseBuild(r.Context(), file)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("this coordinator (%s/%s) has no %s (%v): put that build in %s", runtime.GOOS, runtime.GOARCH, file, err, BinDir()), http.StatusNotFound)
+	f, fi, err := openBuild(BinDir(), file)
+	if errors.Is(err, os.ErrNotExist) {
+		if p, ok := ownBinary(file); ok {
+			w.Header().Set("X-Takt-Version", model.BuildVersion)
+			http.ServeFile(w, r, p)
 			return
 		}
-		p = fetched
+		if _, err = fetchReleaseBuild(r.Context(), file); err == nil {
+			f, fi, err = openBuild(BinDir(), file)
+		}
 	}
+	if err != nil {
+		http.Error(w, fmt.Sprintf("this coordinator (%s/%s) has no %s (%v): put that build in %s", runtime.GOOS, runtime.GOARCH, file, err, BinDir()), http.StatusNotFound)
+		return
+	}
+	defer f.Close()
 	w.Header().Set("X-Takt-Version", model.BuildVersion)
-	http.ServeFile(w, r, p)
+	http.ServeContent(w, r, file, fi.ModTime(), f)
 }
 
 // workerCredential hears from a worker that it stored the credential it
@@ -1156,13 +1216,26 @@ func (c *Coordinator) serveCanaryBinary(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	v, err := os.ReadFile(filepath.Join(worker.CanaryStagingDir(), "VERSION"))
+	dir := worker.CanaryStagingDir()
+	v, _, err := openBuild(dir, "VERSION")
 	if err != nil {
 		http.Error(w, "no canary build is staged", http.StatusNotFound)
 		return
 	}
-	w.Header().Set("X-Takt-Canary-Version", strings.TrimSpace(string(v)))
-	http.ServeFile(w, r, filepath.Join(worker.CanaryStagingDir(), file))
+	version, err := io.ReadAll(io.LimitReader(v, 1<<10))
+	v.Close()
+	if err != nil {
+		http.Error(w, "no canary build is staged", http.StatusNotFound)
+		return
+	}
+	f, fi, err := openBuild(dir, file)
+	if err != nil {
+		http.Error(w, fmt.Sprintf("no %s is staged (%v)", file, err), http.StatusNotFound)
+		return
+	}
+	defer f.Close()
+	w.Header().Set("X-Takt-Canary-Version", strings.TrimSpace(string(version)))
+	http.ServeContent(w, r, file, fi.ModTime(), f)
 }
 
 // fetchCanary puts the staged build on the machine a canary job runs on.

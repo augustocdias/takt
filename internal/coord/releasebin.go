@@ -75,8 +75,21 @@ func fetchReleaseBuild(ctx context.Context, file string) (string, error) {
 	if err := os.MkdirAll(BinDir(), 0o755); err != nil {
 		return "", err
 	}
+	// Removed first and created exclusively: the folder is the takt group's
+	// to write, so a link planted at this name would otherwise be written
+	// through, onto the file it names. A leftover goes with it.
 	tmp := dst + ".download"
-	if err := os.WriteFile(tmp, bin, 0o755); err != nil {
+	_ = os.Remove(tmp)
+	df, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o755)
+	if err != nil {
+		return "", err
+	}
+	_, err = df.Write(bin)
+	if cerr := df.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
 		return "", err
 	}
 	if err := os.Rename(tmp, dst); err != nil {
