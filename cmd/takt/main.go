@@ -517,6 +517,21 @@ func removedMachineText(name, machineOS string) string {
 	return head + ": its service, Takt's slices, files and caches, and the containers, images and volumes Takt made in Docker. The base images Takt's builds pulled and Docker's build cache stay, as other projects may use them: docker image prune -a and docker builder prune on " + name + " remove what nothing uses."
 }
 
+// nameHint says how a join line picks the machine's name. A replacement line
+// already carries one, and a second flag overrides it with a name the token
+// is not bound to, so its name has to stay.
+func nameHint(flag string, replace bool) string {
+	if replace {
+		return "the line already ends with " + flag + " and the machine's name, which must stay, since the token joins only under that name"
+	}
+	return "add " + flag + " <name> at its end to choose the machine's name"
+}
+
+// rootJoinFollowUp is what the person runs as themselves after a root join:
+// the join sets up no agents, and takt skill install adds none of the
+// launchers a per-user join would.
+const rootJoinFollowUp = "After the join, run takt skill install and then takt herdr setup as yourself, so the coding agents are set up in your home and not root's and get the launchers that give each of them its own scratch folder and protection; run both again after each Nix update, then open a new interactive shell and run takt doctor to confirm that the agents and their launchers are ready"
+
 // runJoinCommand prints the lines that join a machine.
 func runJoinCommand(stateDir string, args []string) {
 	fs := newFlags("join-command")
@@ -549,31 +564,31 @@ func runJoinCommand(stateDir string, args []string) {
 		if lines.PowerShell == "" {
 			fatal(fmt.Errorf("this coordinator has no Windows join line yet (update it)"))
 		}
-		fmt.Fprintln(os.Stderr, "Run this in PowerShell on the Windows machine (from cmd or over SSH: powershell -NoProfile -Command \"<line>\"); add -Name <name> at its end to choose its name. The token works once.")
+		fmt.Fprintln(os.Stderr, "Run this in PowerShell on the Windows machine (from cmd or over SSH: powershell -NoProfile -Command \"<line>\"); "+nameHint("-Name", opts.Replace)+". The token works once.")
 		if *notUsed {
 			fmt.Fprintln(os.Stderr, notUsedNote)
 		}
 		fmt.Println(lines.PowerShell)
 		return
 	}
-	fmt.Println("Run this on a Linux or macOS machine to join it (or: ssh <host> '<line>'); add --name <name> at its end to choose the machine's name. The token works once.")
+	fmt.Println("Run this on a Linux or macOS machine to join it (or: ssh <host> '<line>'); " + nameHint("--name", opts.Replace) + ". The token works once.")
 	fmt.Println()
 	fmt.Println(lines.Sh)
 	if lines.Installed != "" {
 		fmt.Println()
-		fmt.Println("Or, where takt is installed already (a package, such as Nix's), join with it instead of the installer, as the user the worker runs for. Add --name <name> at its end to choose the machine's name:")
+		fmt.Println("Or, where takt is installed already (a package, such as Nix's), join with it instead of the installer, as the user the worker runs for; " + nameHint("--name", opts.Replace) + ":")
 		fmt.Println()
 		fmt.Println(lines.Installed)
 	}
 	if lines.InstalledRoot != "" {
 		fmt.Println()
-		fmt.Println("If takt here is installed for the whole machine (NixOS, a Mac with wholeMachine), join as root instead. Write the token above into a file only you can read, from an editor rather than a command line, so it reaches neither sudo's log nor a process list, and put its path in place of FILE. After the join, run takt skill install as yourself, so the coding agents are set up in your home and not root's:")
+		fmt.Println("If takt here is installed for the whole machine (NixOS, a Mac with wholeMachine), join as root instead. Write the token above into a file only you can read, from an editor rather than a command line, so it reaches neither sudo's log nor a process list, and put its path in place of FILE. " + rootJoinFollowUp + ":")
 		fmt.Println()
 		fmt.Println(lines.InstalledRoot)
 	}
 	if lines.PowerShell != "" {
 		fmt.Println()
-		fmt.Println("Or on a Windows machine, in PowerShell (from cmd or over SSH: powershell -NoProfile -Command \"<line>\"), with the same token. Add -Name <name> at its end to choose the machine's name:")
+		fmt.Println("Or on a Windows machine, in PowerShell (from cmd or over SSH: powershell -NoProfile -Command \"<line>\"), with the same token; " + nameHint("-Name", opts.Replace) + ":")
 		fmt.Println()
 		fmt.Println(lines.PowerShell)
 	}

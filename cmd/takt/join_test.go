@@ -310,3 +310,29 @@ func TestJoinWithoutSSH(t *testing.T) {
 		t.Errorf("another host: %v", err)
 	}
 }
+
+// A replacement line already carries the machine's name: telling the reader
+// to append a name makes them override it, and that join is refused.
+func TestJoinLineNameHint(t *testing.T) {
+	fresh := nameHint("--name", false)
+	if !strings.Contains(fresh, "add --name <name> at its end to choose the machine's name") {
+		t.Errorf("a new machine: %q", fresh)
+	}
+	kept := nameHint("--name", true)
+	if strings.Contains(kept, "add --name") || !strings.Contains(kept, "must stay") || !strings.Contains(kept, "--name") {
+		t.Errorf("a replacement: %q", kept)
+	}
+	if ps := nameHint("-Name", true); !strings.Contains(ps, "-Name") || strings.Contains(ps, "add -Name") {
+		t.Errorf("a PowerShell replacement: %q", ps)
+	}
+}
+
+// A root join sets up no agents and no launchers, so the follow-up names both
+// commands, the rerun after a Nix update, and how to check the result.
+func TestRootJoinFollowUp(t *testing.T) {
+	for _, want := range []string{"takt skill install", "takt herdr setup", "Nix update", "new interactive shell", "takt doctor"} {
+		if !strings.Contains(rootJoinFollowUp, want) {
+			t.Errorf("the follow-up lacks %q: %q", want, rootJoinFollowUp)
+		}
+	}
+}
