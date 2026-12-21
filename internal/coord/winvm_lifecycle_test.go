@@ -378,3 +378,47 @@ func TestACanaryJobEndsWheneverItsWindowsVMCannotStart(t *testing.T) {
 		t.Fatal("a job that isn't a canary no longer goes to the host's runner")
 	}
 }
+
+// A job that asked to run its Windows setup again (--no-cache) doesn't go to
+// the host's SSH runner either: that runner reuses the image it already
+// built, so the request would be dropped without a word.
+func TestAJobThatAskedForAFreshWindowsSetupDoesNotFallBack(t *testing.T) {
+	setHome(t, t.TempDir())
+	dir := t.TempDir()
+	c, err := New(Config{StateDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	on := true
+	host := model.Machine{Name: "workstation", Coordinator: true, Online: true, OS: "linux", WindowsVMs: &on}
+	if err := c.store.UpsertMachine(host); err != nil {
+		t.Fatal(err)
+	}
+	why := "the host's worker has no ephemeral VMs (it is older than this coordinator)"
+	fresh := winJob("20261201-010700-00000001", 0, "workstation")
+	fresh.NoCache = true
+	fresh.WindowsSetup = "choco install -y git"
+	fresh.LogPath = filepath.Join(dir, "fresh.log")
+	if err := c.store.SaveJob(fresh); err != nil {
+		t.Fatal(err)
+	}
+	if !c.hostRunnerInstead(fresh, host, why) {
+		t.Fatal("a job that asked to run its Windows setup again went to the host's runner")
+	}
+	got, _, _ := c.store.GetJob(fresh.ID)
+	if got.State == model.StateRunning || !strings.Contains(got.Reason, why) {
+		t.Fatalf("job after it: %s %q", got.State, got.Reason)
+	}
+	// No setup step means nothing to run again, so the host's runner loses
+	// nothing by taking it.
+	bare := winJob("20261201-010700-00000002", 0, "workstation")
+	bare.NoCache = true
+	bare.LogPath = filepath.Join(dir, "bare.log")
+	if err := c.store.SaveJob(bare); err != nil {
+		t.Fatal(err)
+	}
+	if c.hostRunnerInstead(bare, host, why) {
+		t.Fatal("a job with no Windows setup step no longer falls back to the host's runner")
+	}
+}

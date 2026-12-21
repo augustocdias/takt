@@ -203,11 +203,18 @@ func (c *Coordinator) vmLinkURLs(host model.Machine) []string {
 }
 
 // hostRunnerInstead is what a Windows VM job that couldn't start hands the
-// caller: the host's SSH runner takes it. A canary job can't go there, since
-// that runner has only the live Windows image, so it ends here instead.
+// caller: the host's SSH runner takes it. Two jobs can't go there. A canary
+// needs the staged build for its verdict, and that runner has only the live
+// Windows image. A job that asked to run its Windows setup again (--no-cache)
+// would get the image that runner already built, so its request would be
+// dropped in silence.
 func (c *Coordinator) hostRunnerInstead(j model.Job, host model.Machine, why string) bool {
-	if j.Canary != "" {
+	switch {
+	case j.Canary != "":
 		c.handleInfraFailure(j, host, "a canary job can't run in a Windows VM: "+why, 0)
+		return true
+	case j.NoCache && j.WindowsSetup != "":
+		c.handleInfraFailure(j, host, "a job that asked to run its Windows setup again can't reuse the host's image: "+why, 0)
 		return true
 	}
 	// Say it, rather than let the job quietly take the host's SSH runner.
