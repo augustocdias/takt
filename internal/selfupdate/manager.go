@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -19,9 +20,7 @@ var AptSources = "/etc/apt/sources.list.d/plenty.sources"
 // Offered asks o's package manager which versions of takt it offers,
 // refreshing what it knows first where that touches nothing else: apt's
 // lists (Takt's source alone when it is there), dnf's metadata, Homebrew's
-// formulae. pacman's copy of its repositories is left as it is: refreshing
-// it without upgrading everything is a partial upgrade, which Arch doesn't
-// support.
+// formulae, pacman's copy of Takt's own repositories (refreshPacman).
 func Offered(ctx context.Context, o Owner, r Runner) ([]string, error) {
 	switch o.Manager {
 	case Apt:
@@ -57,9 +56,11 @@ func Offered(ctx context.Context, o Owner, r Runner) ([]string, error) {
 		}
 		return parseZypperSearch(out, o.Package), nil
 	case Pacman:
+		// A failed refresh still leaves what pacman knew: ask that.
+		refreshErr := refreshPacman(ctx, r)
 		out, err := r.Output(ctx, nil, "pacman", "-Si", o.Package)
 		if err != nil {
-			return nil, err
+			return nil, errors.Join(refreshErr, err)
 		}
 		return parsePacmanInfo(out), nil
 	case Homebrew:
@@ -70,6 +71,112 @@ func Offered(ctx context.Context, o Owner, r Runner) ([]string, error) {
 		return []string{v}, nil
 	}
 	return nil, fmt.Errorf("no package manager owns %s", o.Path)
+}
+
+// PacmanRepos are the names the install script gives Takt's repositories in
+// pacman.conf: the beta one, which has the pre-releases, and the stable one.
+var PacmanRepos = []string{"plenty-beta", "plenty"}
+
+// pacmanConfig makes the file refreshPacman hands pacman, and removes it.
+// A test puts it where it can read it.
+var pacmanConfig = func(data string) (path string, remove func(), err error) {
+	f, err := os.CreateTemp("", "takt-pacman-*.conf")
+	if err != nil {
+		return "", nil, err
+	}
+	_, err = f.WriteString(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(f.Name())
+		return "", nil, err
+	}
+	return f.Name(), func() { os.Remove(f.Name()) }, nil
+}
+
+// refreshPacman refreshes pacman's copy of Takt's own repositories and of
+// nothing else, as the install script does: core and extra stay as the last
+// full upgrade left them, since refreshing those without upgrading is a
+// partial upgrade, which Arch doesn't support. Takt's repositories hold
+// programs that share no library with the system, so their copy alone can
+// move.
+//
+// pacman reads a configuration made from its own: its [options] and the
+// repositories' sections exactly as pacman-conf resolves them, so the
+// servers, the keyring and every signature rule are the machine's. A
+// repository whose packages pacman would install unsigned is left alone:
+// Takt brings itself up to date only from one it checks signatures for.
+func refreshPacman(ctx context.Context, r Runner) error {
+	listed, err := r.Output(ctx, nil, "pacman-conf", "--repo-list")
+	if err != nil {
+		return err
+	}
+	var sections []string
+	for _, repo := range PacmanRepos {
+		if !slices.Contains(strings.Fields(listed), repo) {
+			continue
+		}
+		section, err := r.Output(ctx, nil, "pacman-conf", "--repo", repo)
+		if err != nil {
+			return err
+		}
+		if !signedPacmanRepo(section) {
+			continue
+		}
+		sections = append(sections, "["+repo+"]\n"+strings.TrimSpace(section)+"\n")
+	}
+	if len(sections) == 0 {
+		return nil
+	}
+	all, err := r.Output(ctx, nil, "pacman-conf")
+	if err != nil {
+		return err
+	}
+	path, remove, err := pacmanConfig(pacmanOptions(all) + strings.Join(sections, ""))
+	if err != nil {
+		return err
+	}
+	defer remove()
+	_, err = r.Output(ctx, nil, "pacman", "-Sy", "--noconfirm", "--config", path)
+	return err
+}
+
+// signedPacmanRepo says whether pacman installs only signed packages from
+// the repository whose resolved section this is, by a key it trusts fully:
+// SigLevel = Required, which the install script sets.
+func signedPacmanRepo(section string) bool {
+	var required, trusted bool
+	for _, line := range strings.Split(section, "\n") {
+		k, v, ok := strings.Cut(line, "=")
+		if !ok || strings.TrimSpace(k) != "SigLevel" {
+			continue
+		}
+		switch strings.TrimSpace(v) {
+		case "PackageRequired":
+			required = true
+		case "PackageTrustedOnly":
+			trusted = true
+		case "PackageOptional", "PackageNever", "PackageTrustAll":
+			return false
+		}
+	}
+	return required && trusted
+}
+
+// pacmanOptions is the [options] section of pacman-conf's answer.
+func pacmanOptions(all string) string {
+	var b strings.Builder
+	keep := false
+	for _, line := range strings.Split(all, "\n") {
+		if strings.HasPrefix(line, "[") {
+			keep = strings.TrimSpace(line) == "[options]"
+		}
+		if keep {
+			b.WriteString(line + "\n")
+		}
+	}
+	return b.String()
 }
 
 // brewStable is the version Homebrew's takt formula installs, after a

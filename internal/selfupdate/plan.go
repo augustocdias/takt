@@ -136,12 +136,6 @@ func decidePackaged(f Facts) Plan {
 			return Plan{Action: Blocked, Detail: fmt.Sprintf("the coordinator runs the pre-release %s, which only the beta repository has, and %s offers %s here: this machine stays on %s", f.Want, managerName(o.Manager), offers, f.Current),
 				Fix: BetaInstall}
 		}
-		if o.Manager == Pacman {
-			// pacman reads its copy of the repositories, which only a full
-			// upgrade refreshes (a refresh alone is a partial upgrade).
-			p.Detail = fmt.Sprintf("pacman's copy of its repositories offers takt %s, not %s: a full upgrade refreshes it", offers, f.Want)
-			p.Fix = "sudo pacman -Syu"
-		}
 		return p
 	}
 	return Plan{Action: Install, Steps: installSteps(o.Manager, f.Current, f.Want, match), Env: installEnv(o.Manager)}

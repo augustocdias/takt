@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -75,8 +76,8 @@ func TestDecideTable(t *testing.T) {
 			steps: [][]string{{"dnf", "downgrade", "-y", "takt-0.1.0-1"}}},
 		{name: "pacman installs when its repository has it", f: Facts{Current: "0.1.0", Want: "0.2.0", Owner: pacmanOwner, CanRun: true, Asked: true, Offered: []string{"0.2.0-1"}}, action: Install,
 			steps: [][]string{{"pacman", "-S", "--noconfirm", "takt"}}},
-		{name: "pacman's copy is behind", f: Facts{Current: "0.1.0", Want: "0.2.0", Owner: pacmanOwner, CanRun: true, Asked: true, Offered: []string{"0.1.0-1"}}, action: Blocked,
-			detail: "pacman's copy of its repositories offers takt 0.1.0-1, not 0.2.0", fix: "sudo pacman -Syu"},
+		{name: "pacman's repository is behind", f: Facts{Current: "0.1.0", Want: "0.2.0", Owner: pacmanOwner, CanRun: true, Asked: true, Offered: []string{"0.1.0-1"}}, action: Blocked,
+			detail: "pacman doesn't offer takt 0.2.0 yet (it offers 0.1.0-1)"},
 		{name: "the AUR's takt-bin is the AUR helper's", f: Facts{Current: "0.1.0", Want: "0.2.0", Owner: aurOwner, CanRun: true}, action: Blocked,
 			detail: "takt-bin from the AUR owns /usr/bin/takt, and Takt never writes over a package's files"},
 		{name: "a whole-machine worker asks root", f: Facts{Current: "0.1.0", Want: "0.2.0", Owner: aptOwner, Helper: true}, action: Ask},
@@ -338,5 +339,88 @@ func TestArchiveFor(t *testing.T) {
 		if err != nil || a != want[0] || m != want[1] {
 			t.Errorf("%s: %s %s %v", build, a, m, err)
 		}
+	}
+}
+
+const pacmanOptionsAnswer = "[options]\nDBPath = /var/lib/pacman/\nSigLevel = PackageRequired\n[core]\nServer = https://mirror/core\n[plenty-beta]\nServer = https://pkgs/beta\n[plenty]\nServer = https://pkgs\n"
+
+func signedSection(server string) string {
+	return "Usage = All\nSigLevel = PackageRequired\nSigLevel = PackageTrustedOnly\nSigLevel = DatabaseRequired\nServer = " + server + "\n"
+}
+
+// pacmanAt makes refreshPacman write its configuration to a known file, and
+// keep it, so a test can name the command and read what pacman was handed.
+func pacmanAt(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "pacman.conf")
+	old := pacmanConfig
+	pacmanConfig = func(data string) (string, func(), error) {
+		return path, func() {}, os.WriteFile(path, []byte(data), 0o600)
+	}
+	t.Cleanup(func() { pacmanConfig = old })
+	return path
+}
+
+// A machine on Arch follows its coordinator without a full upgrade: pacman
+// refreshes Takt's own repositories, and no other, before it says what it
+// offers. The rules pacman checks signatures by are the machine's own.
+func TestPacmanRefreshesOnlyTaktsRepositories(t *testing.T) {
+	path := pacmanAt(t)
+	refresh := "pacman -Sy --noconfirm --config " + path
+	r := &fakeRunner{answers: map[string]string{
+		"pacman-conf --repo-list":        "core\nextra\nplenty-beta\nplenty\n",
+		"pacman-conf --repo plenty-beta": signedSection("https://pkgs/beta"),
+		"pacman-conf --repo plenty":      signedSection("https://pkgs"),
+		"pacman-conf":                    pacmanOptionsAnswer,
+		refresh:                          "",
+		"pacman -Si takt":                "Repository : plenty-beta\nVersion : 0.2.0rc.1-1\n\nRepository : plenty\nVersion : 0.1.0-1\n",
+		"pacman -S --noconfirm takt":     "",
+	}}
+	res := Apply(context.Background(), pacmanOwner, "0.1.0", "0.2.0-rc.1", r)
+	if !res.OK {
+		t.Fatalf("the update: %+v\nran %q", res, r.ran)
+	}
+	at := func(line string) int { return slices.Index(r.ran, line) }
+	if at(refresh) < 0 || at(refresh) > at("pacman -Si takt") || at("pacman -Si takt") > at("pacman -S --noconfirm takt") {
+		t.Fatalf("ran %q, want the refresh, then the question, then the install", r.ran)
+	}
+	conf, _ := os.ReadFile(path)
+	want := "[options]\nDBPath = /var/lib/pacman/\nSigLevel = PackageRequired\n[plenty-beta]\n" + strings.TrimSpace(signedSection("https://pkgs/beta")) + "\n[plenty]\n" + strings.TrimSpace(signedSection("https://pkgs")) + "\n"
+	if string(conf) != want {
+		t.Fatalf("pacman was handed\n%s\nwant\n%s", conf, want)
+	}
+}
+
+// Takt never refreshes a repository pacman would install unsigned packages
+// from, and with none of its repositories in pacman.conf it refreshes
+// nothing: pacman answers from what it knew.
+func TestPacmanLeavesAnUnsignedRepositoryAlone(t *testing.T) {
+	for _, tc := range []struct{ name, level string }{
+		{"optional signatures", "SigLevel = PackageOptional\nSigLevel = PackageTrustedOnly\n"},
+		{"any key", "SigLevel = PackageRequired\nSigLevel = PackageTrustAll\n"},
+		{"no rule", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pacmanAt(t)
+			r := &fakeRunner{answers: map[string]string{
+				"pacman-conf --repo-list":   "core\nplenty\n",
+				"pacman-conf --repo plenty": tc.level + "Server = https://pkgs\n",
+				"pacman-conf":               pacmanOptionsAnswer,
+				"pacman -Si takt":           "Version : 0.1.0-1\n",
+			}}
+			offered, err := Offered(context.Background(), pacmanOwner, r)
+			if err != nil || len(offered) != 1 || offered[0] != "0.1.0-1" {
+				t.Fatalf("offered %v, %v", offered, err)
+			}
+			for _, line := range r.ran {
+				if strings.HasPrefix(line, "pacman -Sy") {
+					t.Fatalf("it refreshed an unsigned repository: %q", r.ran)
+				}
+			}
+		})
+	}
+	r := &fakeRunner{answers: map[string]string{"pacman-conf --repo-list": "core\nextra\n", "pacman -Si takt": "Version : 0.1.0-1\n"}}
+	if _, err := Offered(context.Background(), pacmanOwner, r); err != nil || len(r.ran) != 2 {
+		t.Fatalf("without Takt's repositories it ran %q (%v)", r.ran, err)
 	}
 }

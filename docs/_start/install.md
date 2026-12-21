@@ -221,7 +221,7 @@ How a worker moves to the coordinator's build depends on how Takt got onto it:
 
 | Installed with | The worker updates by |
 | --- | --- |
-| apt, dnf, zypper or pacman, from `pkgs.plenty.is` | Asking that package manager for the coordinator's exact version: `apt-get install takt=<version>`, `dnf install takt-<version>`, `zypper install --oldpackage takt-<version>`, or `pacman -S takt` when pacman's copy of the repository has that version. A whole-machine install's worker asks root through its service; a worker that runs as you can't, and says what to run. |
+| apt, dnf, zypper or pacman, from `pkgs.plenty.is` | Asking that package manager for the coordinator's exact version: `apt-get install takt=<version>`, `dnf install takt-<version>`, `zypper install --oldpackage takt-<version>`, or `pacman -S takt` after refreshing pacman's copy of Takt's own repositories, and of no other, so nothing else on the machine is left half upgraded. Takt refreshes a repository only when pacman installs signed packages alone from it (`SigLevel = Required`, as the installer sets). A whole-machine install's worker asks root through its service; a worker that runs as you can't, and says what to run. |
 | Homebrew (Mac) | `brew upgrade takt`, when Homebrew offers the coordinator's version. |
 | The AUR's `takt-bin` | Nothing: your AUR helper updates it. |
 | Nix | Nothing: `nix flake update takt`, then rebuild the machine's configuration. |
