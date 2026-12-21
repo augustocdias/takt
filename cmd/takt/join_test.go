@@ -328,11 +328,17 @@ func TestJoinLineNameHint(t *testing.T) {
 }
 
 // A root join sets up no agents and no launchers, so the follow-up names both
-// commands, the rerun after a Nix update, and how to check the result.
+// commands, the repair after a Nix update, and how to check the result: doctor
+// reads files, so only a started agent shows the launcher running.
 func TestRootJoinFollowUp(t *testing.T) {
-	for _, want := range []string{"takt skill install", "takt herdr setup", "Nix update", "new interactive shell", "takt doctor"} {
+	for _, want := range []string{"takt skill install", "takt herdr setup", "Nix update", "takt skill status", "new interactive shell", "takt doctor", "takt sessions"} {
 		if !strings.Contains(rootJoinFollowUp, want) {
 			t.Errorf("the follow-up lacks %q: %q", want, rootJoinFollowUp)
+		}
+	}
+	for _, wrong := range []string{"launchers are ready", "herdr setup repairs"} {
+		if strings.Contains(rootJoinFollowUp, wrong) {
+			t.Errorf("the follow-up claims %q: %q", wrong, rootJoinFollowUp)
 		}
 	}
 }
