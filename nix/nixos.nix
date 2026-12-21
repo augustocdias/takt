@@ -121,6 +121,14 @@ in {
           # lib.toLower folds ASCII only, while Go's EqualFold also folds runes such as
           # U+017F and U+212A onto reader fields, so every key stays printable ASCII.
           printable = k: builtins.match "[ -~]*" k != null;
+          # builtins.toJSON renders an attribute set carrying outPath, such as a derivation,
+          # as that path alone, so one at any depth would drop the keys beside it.
+          noOutPath = v:
+            if builtins.isAttrs v
+            then !(v ? outPath) && lib.all noOutPath (builtins.attrValues v)
+            else if builtins.isList v
+            then lib.all noOutPath v
+            else true;
           stringOrNull = v: v == null || builtins.isString v;
         in {
           assertion =
@@ -128,6 +136,7 @@ in {
             == null
             || (
               builtins.isAttrs dc
+              && noOutPath dc
               && lib.all (k: printable k && !(misCased k)) (builtins.attrNames dc)
               && builtins.isString (dc.image or null)
               && dc.image != ""
@@ -140,7 +149,7 @@ in {
               && lib.all (k: absent k || (builtins.isAttrs dc.${k} && lib.all stringOrNull (builtins.attrValues dc.${k}))) stringMaps
               && (let v = dc.hostRequirements or null; in v == null || builtins.isAttrs v)
             );
-          message = "services.takt.devcontainer must be null or an attribute set with a non-empty image, no build, dockerFile or dockerComposeFile, top-level keys in printable ASCII spelled as devcontainer.json spells them (the reader matches keys case-insensitively), and only strings, string lists and string maps for its other settings.";
+          message = "services.takt.devcontainer must be null or an attribute set with a non-empty image, no build, dockerFile or dockerComposeFile, top-level keys in printable ASCII spelled as devcontainer.json spells them (the reader matches keys case-insensitively), and only strings, string lists and string maps for its other settings, and no attribute set carrying outPath, which Nix would write as the path alone.";
         })
       ];
       environment.systemPackages = [cfg.package];
