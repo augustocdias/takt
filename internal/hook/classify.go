@@ -185,12 +185,13 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 				k.placed(f, c, start, depth)
 			}
 			return f
-		case leading && k.through[w[i]] && !k.wrapped:
-			// A rewriting hook's wrapper (rtk cargo test), named as listed
-			// and starting the command: judge the program right after it.
-			// Anything else there (a launcher, a shell, a path) stays
-			// unjudged, as the wrapper's line was before.
-			if i+1 >= len(w) || !plainProgram(c, i+1) {
+		case leading && k.through[w[i]] && !k.wrapped && i+1 < len(w) && plainProgram(c, i+1):
+			// A rewriting hook's wrapper (rtk cargo test), named as listed,
+			// starting the command and followed by a plain program: judge
+			// that program. Any other form goes on as without the setting.
+			// The project's rule for the whole line decides first, before
+			// anything inside the command does.
+			if over == "" && allowedLocally(w[i:], k.local) {
 				return nil
 			}
 			leading, k.wrapped, k.wrapAt = false, true, i
@@ -280,7 +281,7 @@ func (k *checker) keptLocal(w []string, i, start int) bool {
 func plainProgram(c command, j int) bool {
 	wd := c.words[j]
 	p := wd.text
-	return p != "" && !strings.Contains(p, "/") && c.src[wd.start:wd.end] == p && !assignment.MatchString(p) &&
+	return p != "" && !strings.HasPrefix(p, "-") && !strings.Contains(p, "/") && c.src[wd.start:wd.end] == p && !assignment.MatchString(p) &&
 		!keywords[p] && !hasKey(wrappers, p) && !detach[p] && p != "timeout" && !shells[p]
 }
 

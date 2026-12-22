@@ -211,3 +211,20 @@ func TestShimLineAndSuggestions(t *testing.T) {
 		}
 	}
 }
+
+// A launcher listed as a wrapper still works as a launcher in the forms
+// the wrapper case leaves alone, and a whole-line local: rule decides
+// before anything inside the wrapped command is checked.
+func TestWrapperFormsLeftToTheLauncher(t *testing.T) {
+	dir := t.TempDir()
+	if f, _, _, _ := deniedCommand("env FOO=1 cargo test", dir, lookThrough("env")); f == nil {
+		t.Error("env FOO=1 cargo test with env listed: no finding")
+	}
+	if f, _, _, _ := deniedCommand("nice -n 5 cargo test", dir, lookThrough("nice")); f == nil {
+		t.Error("nice -n 5 cargo test with nice listed: no finding")
+	}
+	repo := gitRepo(t, "l", map[string]string{"takt.yml": "local: [\"wrap pnpm exec bash -c 'cargo test'\"]\n"})
+	if f, _, _, _ := deniedCommand("wrap pnpm exec bash -c 'cargo test'", repo, lookThrough("wrap")); f != nil {
+		t.Errorf("local: for the whole wrapper line: %+v", f)
+	}
+}
