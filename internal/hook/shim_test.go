@@ -252,3 +252,28 @@ func TestWrapperLinesRoundThree(t *testing.T) {
 		t.Errorf("env -i in front: %+v", f)
 	}
 }
+
+// Review round four: write-back looks past launchers too, a denied wrapper
+// line keeps --here whether or not it could be shimmed, and a shell inside
+// the line keeps the boundary of a program in front of the wrapper.
+func TestWrapperLinesRoundFour(t *testing.T) {
+	rtk := lookThrough("rtk wrap")
+	dir := gitRepo(t, "s", map[string]string{"takt.yml": "move: [wrap env jest -u, wrap pnpm exec env jest -u]\n"})
+	for _, cmd := range []string{"wrap env jest -u", "wrap pnpm exec env jest -u"} {
+		if f, _, _, _ := deniedCommand(cmd, dir, rtk); f == nil || !f.Writes {
+			t.Errorf("%s: %+v", cmd, f)
+		}
+	}
+	plain := t.TempDir()
+	for _, cmd := range []string{`rtk "./node_modules/.bin/jest" -u`, "env rtk jest -u"} {
+		f, _, _, _ := deniedCommand(cmd, plain, rtk)
+		if f == nil || f.Shim != "" || !strings.Contains(Suggest(f, "p"), "--here") {
+			t.Errorf("%s: %+v", cmd, f)
+		}
+	}
+	k := &checker{dir: plain, vars: map[string]string{}, through: rtk}
+	f := k.check(`export FLAG=1; env -i PATH="$PATH" rtk bash -c 'export INNER=1; cargo test'`, "", 0)
+	if f == nil || strings.Join(f.Exported, " ") != "INNER" {
+		t.Errorf("env -i in front of a shell: %+v", f)
+	}
+}

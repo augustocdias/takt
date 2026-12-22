@@ -51,6 +51,8 @@ type Finding struct {
 	// ShimAt is where the wrapper sits in the line: the shim's PATH goes
 	// right in front of it, after the line's own NAME=value words.
 	ShimAt int
+	// Wrapped says the command came after a looked-through wrapper.
+	Wrapped bool
 }
 
 // Check returns the first command in src that starts heavy work, or nil.
@@ -80,6 +82,7 @@ type checker struct {
 	wrapped  bool              // the command being checked has one
 	wrapAt   int               // and where, by word
 	typedAt  int               // its first word past keywords and NAME=value, -1 before any
+	keepFrom int               // exported names before it are withheld by a program in front of a wrapper (env -i)
 }
 
 func (k *checker) check(src string, over string, depth int) *Finding {
@@ -102,12 +105,8 @@ func (k *checker) check(src string, over string, depth int) *Finding {
 				}
 				f.DirFromCd = f.Dir != ""
 				// A program in front of a wrapper (env -i, sudo) may withhold
-				// the line's variables, so the suggestion passes none.
-				if !k.wrapped || k.wrapAt == k.typedAt {
-					f.Exported = append([]string(nil), k.exported...)
-				} else {
-					f.Env = nil
-				}
+				// the variables exported before it; those set after it stay.
+				f.Exported = append([]string(nil), k.exported[min(k.keepFrom, len(k.exported)):]...)
 			}
 			return f
 		}
@@ -157,6 +156,9 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 	// sense in a shell (nohup, time, exec).
 	start, leading := -1, true
 	k.wrapped, k.typedAt = false, -1
+	if depth == 0 {
+		k.keepFrom = 0 // a shell inside the line keeps its outer boundary
+	}
 	for i < len(w) {
 		prog := progName(w[i])
 		if k.typedAt < 0 && !keywords[w[i]] && !(leading && assignment.MatchString(w[i])) {
@@ -186,6 +188,11 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 			// project's rules for the whole line come first, before anything
 			// inside it (git, a shell script) decides.
 			leading, k.wrapped, k.wrapAt = false, true, i
+			if k.typedAt != i {
+				// A program in front may withhold the line's variables, so
+				// the suggestion passes none of them.
+				env, k.keepFrom = nil, len(k.exported)
+			}
 			if over == "" && (allowedLocally(w[i:], k.local) || k.typedAt >= 0 && allowedLocally(w[k.typedAt:], k.local)) {
 				return nil
 			}
@@ -256,7 +263,7 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 			if over == "" && k.keptLocal(w, i, start) {
 				return nil
 			}
-			f := &Finding{Kind: kind, Run: c.raw(start), Env: env, What: what, Over: over, Writes: writesBack(prog, w[i+1:], env)}
+			f := &Finding{Kind: kind, Run: c.raw(start), Env: env, What: what, Over: over, Writes: writesBack(prog, w[i+1:], env), Wrapped: k.wrapped}
 			if over == "" {
 				k.placed(f, c, start, depth)
 			}
@@ -272,20 +279,38 @@ func (k *checker) projectCommand(c command, w []string, i, start int, env []stri
 	if over == "" && k.keptLocal(w, i, start) {
 		return nil
 	}
-	f := &Finding{Kind: "a project command", Run: c.raw(start), Env: env, What: progName(w[i]), Over: over}
+	f := &Finding{Kind: "a project command", Run: c.raw(start), Env: env, What: progName(w[i]), Over: over, Wrapped: k.wrapped}
 	if k.wrapped {
 		// Reached through a wrapper, so judged as the built-in branch would
-		// be, past runners (pnpm exec jest -u).
-		j := i
-		for j < len(w) && isRunner(w, j) {
-			j = skipRunner(w, j)
-		}
+		// be, past runners and launchers (pnpm exec env jest -u).
+		j := innerProgram(w, i)
 		f.Writes = j < len(w) && writesBack(progName(w[j]), w[j+1:], env)
 	}
 	if over == "" {
 		k.placed(f, c, start, depth)
 	}
 	return f
+}
+
+// innerProgram is where the program at i runs its work: past runners
+// (pnpm exec), launchers (env, nice, timeout) and NAME=value words.
+func innerProgram(w []string, i int) int {
+	for i < len(w) {
+		prog := progName(w[i])
+		switch {
+		case assignment.MatchString(w[i]):
+			i++
+		case isRunner(w, i):
+			i = skipRunner(w, i)
+		case hasKey(wrappers, prog):
+			i = skipOptions(w, i+1, wrappers[prog])
+		case prog == "timeout":
+			i = skipOptions(w, i+1, "-k -s --kill-after --signal") + 1
+		default:
+			return i
+		}
+	}
+	return i
 }
 
 // keptLocal says whether the project's local: rules keep the command at i

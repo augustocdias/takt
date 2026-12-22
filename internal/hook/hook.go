@@ -375,7 +375,7 @@ func takeLine(f *Finding, project string, rewrite bool, fromHook string) string 
 	default:
 		parts = append(parts, "--cwd "+shellWord(f.Dir))
 	}
-	if f.Writes && (rewrite || f.Shim != "") { // a shimmed line denied (Codex) suggests the same job
+	if f.Writes && (rewrite || f.Wrapped) { // a denied wrapper line suggests the job it would have run
 		parts = append(parts, "--here")
 	}
 	for _, name := range f.Exported {
