@@ -101,7 +101,13 @@ func (k *checker) check(src string, over string, depth int) *Finding {
 					f.At = k.cdAt
 				}
 				f.DirFromCd = f.Dir != ""
-				f.Exported = append([]string(nil), k.exported...)
+				// A program in front of a wrapper (env -i, sudo) may withhold
+				// the line's variables, so the suggestion passes none.
+				if !k.wrapped || k.wrapAt == k.typedAt {
+					f.Exported = append([]string(nil), k.exported...)
+				} else {
+					f.Env = nil
+				}
 			}
 			return f
 		}
@@ -172,26 +178,22 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 			// its own arguments. A project sends a hook's heavy step to
 			// Takt itself, with takt run in the hook.
 			return nil
-		case k.move != nil && start >= 0 && prog != "ssh" && prog != "autossh" && (allowedLocally(w[i:], k.move(k.dir)) || k.wrapped && i == start && allowedLocally(w[k.wrapAt:], k.move(k.dir))):
-			if over == "" && k.keptLocal(w, i, start) {
-				return nil
-			}
-			f := &Finding{Kind: "a project command", Run: c.raw(start), Env: env, What: prog, Over: over}
-			if k.wrapped {
-				// Reached through a wrapper, so judged as the built-in branch would be.
-				f.Writes = writesBack(prog, w[i+1:], env)
-			}
-			if over == "" {
-				k.placed(f, c, start, depth)
-			}
-			return f
+		case k.move != nil && start >= 0 && prog != "ssh" && prog != "autossh" && allowedLocally(w[i:], k.move(k.dir)):
+			return k.projectCommand(c, w, i, start, env, over, depth)
 		case k.through[w[i]] && !k.wrapped && i+1 < len(w):
 			// A rewriting hook's wrapper (rtk cargo test), named as listed:
 			// judge the command it runs, which comes right after it. The
-			// project's rules still see the line as typed (keptLocal).
+			// project's rules for the whole line come first, before anything
+			// inside it (git, a shell script) decides.
 			leading, k.wrapped, k.wrapAt = false, true, i
+			if over == "" && (allowedLocally(w[i:], k.local) || k.typedAt >= 0 && allowedLocally(w[k.typedAt:], k.local)) {
+				return nil
+			}
 			i++
 			start = i
+			if k.move != nil && allowedLocally(w[k.wrapAt:], k.move(k.dir)) {
+				return k.projectCommand(c, w, i, start, env, over, depth)
+			}
 		case hasKey(wrappers, prog):
 			leading = false
 			i = skipOptions(w, i+1, wrappers[prog])
@@ -262,6 +264,28 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 		}
 	}
 	return nil
+}
+
+// projectCommand is the finding for a command the project's move: rules
+// send to Takt, unless its local: rules keep it here.
+func (k *checker) projectCommand(c command, w []string, i, start int, env []string, over string, depth int) *Finding {
+	if over == "" && k.keptLocal(w, i, start) {
+		return nil
+	}
+	f := &Finding{Kind: "a project command", Run: c.raw(start), Env: env, What: progName(w[i]), Over: over}
+	if k.wrapped {
+		// Reached through a wrapper, so judged as the built-in branch would
+		// be, past runners (pnpm exec jest -u).
+		j := i
+		for j < len(w) && isRunner(w, j) {
+			j = skipRunner(w, j)
+		}
+		f.Writes = j < len(w) && writesBack(progName(w[j]), w[j+1:], env)
+	}
+	if over == "" {
+		k.placed(f, c, start, depth)
+	}
+	return f
 }
 
 // keptLocal says whether the project's local: rules keep the command at i

@@ -209,3 +209,46 @@ func TestWrapperMoveRuleKeepsWriteBack(t *testing.T) {
 		t.Errorf("rtk jest -u: %+v", f)
 	}
 }
+
+// Review round three: a rule for the whole wrapper line decides before
+// anything inside it, write-back looks past runners, a denied Codex line
+// keeps --here, a shim keeps the whole command's features, and a wrapper
+// behind another program passes no variables in its suggestion.
+func TestWrapperLinesRoundThree(t *testing.T) {
+	rtk := lookThrough("rtk wrap")
+	dir := gitRepo(t, "r", map[string]string{"takt.yml": "move: [rtk git push, wrap pnpm exec jest -u]\nlocal: [\"rtk bash -c 'cargo test'\"]\n"})
+	if f, _, _, _ := deniedCommand("rtk git push", dir, rtk); f == nil || f.Run != "git push" {
+		t.Errorf("move: rtk git push: %+v", f)
+	}
+	if f, _, _, _ := deniedCommand("rtk bash -c 'cargo test'", dir, rtk); f != nil {
+		t.Errorf("local: a shell line inside the wrapper: %+v", f)
+	}
+	if f, _, _, _ := deniedCommand("wrap pnpm exec jest -u", dir, rtk); f == nil || !f.Writes {
+		t.Errorf("move: wrap pnpm exec jest -u: %+v", f)
+	}
+
+	plain := t.TempDir()
+	f, _, _, _ := deniedCommand("rtk jest -u", plain, rtk)
+	if f == nil || !f.Writes || f.Shim == "" || !strings.Contains(Suggest(f, "p"), "--here") {
+		t.Errorf("denied in Codex, rtk jest -u suggests --here: %+v", f)
+	}
+
+	var script string
+	old := writeShim
+	writeShim = func(_, s string) (string, error) { script = s; return "/shim", nil }
+	t.Cleanup(func() { writeShim = old })
+	cmd := "rtk env xcodebuild -scheme App test"
+	if f, _, _, _ := deniedCommand(cmd, plain, rtk); f == nil {
+		t.Fatal("xcodebuild: no finding")
+	} else if _, ok := Rewrite(cmd, f, "p"); !ok || !strings.Contains(script, "--feature darwin") || !strings.Contains(script, `-- env "$@"`) {
+		t.Errorf("xcodebuild's shim: %q", script)
+	}
+
+	if f := CheckIn("export SECRET=1; env -i rtk cargo test", nil, plain); f != nil {
+		t.Errorf("without wrappers: %+v", f)
+	}
+	k := &checker{dir: plain, vars: map[string]string{}, through: rtk}
+	if f := k.check("export SECRET=1; FOO=1 env -i rtk cargo test", "", 0); f == nil || len(f.Exported) != 0 || len(f.Env) != 0 {
+		t.Errorf("env -i in front: %+v", f)
+	}
+}

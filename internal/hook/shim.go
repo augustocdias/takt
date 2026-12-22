@@ -66,8 +66,14 @@ func shimLine(command string, f *Finding, project string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	g := *f
-	g.Run = f.Shim
+	// The job's line as for the whole command (its features: xcodebuild
+	// needs darwin), then the program the wrapper runs, with its arguments.
+	job := takeLine(f, project, true, "command")
+	run := strings.TrimSuffix(strings.TrimSpace(f.Run), "&")
+	if !strings.HasSuffix(job, "-- "+run) {
+		return "", false
+	}
+	job = strings.TrimSuffix(job, run) + shellWord(f.Shim)
 	script := "#!/bin/sh\n" +
 		"# Takt's hook: " + f.Shim + ", run by a wrapper on an agent's line, as a Takt job.\n" +
 		// Anything may have put folders in front of it, so take it out wherever
@@ -76,7 +82,7 @@ func shimLine(command string, f *Finding, project string) (string, bool) {
 		// The trailing dot keeps a final newline that $(...) would drop.
 		`PATH=$(d=${0%/*} p=:$PATH:; while case $p in (*:"$d":*) true ;; (*) false ;; esac; do p=${p%%:"$d":*}:${p#*:"$d":}; done; p=${p#:}; printf '%s.' "${p%:}")` + "\n" +
 		`PATH=${PATH%.}` + "\n" +
-		"exec " + shellWord(exe) + strings.TrimPrefix(takeLine(&g, project, true, "command"), "takt") + ` "$@"` + "\n"
+		"exec " + shellWord(exe) + strings.TrimPrefix(job, "takt") + ` "$@"` + "\n"
 	dir, err := writeShim(f.Shim, script)
 	if err != nil {
 		return "", false
