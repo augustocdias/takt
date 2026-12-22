@@ -132,7 +132,6 @@ func TestLookThroughWrappers(t *testing.T) {
 		{"rtk cargo test", "cargo test", "cargo"},
 		{"FOO=1 rtk go test -run X ./...", "go test -run X ./...", "go"},
 		{"cd sub && rtk pytest -q", "pytest -q", "pytest"},
-		{"rtk npx jest", "npx jest", "npx"},
 	}
 	for _, c := range cases {
 		f, _, _, _ := deniedCommand(c.cmd, dir, rtk)
@@ -143,7 +142,7 @@ func TestLookThroughWrappers(t *testing.T) {
 	for _, cmd := range []string{
 		"rtk git status", "rtk ls -la", "rtk grep cargo test",
 		// Not a plain program after the wrapper, or the wrapper not first.
-		"rtk ./bin/cargo test", `rtk "cargo" test`, "rtk env jest -u", "rtk env -i cargo test", "rtk bash -c 'cargo test'",
+		"rtk ./bin/cargo test", `rtk "cargo" test`, "rtk env jest -u", "rtk env -i cargo test", "rtk bash -c 'cargo test'", "rtk npx jest", "rtk pnpm exec bash -c 'jest -u'", "rtk -x jest -u",
 		"env FOO=1 rtk cargo test", "nice rtk cargo test", "sudo rtk cargo test", "time rtk cargo test", "/tmp/x/rtk cargo test",
 	} {
 		if f, _, _, _ := deniedCommand(cmd, dir, rtk); f != nil {
@@ -153,28 +152,22 @@ func TestLookThroughWrappers(t *testing.T) {
 	if f, _, _, _ := deniedCommand("rtk cargo test", dir, nil); f != nil {
 		t.Errorf("rtk unlisted: %+v", f)
 	}
-	if got := lookThrough("rtk, other"); !got["rtk"] || !got["other"] || len(got) != 2 {
+	if got := lookThrough("rtk, other env nice npx bash"); !got["rtk"] || !got["other"] || len(got) != 2 {
 		t.Errorf("lookThrough: %v", got)
 	}
 }
 
 // A project's rule for the whole wrapper line works as before: move: sends
 // the whole line, wrapper included, and local: keeps it. A rule for the
-// command after the wrapper reaches it through the shim, with write-back
-// judged past runners and launchers.
+// command after the wrapper reaches it through the shim.
 func TestWrapperLinesAndTheProjectsRules(t *testing.T) {
 	rtk := lookThrough("rtk")
-	dir := gitRepo(t, "p", map[string]string{"takt.yml": "move: [rtk make test, make lint, pnpm exec jest -u, pnpm exec env UPDATE_SNAPSHOTS=1 jest]\nlocal: [rtk cargo test --lib]\n"})
+	dir := gitRepo(t, "p", map[string]string{"takt.yml": "move: [rtk make test, make lint]\nlocal: [rtk cargo test --lib]\n"})
 	if f, _, _, _ := deniedCommand("rtk make test", dir, rtk); f == nil || f.Run != "rtk make test" || f.Shim != "" {
 		t.Errorf("move: rtk make test: %+v", f)
 	}
 	if f, _, _, _ := deniedCommand("rtk make lint", dir, rtk); f == nil || f.Run != "make lint" || f.Shim != "make" {
 		t.Errorf("move: make lint: %+v", f)
-	}
-	for _, cmd := range []string{"rtk pnpm exec jest -u", "rtk pnpm exec env UPDATE_SNAPSHOTS=1 jest"} {
-		if f, _, _, _ := deniedCommand(cmd, dir, rtk); f == nil || !f.Writes {
-			t.Errorf("%s: %+v", cmd, f)
-		}
 	}
 	if f, _, _, _ := deniedCommand("rtk cargo test --lib", dir, rtk); f != nil {
 		t.Errorf("local: rtk cargo test --lib: %+v", f)

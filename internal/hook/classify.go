@@ -175,12 +175,6 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 				return nil
 			}
 			f := &Finding{Kind: "a project command", Run: c.raw(start), Env: env, What: prog, Over: over, Wrapped: k.wrapped}
-			if k.wrapped {
-				// Reached through a wrapper: judged as the built-in branch
-				// would be, past runners (pnpm exec jest -u).
-				j, more := innerProgram(w, i)
-				f.Writes = j < len(w) && writesBack(progName(w[j]), w[j+1:], append(env, more...))
-			}
 			if over == "" {
 				k.placed(f, c, start, depth)
 			}
@@ -276,37 +270,21 @@ func (k *checker) keptLocal(w []string, i, start int) bool {
 }
 
 // plainProgram says whether word j of c is a program a wrapper finds on
-// PATH and runs as it is: a plain, unquoted name, not a launcher or a
-// shell, which could change the environment or run more than one command.
+// PATH and runs as it is: a plain, unquoted name, not an option, and not a
+// launcher, runner or shell, which could change the environment or run
+// another command.
 func plainProgram(c command, j int) bool {
 	wd := c.words[j]
 	p := wd.text
 	return p != "" && !strings.HasPrefix(p, "-") && !strings.Contains(p, "/") && c.src[wd.start:wd.end] == p && !assignment.MatchString(p) &&
-		!keywords[p] && !hasKey(wrappers, p) && !detach[p] && p != "timeout" && !shells[p]
+		!builtinLauncher(p)
 }
 
-// innerProgram is where the program at i runs its work, past runners
-// (pnpm exec, npx), launchers (env, nice, timeout) and NAME=value words,
-// and the NAME=value words it passed.
-func innerProgram(w []string, i int) (int, []string) {
-	var env []string
-	for i < len(w) {
-		prog := progName(w[i])
-		switch {
-		case assignment.MatchString(w[i]):
-			env = append(env, w[i])
-			i++
-		case isRunner(w, i):
-			i = skipRunner(w, i)
-		case hasKey(wrappers, prog):
-			i = skipOptions(w, i+1, wrappers[prog])
-		case prog == "timeout":
-			i = skipOptions(w, i+1, "-k -s --kill-after --signal") + 1
-		default:
-			return i, env
-		}
-	}
-	return i, env
+// builtinLauncher says whether the classifier already runs past p to the
+// command after it: such a name is never looked through as a wrapper.
+func builtinLauncher(p string) bool {
+	_, runner := runners[p]
+	return runner || keywords[p] || hasKey(wrappers, p) || detach[p] || p == "timeout" || shells[p]
 }
 
 // placed notes where f's command c sits in the line the agent typed, when

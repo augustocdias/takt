@@ -46,11 +46,13 @@ var wrapperFiles = func() []string {
 }
 
 // lookThrough is a list of names, separated by spaces, commas or lines, as
-// a set.
+// a set, without those the hook already runs past itself (env, nice, npx).
 func lookThrough(names string) map[string]bool {
 	set := map[string]bool{}
 	for _, n := range strings.FieldsFunc(names, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
-		set[n] = true
+		if !builtinLauncher(n) {
+			set[n] = true
+		}
 	}
 	return set
 }
