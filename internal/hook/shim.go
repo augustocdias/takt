@@ -32,7 +32,11 @@ var wrapperFiles = func() []string {
 		return nil
 	}
 	var out []string
-	if dir, err := os.UserConfigDir(); err == nil {
+	// ~/.config, as documented, and the platform's own (macOS's Application Support, XDG_CONFIG_HOME).
+	if home, err := os.UserHomeDir(); err == nil {
+		out = append(out, filepath.Join(home, ".config", "takt", "hook-wrappers"))
+	}
+	if dir, err := os.UserConfigDir(); err == nil && (len(out) == 0 || filepath.Join(dir, "takt", "hook-wrappers") != out[0]) {
 		out = append(out, filepath.Join(dir, "takt", "hook-wrappers"))
 	}
 	if runtime.GOOS != "windows" {
@@ -66,14 +70,17 @@ func shimLine(command string, f *Finding, project string) (string, bool) {
 	g.Run = f.Shim
 	script := "#!/bin/sh\n" +
 		"# Takt's hook: " + f.Shim + ", run by a wrapper on an agent's line, as a Takt job.\n" +
-		// Anything may have put folders in front of it, so take it out wherever it is.
-		`set -f; d=${0%/*} p=; IFS=:; for e in $PATH; do [ "$e" = "$d" ] || p=${p:+$p:}$e; done; unset IFS; PATH=$p; set +f` + "\n" +
+		// Anything may have put folders in front of it, so take it out wherever
+		// it is, and keep the empty entries (the current folder) as they are.
+		`d=${0%/*} p=:$PATH:` + "\n" +
+		`while case $p in *:"$d":*) true ;; *) false ;; esac; do p=${p%%:"$d":*}:${p#*:"$d":}; done` + "\n" +
+		`p=${p#:} && PATH=${p%:}` + "\n" +
 		"exec " + shellWord(exe) + strings.TrimPrefix(takeLine(&g, project, true, "command"), "takt") + ` "$@"` + "\n"
 	dir, err := writeShim(f.Shim, script)
 	if err != nil {
 		return "", false
 	}
-	return command[:f.Start] + "PATH=" + shellWord(dir) + `:"$PATH" ` + command[f.Start:], true
+	return command[:f.ShimAt] + "PATH=" + shellWord(dir) + `:"$PATH" ` + command[f.ShimAt:], true
 }
 
 var taktExe = os.Executable

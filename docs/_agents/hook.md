@@ -136,12 +136,12 @@ To have the hook deny every heavy command instead of moving it, set `TAKT_HOOK=d
 Another hook can rewrite a command before Takt's sees it. [rtk](https://github.com/rtk-ai/rtk), for one, turns `cargo test` into `rtk cargo test` to trim its output, and the hook doesn't take `rtk` for a test runner. List such wrappers in `TAKT_HOOK_WRAPPERS` in the agent's environment, separated by spaces or commas:
 
 ```sh
-TAKT_HOOK_WRAPPERS=rtk
+export TAKT_HOOK_WRAPPERS=rtk
 ```
 
 The hook also reads names, one a line, from `~/.config/takt/hook-wrappers` and `/etc/takt/hook-wrappers`, so a service such as a Hermes gateway needs no variable. On NixOS and nix-darwin, `services.takt.hookWrappers = ["rtk"];` writes the machine's file.
 
-The hook then judges the command right after a listed wrapper. When that command is heavy, it leaves the line as it was and puts a folder first on its `PATH` that holds a program of that name, which runs it as a Takt job. The wrapper still runs in the session, with its own arguments: `rtk go test ./...` runs `go test -json ./...` as the job, and rtk trims the job's output. The job never runs the wrapper, so its image needs none. This works for a wrapper that finds its program on `PATH`; a program given as a path (`rtk ./bin/test`) is denied instead.
+The hook then judges the command right after a listed wrapper. When that command is heavy, it leaves the line as it was and puts a folder first on its `PATH` that holds a program of that name, which runs it as a Takt job. The wrapper still runs in the session, with its own arguments: `rtk go test ./...` runs `go test -json ./...` as the job, and rtk trims the job's output. The job never runs the wrapper, so its image needs none. This works for a wrapper that finds its program on `PATH` and starts the line, after any `NAME=value`. A program given as a path (`rtk ./bin/test`), or a wrapper behind another program that may change `PATH` (`env -i`, `sudo`), is denied with the `takt run` line instead. The hook decides whether the job writes back into the checkout from the command as typed, not from arguments the wrapper adds. A project's `move:` and `local:` rules match the line with the wrapper as well as without it.
 
 ## When a session is at its memory cap
 

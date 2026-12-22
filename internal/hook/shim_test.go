@@ -98,3 +98,83 @@ func TestShimRunsTheWrappedProgramAsAJob(t *testing.T) {
 		t.Errorf("the shim's folder stays on PATH: %s", got)
 	}
 }
+
+// The project's move: and local: rules still see the line as typed, the
+// wrapper included, as well as the command after it.
+func TestWrapperLinesKeepTheProjectsRules(t *testing.T) {
+	rtk := lookThrough("rtk")
+	dir := gitRepo(t, "p", map[string]string{"takt.yml": "move: [rtk make test]\nlocal: [rtk cargo test --lib]\n"})
+	if f, _, _, _ := deniedCommand("rtk make test", dir, rtk); f == nil || f.Run != "make test" || f.Shim != "make" {
+		t.Errorf("move: rtk make test: %+v", f)
+	}
+	if f, _, _, _ := deniedCommand("rtk cargo test --lib", dir, rtk); f != nil {
+		t.Errorf("local: rtk cargo test --lib: %+v", f)
+	}
+	if f, _, _, _ := deniedCommand("rtk cargo test", dir, rtk); f == nil {
+		t.Error("rtk cargo test stays heavy")
+	}
+}
+
+// Only a wrapper the line starts with, named as listed, gets the shim. One
+// behind another program (env -i, sudo) is denied, since that program may
+// change PATH; one named by a path is another program, which isn't looked through.
+func TestWhereAWrapperGetsTheShim(t *testing.T) {
+	rtk, dir := lookThrough("rtk"), t.TempDir()
+	for _, cmd := range []string{"env FOO=1 rtk cargo test", "nice rtk cargo test", "sudo rtk cargo test"} {
+		f, _, _, _ := deniedCommand(cmd, dir, rtk)
+		if f == nil || f.Shim != "" || f.Run != "cargo test" {
+			t.Errorf("%q: %+v", cmd, f)
+		}
+		if _, ok := Rewrite(cmd, f, "p"); ok {
+			t.Errorf("%q: rewritten", cmd)
+		}
+	}
+	if f, _, _, _ := deniedCommand("/tmp/x/rtk cargo test", dir, rtk); f != nil {
+		t.Errorf("a path to rtk: %+v", f)
+	}
+	old := writeShim
+	writeShim = func(string, string) (string, error) { return "/shim", nil }
+	t.Cleanup(func() { writeShim = old })
+	cmd := `FOO=1 PATH=/custom/bin:"$PATH" rtk cargo test`
+	f, _, _, _ := deniedCommand(cmd, dir, rtk)
+	if line, ok := Rewrite(cmd, f, "p"); !ok || line != `FOO=1 PATH=/custom/bin:"$PATH" PATH=/shim:"$PATH" rtk cargo test` {
+		t.Errorf("after the line's assignments: %q", line)
+	}
+}
+
+// The shim takes its folder off PATH wherever it is, and keeps the empty
+// entries, which stand for the current folder.
+func TestShimKeepsEmptyPathEntries(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv("HOME", cache)
+	f := &Finding{Shim: "cargo", Run: "cargo test", What: "cargo test", End: 14}
+	line, ok := Rewrite("rtk cargo test", f, "p")
+	if !ok {
+		t.Fatal("not rewritten")
+	}
+	dir := strings.Trim(strings.TrimPrefix(line[:strings.Index(line, `:"$PATH"`)], "PATH="), "'")
+	script := filepath.Join(dir, "cargo")
+	b, err := os.ReadFile(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The script up to its exec, then what PATH it leaves.
+	body := strings.SplitN(string(b), "\nexec ", 2)[0] + "\nprintf %s \"$PATH\""
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh")
+	}
+	for _, c := range []struct{ path, want string }{
+		{dir + ":/usr/bin:/bin:", "/usr/bin:/bin:"},
+		{"::" + dir + ":/usr/bin", "::/usr/bin"},
+		{"/a:" + dir + "::" + dir, "/a:"},
+		{"/a::/b", "/a::/b"},
+	} {
+		cmd := exec.Command(sh, "-c", body, script)
+		cmd.Env = []string{"PATH=" + c.path}
+		if out, err := cmd.Output(); err != nil || string(out) != c.want {
+			t.Errorf("PATH %q: %q, %v (want %q)", c.path, out, err, c.want)
+		}
+	}
+}
