@@ -90,6 +90,12 @@ in {
         default = false;
         description = "Open the link port, and the dashboard port when it is not on loopback.";
       };
+      builds = mkOption {
+        type = types.nullOr types.package;
+        default = self.packages.${pkgs.stdenv.hostPlatform.system}.takt-builds;
+        defaultText = lib.literalExpression "takt.packages.\${system}.takt-builds";
+        description = "takt for every platform, linked into the coordinator's builds folder, which it serves to joining machines and to a Mac's Linux VM. Its version must be the coordinator's, or the coordinator drops them. Null fetches each from the release on first use.";
+      };
     };
     worker = {
       enable = mkEnableOption "the Takt worker (`takt worker serve`). Join it once, as root, with the URL, URLs, pin and token from the line `takt join-command` prints: `sudo takt worker join --url 'URL' --urls 'URLS' --pin 'PIN' --token-file FILE --no-agents`, or without `--urls 'URLS'` when that line prints none, as a coordinator on an older Takt does, whose printed line ends in `/install`: give `--url` that base address without the suffix (`https://HOST:PORT`), since the worker appends `/worker/connect` itself. Then run `takt skill install` and `takt herdr setup` as yourself, since the join sets up no coding agents or launchers as root; run `takt herdr setup` again after each Nix update, and point Takt's MCP command at the new Takt in the file `takt skill status` names when it shows that server outdated or broken, then open a new interactive shell, where `takt doctor` confirms the install and `takt sessions` shows a started agent protected";
@@ -176,6 +182,33 @@ in {
     }
 
     (mkIf cfg.coordinator.enable {
+      systemd.tmpfiles.settings.takt-builds =
+        if cfg.coordinator.builds == null
+        then {
+          # Takt's group deploys builds by hand (script/deploy-local), as on another system install.
+          "${home}/builds".d = {
+            user = account;
+            group = account;
+            mode = "2775";
+          };
+        }
+        else
+          {
+            # Only Nix and the coordinator write here: the builds come from the store, not from the takt group.
+            "${home}/builds".d = {
+              user = account;
+              group = account;
+              mode = "0755";
+            };
+            # A file, not a store link, so the coordinator and script/deploy-local can still rewrite it after builds = null.
+            "${home}/builds/VERSION"."f+" = {
+              user = account;
+              group = account;
+              mode = "0664";
+              argument = cfg.coordinator.builds.version;
+            };
+          }
+          // lib.genAttrs' (lib.remove "VERSION" cfg.coordinator.builds.files) (f: lib.nameValuePair "${home}/builds/${f}" {"L+".argument = "${cfg.coordinator.builds}/${f}";});
       systemd.services.takt = {
         description = "Takt coordinator: places the fleet's jobs";
         # A running takt keeps the marker it read at start.

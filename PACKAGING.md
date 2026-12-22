@@ -116,6 +116,8 @@ services.takt = {
 };
 ```
 
+The NixOS coordinator links `takt-builds` (`services.takt.coordinator.builds`), the release's builds for Linux, macOS and Windows, into its builds folder. It serves them to joining machines and to a Mac's Linux VM without fetching them from GitHub. The folder is then the `takt` account's alone, not its group's, so `script/deploy-local` can't put builds there; set `services.takt.coordinator.builds = null` to deploy them by hand instead. The next activation then makes the folder writable by the group again; the deploy and the coordinator's downloads replace the links left in it.
+
 On a Mac they run as LaunchAgents of `system.primaryUser`, as a per-user install does, since nix-darwin installs user agents for that user only:
 
 ```nix
