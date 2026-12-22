@@ -9,36 +9,6 @@ import (
 	"testing"
 )
 
-// A wrapper listed in TAKT_HOOK_WRAPPERS is looked through: rtk cargo test
-// is cargo test, and only a plain program name can be shimmed.
-func TestLookThroughWrappers(t *testing.T) {
-	dir := t.TempDir()
-	rtk := lookThrough("rtk")
-	cases := []struct{ cmd, run, shim string }{
-		{"rtk cargo test", "cargo test", "cargo"},
-		{"FOO=1 rtk go test -run X ./...", "go test -run X ./...", "go"},
-		{"cd sub && rtk pytest -q", "pytest -q", "pytest"},
-		{"rtk ./bin/cargo test", "./bin/cargo test", ""},
-	}
-	for _, c := range cases {
-		f, _, _, _ := deniedCommand(c.cmd, dir, rtk)
-		if f == nil || f.Run != c.run || f.Shim != c.shim {
-			t.Errorf("%q: %+v", c.cmd, f)
-		}
-	}
-	for _, cmd := range []string{"rtk git status", "rtk ls -la", "rtk grep cargo test"} {
-		if f, _, _, _ := deniedCommand(cmd, dir, rtk); f != nil {
-			t.Errorf("%q is light: %+v", cmd, f)
-		}
-	}
-	if f, _, _, _ := deniedCommand("rtk cargo test", dir, nil); f != nil {
-		t.Errorf("rtk unlisted: %+v", f)
-	}
-	if got := lookThrough("rtk, other"); !got["rtk"] || !got["other"] || len(got) != 2 {
-		t.Errorf("lookThrough: %v", got)
-	}
-}
-
 // The list comes from TAKT_HOOK_WRAPPERS and the hook-wrappers files, one
 // name a line, as the Nix modules' hookWrappers option writes it.
 func TestHookWrappersFromTheEnvironmentAndFiles(t *testing.T) {
@@ -100,53 +70,6 @@ func TestShimRunsTheWrappedProgramAsAJob(t *testing.T) {
 	}
 }
 
-// The project's move: and local: rules still see the line as typed, the
-// wrapper included, as well as the command after it.
-func TestWrapperLinesKeepTheProjectsRules(t *testing.T) {
-	rtk := lookThrough("rtk")
-	dir := gitRepo(t, "p", map[string]string{"takt.yml": "move: [rtk make test]\nlocal: [rtk cargo test --lib]\n"})
-	if f, _, _, _ := deniedCommand("rtk make test", dir, rtk); f == nil || f.Run != "make test" || f.Shim != "make" {
-		t.Errorf("move: rtk make test: %+v", f)
-	}
-	if f, _, _, _ := deniedCommand("rtk cargo test --lib", dir, rtk); f != nil {
-		t.Errorf("local: rtk cargo test --lib: %+v", f)
-	}
-	if f, _, _, _ := deniedCommand("rtk cargo test", dir, rtk); f == nil {
-		t.Error("rtk cargo test stays heavy")
-	}
-	typed := gitRepo(t, "q", map[string]string{"takt.yml": "local: [env FOO=1 rtk cargo test]\n"})
-	if f, _, _, _ := deniedCommand("env FOO=1 rtk cargo test", typed, rtk); f != nil {
-		t.Errorf("local: env FOO=1 rtk cargo test: %+v", f)
-	}
-}
-
-// Only a wrapper the line starts with, named as listed, gets the shim. One
-// behind another program (env -i, sudo) is denied, since that program may
-// change PATH; one named by a path is another program, which isn't looked through.
-func TestWhereAWrapperGetsTheShim(t *testing.T) {
-	rtk, dir := lookThrough("rtk"), t.TempDir()
-	for _, cmd := range []string{"env FOO=1 rtk cargo test", "nice rtk cargo test", "sudo rtk cargo test"} {
-		f, _, _, _ := deniedCommand(cmd, dir, rtk)
-		if f == nil || f.Shim != "" || f.Run != "cargo test" {
-			t.Errorf("%q: %+v", cmd, f)
-		}
-		if _, ok := Rewrite(cmd, f, "p"); ok {
-			t.Errorf("%q: rewritten", cmd)
-		}
-	}
-	if f, _, _, _ := deniedCommand("/tmp/x/rtk cargo test", dir, rtk); f != nil {
-		t.Errorf("a path to rtk: %+v", f)
-	}
-	old := writeShim
-	writeShim = func(string, string) (string, error) { return "/shim", nil }
-	t.Cleanup(func() { writeShim = old })
-	cmd := `FOO=1 PATH=/custom/bin:"$PATH" rtk cargo test`
-	f, _, _, _ := deniedCommand(cmd, dir, rtk)
-	if line, ok := Rewrite(cmd, f, "p"); !ok || line != `FOO=1 PATH=/custom/bin:"$PATH" PATH=/shim:"$PATH" rtk cargo test` {
-		t.Errorf("after the line's assignments: %q", line)
-	}
-}
-
 // The shim takes its folder off PATH wherever it is, and keeps the empty
 // entries, which stand for the current folder.
 func TestShimKeepsEmptyPathEntries(t *testing.T) {
@@ -200,80 +123,91 @@ func TestCodexGetsNoAllowForAWrapperLine(t *testing.T) {
 	}
 }
 
-// A move: rule reached through a wrapper still sends a write-back run to
-// the checkout, as the built-in classifier would.
-func TestWrapperMoveRuleKeepsWriteBack(t *testing.T) {
-	dir := gitRepo(t, "w", map[string]string{"takt.yml": "move: [rtk jest -u]\n"})
-	f, _, _, _ := deniedCommand("rtk jest -u", dir, lookThrough("rtk"))
-	if f == nil || !f.Writes {
-		t.Errorf("rtk jest -u: %+v", f)
+// A listed wrapper that starts a command is looked through when a plain
+// program follows it: rtk cargo test is cargo test, shimmed. Any other
+// wrapper line is left as it was before wrappers were listed.
+func TestLookThroughWrappers(t *testing.T) {
+	dir, rtk := t.TempDir(), lookThrough("rtk")
+	cases := []struct{ cmd, run, shim string }{
+		{"rtk cargo test", "cargo test", "cargo"},
+		{"FOO=1 rtk go test -run X ./...", "go test -run X ./...", "go"},
+		{"cd sub && rtk pytest -q", "pytest -q", "pytest"},
+		{"rtk npx jest", "npx jest", "npx"},
+	}
+	for _, c := range cases {
+		f, _, _, _ := deniedCommand(c.cmd, dir, rtk)
+		if f == nil || f.Run != c.run || f.Shim != c.shim || !f.Wrapped {
+			t.Errorf("%q: %+v", c.cmd, f)
+		}
+	}
+	for _, cmd := range []string{
+		"rtk git status", "rtk ls -la", "rtk grep cargo test",
+		// Not a plain program after the wrapper, or the wrapper not first.
+		"rtk ./bin/cargo test", `rtk "cargo" test`, "rtk env jest -u", "rtk env -i cargo test", "rtk bash -c 'cargo test'",
+		"env FOO=1 rtk cargo test", "nice rtk cargo test", "sudo rtk cargo test", "time rtk cargo test", "/tmp/x/rtk cargo test",
+	} {
+		if f, _, _, _ := deniedCommand(cmd, dir, rtk); f != nil {
+			t.Errorf("%q: %+v", cmd, f)
+		}
+	}
+	if f, _, _, _ := deniedCommand("rtk cargo test", dir, nil); f != nil {
+		t.Errorf("rtk unlisted: %+v", f)
+	}
+	if got := lookThrough("rtk, other"); !got["rtk"] || !got["other"] || len(got) != 2 {
+		t.Errorf("lookThrough: %v", got)
 	}
 }
 
-// Review round three: a rule for the whole wrapper line decides before
-// anything inside it, write-back looks past runners, a denied Codex line
-// keeps --here, a shim keeps the whole command's features, and a wrapper
-// behind another program passes no variables in its suggestion.
-func TestWrapperLinesRoundThree(t *testing.T) {
-	rtk := lookThrough("rtk wrap")
-	dir := gitRepo(t, "r", map[string]string{"takt.yml": "move: [rtk git push, wrap pnpm exec jest -u]\nlocal: [\"rtk bash -c 'cargo test'\"]\n"})
-	if f, _, _, _ := deniedCommand("rtk git push", dir, rtk); f == nil || f.Run != "git push" {
-		t.Errorf("move: rtk git push: %+v", f)
+// A project's rule for the whole wrapper line works as before: move: sends
+// the whole line, wrapper included, and local: keeps it. A rule for the
+// command after the wrapper reaches it through the shim, with write-back
+// judged past runners and launchers.
+func TestWrapperLinesAndTheProjectsRules(t *testing.T) {
+	rtk := lookThrough("rtk")
+	dir := gitRepo(t, "p", map[string]string{"takt.yml": "move: [rtk make test, make lint, pnpm exec jest -u, pnpm exec env UPDATE_SNAPSHOTS=1 jest]\nlocal: [rtk cargo test --lib]\n"})
+	if f, _, _, _ := deniedCommand("rtk make test", dir, rtk); f == nil || f.Run != "rtk make test" || f.Shim != "" {
+		t.Errorf("move: rtk make test: %+v", f)
 	}
-	if f, _, _, _ := deniedCommand("rtk bash -c 'cargo test'", dir, rtk); f != nil {
-		t.Errorf("local: a shell line inside the wrapper: %+v", f)
+	if f, _, _, _ := deniedCommand("rtk make lint", dir, rtk); f == nil || f.Run != "make lint" || f.Shim != "make" {
+		t.Errorf("move: make lint: %+v", f)
 	}
-	if f, _, _, _ := deniedCommand("wrap pnpm exec jest -u", dir, rtk); f == nil || !f.Writes {
-		t.Errorf("move: wrap pnpm exec jest -u: %+v", f)
-	}
-
-	plain := t.TempDir()
-	f, _, _, _ := deniedCommand("rtk jest -u", plain, rtk)
-	if f == nil || !f.Writes || f.Shim == "" || !strings.Contains(Suggest(f, "p"), "--here") {
-		t.Errorf("denied in Codex, rtk jest -u suggests --here: %+v", f)
-	}
-
-	var script string
-	old := writeShim
-	writeShim = func(_, s string) (string, error) { script = s; return "/shim", nil }
-	t.Cleanup(func() { writeShim = old })
-	cmd := "rtk env xcodebuild -scheme App test"
-	if f, _, _, _ := deniedCommand(cmd, plain, rtk); f == nil {
-		t.Fatal("xcodebuild: no finding")
-	} else if _, ok := Rewrite(cmd, f, "p"); !ok || !strings.Contains(script, "--feature darwin") || !strings.Contains(script, `-- env "$@"`) {
-		t.Errorf("xcodebuild's shim: %q", script)
-	}
-
-	if f := CheckIn("export SECRET=1; env -i rtk cargo test", nil, plain); f != nil {
-		t.Errorf("without wrappers: %+v", f)
-	}
-	k := &checker{dir: plain, vars: map[string]string{}, through: rtk}
-	if f := k.check("export SECRET=1; FOO=1 env -i rtk cargo test", "", 0); f == nil || len(f.Exported) != 0 || len(f.Env) != 0 {
-		t.Errorf("env -i in front: %+v", f)
-	}
-}
-
-// Review round four: write-back looks past launchers too, a denied wrapper
-// line keeps --here whether or not it could be shimmed, and a shell inside
-// the line keeps the boundary of a program in front of the wrapper.
-func TestWrapperLinesRoundFour(t *testing.T) {
-	rtk := lookThrough("rtk wrap")
-	dir := gitRepo(t, "s", map[string]string{"takt.yml": "move: [wrap env jest -u, wrap pnpm exec env jest -u]\n"})
-	for _, cmd := range []string{"wrap env jest -u", "wrap pnpm exec env jest -u"} {
+	for _, cmd := range []string{"rtk pnpm exec jest -u", "rtk pnpm exec env UPDATE_SNAPSHOTS=1 jest"} {
 		if f, _, _, _ := deniedCommand(cmd, dir, rtk); f == nil || !f.Writes {
 			t.Errorf("%s: %+v", cmd, f)
 		}
 	}
-	plain := t.TempDir()
-	for _, cmd := range []string{`rtk "./node_modules/.bin/jest" -u`, "env rtk jest -u"} {
-		f, _, _, _ := deniedCommand(cmd, plain, rtk)
-		if f == nil || f.Shim != "" || !strings.Contains(Suggest(f, "p"), "--here") {
+	if f, _, _, _ := deniedCommand("rtk cargo test --lib", dir, rtk); f != nil {
+		t.Errorf("local: rtk cargo test --lib: %+v", f)
+	}
+	if f, _, _, _ := deniedCommand("rtk cargo test", dir, rtk); f == nil {
+		t.Error("rtk cargo test stays heavy")
+	}
+}
+
+// The shim's PATH goes after the line's own NAME=value words, the shim
+// keeps the whole command's features, and a wrapper line the hook denies
+// (in a shell, or in Codex) suggests the job with --here when it writes back.
+func TestShimLineAndSuggestions(t *testing.T) {
+	rtk, dir := lookThrough("rtk"), t.TempDir()
+	var script string
+	old := writeShim
+	writeShim = func(_, s string) (string, error) { script = s; return "/shim", nil }
+	t.Cleanup(func() { writeShim = old })
+	cmd := `FOO=1 PATH=/custom/bin:"$PATH" rtk cargo test`
+	f, _, _, _ := deniedCommand(cmd, dir, rtk)
+	if line, ok := Rewrite(cmd, f, "p"); !ok || line != `FOO=1 PATH=/custom/bin:"$PATH" PATH=/shim:"$PATH" rtk cargo test` {
+		t.Errorf("after the line's assignments: %q", line)
+	}
+	cmd = "rtk xcodebuild -scheme App test"
+	if f, _, _, _ := deniedCommand(cmd, dir, rtk); f == nil {
+		t.Fatal("xcodebuild: no finding")
+	} else if _, ok := Rewrite(cmd, f, "p"); !ok || !strings.Contains(script, "--feature darwin") || !strings.Contains(script, `-- xcodebuild "$@"`) {
+		t.Errorf("xcodebuild's shim: %q", script)
+	}
+	for _, cmd := range []string{"rtk jest -u", "bash -c 'rtk jest -u'"} {
+		f, _, _, _ := deniedCommand(cmd, dir, rtk)
+		if f == nil || !f.Writes || !strings.Contains(Suggest(f, "p"), "--here") {
 			t.Errorf("%s: %+v", cmd, f)
 		}
-	}
-	k := &checker{dir: plain, vars: map[string]string{}, through: rtk}
-	f := k.check(`export FLAG=1; env -i PATH="$PATH" rtk bash -c 'export INNER=1; cargo test'`, "", 0)
-	if f == nil || strings.Join(f.Exported, " ") != "INNER" {
-		t.Errorf("env -i in front of a shell: %+v", f)
 	}
 }

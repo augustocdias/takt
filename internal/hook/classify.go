@@ -79,10 +79,8 @@ type checker struct {
 	cdAt     string            // and resolved, "" when it couldn't be
 	exported []string          // the names the line set, in order
 	through  map[string]bool   // wrappers to look through (TAKT_HOOK_WRAPPERS)
-	wrapped  bool              // the command being checked has one
+	wrapped  bool              // the command being checked starts with one
 	wrapAt   int               // and where, by word
-	typedAt  int               // its first word past keywords and NAME=value, -1 before any
-	keepFrom int               // exported names before it are withheld by a program in front of a wrapper (env -i)
 }
 
 func (k *checker) check(src string, over string, depth int) *Finding {
@@ -104,9 +102,7 @@ func (k *checker) check(src string, over string, depth int) *Finding {
 					f.At = k.cdAt
 				}
 				f.DirFromCd = f.Dir != ""
-				// A program in front of a wrapper (env -i, sudo) may withhold
-				// the variables exported before it; those set after it stay.
-				f.Exported = append([]string(nil), k.exported[min(k.keepFrom, len(k.exported)):]...)
+				f.Exported = append([]string(nil), k.exported...)
 			}
 			return f
 		}
@@ -155,16 +151,10 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 	// isn't an assignment (those become --env) or a word that only makes
 	// sense in a shell (nohup, time, exec).
 	start, leading := -1, true
-	k.wrapped, k.typedAt = false, -1
-	if depth == 0 {
-		k.keepFrom = 0 // a shell inside the line keeps its outer boundary
-	}
+	k.wrapped = false
 	for i < len(w) {
 		prog := progName(w[i])
-		if k.typedAt < 0 && !keywords[w[i]] && !(leading && assignment.MatchString(w[i])) {
-			k.typedAt = i
-		}
-		if start < 0 && !keywords[w[i]] && !(leading && assignment.MatchString(w[i])) && !detach[prog] && !k.through[w[i]] {
+		if start < 0 && !keywords[w[i]] && !(leading && assignment.MatchString(w[i])) && !detach[prog] {
 			start = i
 		}
 		switch {
@@ -181,26 +171,31 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 			// Takt itself, with takt run in the hook.
 			return nil
 		case k.move != nil && start >= 0 && prog != "ssh" && prog != "autossh" && allowedLocally(w[i:], k.move(k.dir)):
-			return k.projectCommand(c, w, i, start, env, over, depth)
-		case k.through[w[i]] && !k.wrapped && i+1 < len(w):
-			// A rewriting hook's wrapper (rtk cargo test), named as listed:
-			// judge the command it runs, which comes right after it. The
-			// project's rules for the whole line come first, before anything
-			// inside it (git, a shell script) decides.
-			leading, k.wrapped, k.wrapAt = false, true, i
-			if k.typedAt != i {
-				// A program in front may withhold the line's variables, so
-				// the suggestion passes none of them.
-				env, k.keepFrom = nil, len(k.exported)
-			}
-			if over == "" && (allowedLocally(w[i:], k.local) || k.typedAt >= 0 && allowedLocally(w[k.typedAt:], k.local)) {
+			if over == "" && k.keptLocal(w, i, start) {
 				return nil
 			}
+			f := &Finding{Kind: "a project command", Run: c.raw(start), Env: env, What: prog, Over: over, Wrapped: k.wrapped}
+			if k.wrapped {
+				// Reached through a wrapper: judged as the built-in branch
+				// would be, past runners (pnpm exec jest -u).
+				j, more := innerProgram(w, i)
+				f.Writes = j < len(w) && writesBack(progName(w[j]), w[j+1:], append(env, more...))
+			}
+			if over == "" {
+				k.placed(f, c, start, depth)
+			}
+			return f
+		case leading && k.through[w[i]] && !k.wrapped:
+			// A rewriting hook's wrapper (rtk cargo test), named as listed
+			// and starting the command: judge the program right after it.
+			// Anything else there (a launcher, a shell, a path) stays
+			// unjudged, as the wrapper's line was before.
+			if i+1 >= len(w) || !plainProgram(c, i+1) {
+				return nil
+			}
+			leading, k.wrapped, k.wrapAt = false, true, i
 			i++
 			start = i
-			if k.move != nil && allowedLocally(w[k.wrapAt:], k.move(k.dir)) {
-				return k.projectCommand(c, w, i, start, env, over, depth)
-			}
 		case hasKey(wrappers, prog):
 			leading = false
 			i = skipOptions(w, i+1, wrappers[prog])
@@ -273,32 +268,32 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 	return nil
 }
 
-// projectCommand is the finding for a command the project's move: rules
-// send to Takt, unless its local: rules keep it here.
-func (k *checker) projectCommand(c command, w []string, i, start int, env []string, over string, depth int) *Finding {
-	if over == "" && k.keptLocal(w, i, start) {
-		return nil
-	}
-	f := &Finding{Kind: "a project command", Run: c.raw(start), Env: env, What: progName(w[i]), Over: over, Wrapped: k.wrapped}
-	if k.wrapped {
-		// Reached through a wrapper, so judged as the built-in branch would
-		// be, past runners and launchers (pnpm exec env jest -u).
-		j := innerProgram(w, i)
-		f.Writes = j < len(w) && writesBack(progName(w[j]), w[j+1:], env)
-	}
-	if over == "" {
-		k.placed(f, c, start, depth)
-	}
-	return f
+// keptLocal says whether the project's local: rules keep the command at i
+// here (start where the suggestion runs from), or the wrapper line it is in.
+func (k *checker) keptLocal(w []string, i, start int) bool {
+	return allowedLocally(w[i:], k.local) || allowedLocally(w[start:], k.local) || k.wrapped && allowedLocally(w[k.wrapAt:], k.local)
 }
 
-// innerProgram is where the program at i runs its work: past runners
-// (pnpm exec), launchers (env, nice, timeout) and NAME=value words.
-func innerProgram(w []string, i int) int {
+// plainProgram says whether word j of c is a program a wrapper finds on
+// PATH and runs as it is: a plain, unquoted name, not a launcher or a
+// shell, which could change the environment or run more than one command.
+func plainProgram(c command, j int) bool {
+	wd := c.words[j]
+	p := wd.text
+	return p != "" && !strings.Contains(p, "/") && c.src[wd.start:wd.end] == p && !assignment.MatchString(p) &&
+		!keywords[p] && !hasKey(wrappers, p) && !detach[p] && p != "timeout" && !shells[p]
+}
+
+// innerProgram is where the program at i runs its work, past runners
+// (pnpm exec, npx), launchers (env, nice, timeout) and NAME=value words,
+// and the NAME=value words it passed.
+func innerProgram(w []string, i int) (int, []string) {
+	var env []string
 	for i < len(w) {
 		prog := progName(w[i])
 		switch {
 		case assignment.MatchString(w[i]):
+			env = append(env, w[i])
 			i++
 		case isRunner(w, i):
 			i = skipRunner(w, i)
@@ -307,18 +302,10 @@ func innerProgram(w []string, i int) int {
 		case prog == "timeout":
 			i = skipOptions(w, i+1, "-k -s --kill-after --signal") + 1
 		default:
-			return i
+			return i, env
 		}
 	}
-	return i
-}
-
-// keptLocal says whether the project's local: rules keep the command at i
-// (start where the suggestion runs from) here, or the wrapper line it is
-// in, from the wrapper or from the line's first program (env FOO=1 rtk ...).
-func (k *checker) keptLocal(w []string, i, start int) bool {
-	return allowedLocally(w[i:], k.local) || allowedLocally(w[start:], k.local) ||
-		k.wrapped && (allowedLocally(w[k.wrapAt:], k.local) || k.typedAt >= 0 && allowedLocally(w[k.typedAt:], k.local))
+	return i, env
 }
 
 // placed notes where f's command c sits in the line the agent typed, when
@@ -335,15 +322,7 @@ func (k *checker) placed(f *Finding, c command, start, depth int) *Finding {
 		return f
 	}
 	if k.wrapped {
-		// The wrapper runs the program from PATH, so only a plain name can
-		// be put there, and only a wrapper that the line starts with gets
-		// the shim's PATH: another program in front (env -i, sudo) may
-		// change it. Either way the command is denied instead.
-		wd := c.words[start]
-		if k.wrapAt != k.typedAt || strings.Contains(wd.text, "/") || c.src[wd.start:wd.end] != wd.text {
-			return f
-		}
-		f.Shim, f.ShimAt = wd.text, c.words[k.wrapAt].start
+		f.Shim, f.ShimAt = c.words[start].text, c.words[k.wrapAt].start
 	}
 	f.Start, f.RunAt, f.End = c.words[first].start, c.words[start].start, c.words[len(c.words)-1].end
 	return f

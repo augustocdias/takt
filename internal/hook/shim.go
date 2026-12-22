@@ -103,7 +103,9 @@ var writeShim = func(name, script string) (string, error) {
 	dir := filepath.Join(cache, "takt", "shims", hex.EncodeToString(sum[:8]))
 	path := filepath.Join(dir, name)
 	if b, err := os.ReadFile(path); err == nil && string(b) == script {
-		return dir, nil
+		if st, err := os.Stat(path); err == nil && st.Mode().Perm()&0o111 == 0o111 {
+			return dir, nil
+		}
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
