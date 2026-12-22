@@ -44,6 +44,10 @@ type Finding struct {
 	// DirFromCd says Dir is a cd earlier on the line, which a rewritten
 	// line has already made.
 	DirFromCd bool
+	// Shim is the program a looked-through wrapper (TAKT_HOOK_WRAPPERS)
+	// runs by name: the rewrite keeps the line as typed and puts a program
+	// of that name first on its PATH, one that runs it as a Takt job.
+	Shim string
 }
 
 // Check returns the first command in src that starts heavy work, or nil.
@@ -69,6 +73,8 @@ type checker struct {
 	cdTyped  string            // the last cd's directory as typed
 	cdAt     string            // and resolved, "" when it couldn't be
 	exported []string          // the names the line set, in order
+	through  map[string]bool   // wrappers to look through (TAKT_HOOK_WRAPPERS)
+	wrapped  bool              // the command being checked starts with one
 }
 
 func (k *checker) check(src string, over string, depth int) *Finding {
@@ -139,9 +145,10 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 	// isn't an assignment (those become --env) or a word that only makes
 	// sense in a shell (nohup, time, exec).
 	start, leading := -1, true
+	k.wrapped = false
 	for i < len(w) {
 		prog := progName(w[i])
-		if start < 0 && !keywords[w[i]] && !(leading && assignment.MatchString(w[i])) && !detach[prog] {
+		if start < 0 && !keywords[w[i]] && !(leading && assignment.MatchString(w[i])) && !detach[prog] && !k.through[prog] {
 			start = i
 		}
 		switch {
@@ -166,6 +173,11 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 				k.placed(f, c, start, depth)
 			}
 			return f
+		case start < 0 && k.through[prog]:
+			// A rewriting hook's wrapper (rtk cargo test): judge the
+			// command it runs, which comes right after it.
+			leading, k.wrapped = false, true
+			i++
 		case hasKey(wrappers, prog):
 			leading = false
 			i = skipOptions(w, i+1, wrappers[prog])
@@ -250,6 +262,15 @@ func (k *checker) placed(f *Finding, c command, start, depth int) *Finding {
 	}
 	if first > start {
 		return f
+	}
+	if k.wrapped {
+		// The wrapper runs the program from PATH, so only a plain name can
+		// be put there; a path or a quoted name is denied instead.
+		wd := c.words[start]
+		if strings.Contains(wd.text, "/") || c.src[wd.start:wd.end] != wd.text {
+			return f
+		}
+		f.Shim = wd.text
 	}
 	f.Start, f.RunAt, f.End = c.words[first].start, c.words[start].start, c.words[len(c.words)-1].end
 	return f

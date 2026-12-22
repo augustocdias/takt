@@ -126,7 +126,7 @@ func PreTool(r io.Reader, w io.Writer, getenv func(string) string) {
 	}
 	warning := sessionWarning()
 	command := commandText(in.ToolInput["command"])
-	f, project, mode, noImage := deniedCommand(command, in.Cwd)
+	f, project, mode, noImage := deniedCommand(command, in.Cwd, lookThrough(getenv("TAKT_HOOK_WRAPPERS")))
 	if getenv("TAKT_HOOK") == modeDeny {
 		mode = modeDeny
 	}
@@ -201,7 +201,7 @@ func PreTool(r io.Reader, w io.Writer, getenv func(string) string) {
 // deniedCommand is what in command starts heavy work in the session, the
 // project it is a job of, what that project's takt.yml says the hook
 // does with it, and whether the project has no image; nil when it may run.
-func deniedCommand(command, cwd string) (*Finding, string, string, bool) {
+func deniedCommand(command, cwd string, through map[string]bool) (*Finding, string, string, bool) {
 	if command == "" {
 		return nil, "", "", false
 	}
@@ -212,7 +212,7 @@ func deniedCommand(command, cwd string) (*Finding, string, string, bool) {
 	// move rules after cd, once per directory across both passes.
 	rules := map[string][]string{}
 	check := func(local []string) *Finding {
-		k := checker{dir: cwd, local: local, vars: map[string]string{}, move: func(dir string) []string {
+		k := checker{dir: cwd, local: local, vars: map[string]string{}, through: through, move: func(dir string) []string {
 			if _, ok := rules[dir]; !ok && dir != "" {
 				rules[dir] = nil
 				if cfg, _, err := config.FindAndLoad(dir); err == nil && cfg != nil {
@@ -330,6 +330,9 @@ func Reason(f *Finding, project string) string {
 func Rewrite(command string, f *Finding, project string) (string, bool) {
 	if f.Poll || f.Over != "" || f.End <= f.Start || f.End > len(command) || f.RunAt < f.Start || f.RunAt > f.End {
 		return "", false
+	}
+	if f.Shim != "" {
+		return shimLine(command, f, project)
 	}
 	return command[:f.RunAt] + takeLine(f, project, true, "command") + command[f.End:], true
 }
