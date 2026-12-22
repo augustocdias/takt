@@ -131,7 +131,9 @@ func PreTool(r io.Reader, w io.Writer, getenv func(string) string) {
 		mode = modeDeny
 	}
 	var out hookOutput
-	if f != nil && mode != modeDeny && in.rewrites() {
+	// Codex runs a rewritten line only with an allow, and a wrapper's bare
+	// name could be any program on the session's PATH: deny there instead.
+	if f != nil && mode != modeDeny && in.rewrites() && !(f.Shim != "" && in.TurnID != "") {
 		if line, ok := Rewrite(command, f, project); ok {
 			updated := make(map[string]json.RawMessage, len(in.ToolInput))
 			for k, v := range in.ToolInput {

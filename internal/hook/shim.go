@@ -73,7 +73,9 @@ func shimLine(command string, f *Finding, project string) (string, bool) {
 		// Anything may have put folders in front of it, so take it out wherever
 		// it is, and keep the empty entries (the current folder) as they are.
 		// A subshell does the work, so the line's own variables (--env) keep their values.
-		`PATH=$(d=${0%/*} p=:$PATH:; while case $p in (*:"$d":*) true ;; (*) false ;; esac; do p=${p%%:"$d":*}:${p#*:"$d":}; done; p=${p#:}; printf '%s' "${p%:}")` + "\n" +
+		// The trailing dot keeps a final newline that $(...) would drop.
+		`PATH=$(d=${0%/*} p=:$PATH:; while case $p in (*:"$d":*) true ;; (*) false ;; esac; do p=${p%%:"$d":*}:${p#*:"$d":}; done; p=${p#:}; printf '%s.' "${p%:}")` + "\n" +
+		`PATH=${PATH%.}` + "\n" +
 		"exec " + shellWord(exe) + strings.TrimPrefix(takeLine(&g, project, true, "command"), "takt") + ` "$@"` + "\n"
 	dir, err := writeShim(f.Shim, script)
 	if err != nil {

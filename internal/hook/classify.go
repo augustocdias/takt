@@ -177,6 +177,10 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 				return nil
 			}
 			f := &Finding{Kind: "a project command", Run: c.raw(start), Env: env, What: prog, Over: over}
+			if k.wrapped {
+				// Reached through a wrapper, so judged as the built-in branch would be.
+				f.Writes = writesBack(prog, w[i+1:], env)
+			}
 			if over == "" {
 				k.placed(f, c, start, depth)
 			}

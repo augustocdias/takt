@@ -1,6 +1,7 @@
 package hook
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -174,6 +175,7 @@ func TestShimKeepsEmptyPathEntries(t *testing.T) {
 		{"::" + dir + ":/usr/bin", "::/usr/bin"},
 		{"/a:" + dir + "::" + dir, "/a:"},
 		{"/a::/b", "/a::/b"},
+		{dir + ":/a:/b\n", "/a:/b\n"},
 	} {
 		// d and p stand for variables the line passes to the job (--env d).
 		cmd := exec.Command(sh, "-c", body+`; printf ' %s %s' "$d" "$p"`, script)
@@ -181,5 +183,29 @@ func TestShimKeepsEmptyPathEntries(t *testing.T) {
 		if out, err := cmd.Output(); err != nil || string(out) != c.want+" keep-d keep-p" {
 			t.Errorf("PATH %q: %q, %v (want %q and the variables kept)", c.path, out, err, c.want)
 		}
+	}
+}
+
+// Codex runs a rewritten line only with an allow, which a wrapper's bare
+// name can't earn: the hook denies there, with the takt run line.
+func TestCodexGetsNoAllowForAWrapperLine(t *testing.T) {
+	dir := t.TempDir()
+	b, _ := json.Marshal(map[string]any{
+		"session_id": "s", "turn_id": "t", "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": dir,
+		"tool_input": map[string]any{"command": "rtk cargo test"},
+	})
+	h := rewriteHook(t, string(b), map[string]string{"TAKT_HOOK_WRAPPERS": "rtk"})
+	if h == nil || h["permissionDecision"] != "deny" || h["updatedInput"] != nil {
+		t.Errorf("codex: %v", h)
+	}
+}
+
+// A move: rule reached through a wrapper still sends a write-back run to
+// the checkout, as the built-in classifier would.
+func TestWrapperMoveRuleKeepsWriteBack(t *testing.T) {
+	dir := gitRepo(t, "w", map[string]string{"takt.yml": "move: [rtk jest -u]\n"})
+	f, _, _, _ := deniedCommand("rtk jest -u", dir, lookThrough("rtk"))
+	if f == nil || !f.Writes {
+		t.Errorf("rtk jest -u: %+v", f)
 	}
 }
