@@ -261,9 +261,11 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 }
 
 // keptLocal says whether the project's local: rules keep the command at i
-// (start where the suggestion runs from) here, or the wrapper line it is in.
+// (start where the suggestion runs from) here, or the wrapper line it is
+// in, from the wrapper or from the line's first program (env FOO=1 rtk ...).
 func (k *checker) keptLocal(w []string, i, start int) bool {
-	return allowedLocally(w[i:], k.local) || allowedLocally(w[start:], k.local) || k.wrapped && allowedLocally(w[k.wrapAt:], k.local)
+	return allowedLocally(w[i:], k.local) || allowedLocally(w[start:], k.local) ||
+		k.wrapped && (allowedLocally(w[k.wrapAt:], k.local) || k.typedAt >= 0 && allowedLocally(w[k.typedAt:], k.local))
 }
 
 // placed notes where f's command c sits in the line the agent typed, when

@@ -113,6 +113,10 @@ func TestWrapperLinesKeepTheProjectsRules(t *testing.T) {
 	if f, _, _, _ := deniedCommand("rtk cargo test", dir, rtk); f == nil {
 		t.Error("rtk cargo test stays heavy")
 	}
+	typed := gitRepo(t, "q", map[string]string{"takt.yml": "local: [env FOO=1 rtk cargo test]\n"})
+	if f, _, _, _ := deniedCommand("env FOO=1 rtk cargo test", typed, rtk); f != nil {
+		t.Errorf("local: env FOO=1 rtk cargo test: %+v", f)
+	}
 }
 
 // Only a wrapper the line starts with, named as listed, gets the shim. One
@@ -171,10 +175,11 @@ func TestShimKeepsEmptyPathEntries(t *testing.T) {
 		{"/a:" + dir + "::" + dir, "/a:"},
 		{"/a::/b", "/a::/b"},
 	} {
-		cmd := exec.Command(sh, "-c", body, script)
-		cmd.Env = []string{"PATH=" + c.path}
-		if out, err := cmd.Output(); err != nil || string(out) != c.want {
-			t.Errorf("PATH %q: %q, %v (want %q)", c.path, out, err, c.want)
+		// d and p stand for variables the line passes to the job (--env d).
+		cmd := exec.Command(sh, "-c", body+`; printf ' %s %s' "$d" "$p"`, script)
+		cmd.Env = []string{"PATH=" + c.path, "d=keep-d", "p=keep-p"}
+		if out, err := cmd.Output(); err != nil || string(out) != c.want+" keep-d keep-p" {
+			t.Errorf("PATH %q: %q, %v (want %q and the variables kept)", c.path, out, err, c.want)
 		}
 	}
 }

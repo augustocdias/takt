@@ -72,9 +72,8 @@ func shimLine(command string, f *Finding, project string) (string, bool) {
 		"# Takt's hook: " + f.Shim + ", run by a wrapper on an agent's line, as a Takt job.\n" +
 		// Anything may have put folders in front of it, so take it out wherever
 		// it is, and keep the empty entries (the current folder) as they are.
-		`d=${0%/*} p=:$PATH:` + "\n" +
-		`while case $p in *:"$d":*) true ;; *) false ;; esac; do p=${p%%:"$d":*}:${p#*:"$d":}; done` + "\n" +
-		`p=${p#:} && PATH=${p%:}` + "\n" +
+		// A subshell does the work, so the line's own variables (--env) keep their values.
+		`PATH=$(d=${0%/*} p=:$PATH:; while case $p in (*:"$d":*) true ;; (*) false ;; esac; do p=${p%%:"$d":*}:${p#*:"$d":}; done; p=${p#:}; printf '%s' "${p%:}")` + "\n" +
 		"exec " + shellWord(exe) + strings.TrimPrefix(takeLine(&g, project, true, "command"), "takt") + ` "$@"` + "\n"
 	dir, err := writeShim(f.Shim, script)
 	if err != nil {
