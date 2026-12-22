@@ -126,7 +126,7 @@ func PreTool(r io.Reader, w io.Writer, getenv func(string) string) {
 	}
 	warning := sessionWarning()
 	command := commandText(in.ToolInput["command"])
-	f, project, mode, noImage := deniedCommand(command, in.Cwd, lookThrough(getenv("TAKT_HOOK_WRAPPERS")))
+	f, project, mode, noImage := deniedCommand(command, in.Cwd, hookWrappers(getenv))
 	if getenv("TAKT_HOOK") == modeDeny {
 		mode = modeDeny
 	}

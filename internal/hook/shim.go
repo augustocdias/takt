@@ -5,15 +5,47 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"testing"
+	"unicode"
 )
 
-// lookThrough is TAKT_HOOK_WRAPPERS as a set: the programs another hook
-// puts in front of a command to run it, such as rtk, which turns
-// cargo test into rtk cargo test before Takt's hook sees it.
+// hookWrappers are the programs another hook puts in front of a command to
+// run it, such as rtk, which turns cargo test into rtk cargo test before
+// Takt's hook sees it: TAKT_HOOK_WRAPPERS, and the names in the user's and
+// the machine's hook-wrappers files.
+func hookWrappers(getenv func(string) string) map[string]bool {
+	names := getenv("TAKT_HOOK_WRAPPERS")
+	for _, path := range wrapperFiles() {
+		if b, err := os.ReadFile(path); err == nil {
+			names += "\n" + string(b)
+		}
+	}
+	return lookThrough(names)
+}
+
+// wrapperFiles are where the user's and the whole machine's lists are (the
+// machine's not on Windows). A test binary reads neither.
+var wrapperFiles = func() []string {
+	if testing.Testing() {
+		return nil
+	}
+	var out []string
+	if dir, err := os.UserConfigDir(); err == nil {
+		out = append(out, filepath.Join(dir, "takt", "hook-wrappers"))
+	}
+	if runtime.GOOS != "windows" {
+		out = append(out, "/etc/takt/hook-wrappers")
+	}
+	return out
+}
+
+// lookThrough is a list of names, separated by spaces, commas or lines, as
+// a set.
 func lookThrough(names string) map[string]bool {
 	set := map[string]bool{}
-	for _, n := range strings.FieldsFunc(names, func(r rune) bool { return r == ',' || r == ' ' }) {
+	for _, n := range strings.FieldsFunc(names, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
 		set[n] = true
 	}
 	return set

@@ -139,6 +139,8 @@ Another hook can rewrite a command before Takt's sees it. [rtk](https://github.c
 TAKT_HOOK_WRAPPERS=rtk
 ```
 
+The hook also reads names, one a line, from `~/.config/takt/hook-wrappers` and `/etc/takt/hook-wrappers`, so a service such as a Hermes gateway needs no variable. On NixOS and nix-darwin, `services.takt.hookWrappers = ["rtk"];` writes the machine's file.
+
 The hook then judges the command right after a listed wrapper. When that command is heavy, it leaves the line as it was and puts a folder first on its `PATH` that holds a program of that name, which runs it as a Takt job. The wrapper still runs in the session, with its own arguments: `rtk go test ./...` runs `go test -json ./...` as the job, and rtk trims the job's output. The job never runs the wrapper, so its image needs none. This works for a wrapper that finds its program on `PATH`; a program given as a path (`rtk ./bin/test`) is denied instead.
 
 ## When a session is at its memory cap
@@ -167,7 +169,7 @@ The hooks cover Hermes's `terminal` and `write_file` tools. A `terminal` that ru
 | :--- | :--- |
 | Keep some commands in the session, such as fast unit tests | List them under [`local`]({{ '/takt-yml/#commands-that-stay-local' | relative_url }}) in the project's `takt.yml` |
 | Refuse heavy commands instead of moving them | `TAKT_HOOK=deny`, or `hook: deny` in `takt.yml` |
-| Look through another hook's wrapper, such as rtk | `TAKT_HOOK_WRAPPERS=rtk` in the agent's environment |
+| Look through another hook's wrapper, such as rtk | `TAKT_HOOK_WRAPPERS=rtk`, or the name in `/etc/takt/hook-wrappers` |
 | Give sessions no scratch folder | `TAKT_SCRATCH=off` in the agent's environment |
 | Remove the hooks, the skill and the MCP server | `takt skill remove`. `takt skill install` adds them back. |
 

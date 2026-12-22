@@ -38,6 +38,25 @@ func TestLookThroughWrappers(t *testing.T) {
 	}
 }
 
+// The list comes from TAKT_HOOK_WRAPPERS and the hook-wrappers files, one
+// name a line, as the Nix modules' hookWrappers option writes it.
+func TestHookWrappersFromTheEnvironmentAndFiles(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "hook-wrappers")
+	_ = os.WriteFile(file, []byte("rtk\nother\n"), 0o644)
+	old := wrapperFiles
+	wrapperFiles = func() []string { return []string{file, filepath.Join(t.TempDir(), "missing")} }
+	t.Cleanup(func() { wrapperFiles = old })
+	got := hookWrappers(func(k string) string {
+		if k == "TAKT_HOOK_WRAPPERS" {
+			return "third"
+		}
+		return ""
+	})
+	if !got["rtk"] || !got["other"] || !got["third"] || len(got) != 3 {
+		t.Errorf("hookWrappers: %v", got)
+	}
+}
+
 // The rewrite keeps the line, the wrapper included, and puts the shim's
 // folder first on its PATH. The shim, which the wrapper runs by name, drops
 // that folder from PATH and runs takt run with the wrapper's arguments.
