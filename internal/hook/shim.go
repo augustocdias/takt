@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 )
 
@@ -95,7 +96,8 @@ func shimLine(command string, f *Finding, project string) (string, bool) {
 var taktExe = os.Executable
 
 // writeShim writes script as name in a folder of the user's cache named
-// after both, and returns the folder. The same command reuses it.
+// after both, and returns the folder. The same command reuses it, and a new
+// one clears out those unused for shimMaxAge.
 var writeShim = func(name, script string) (string, error) {
 	cache, err := os.UserCacheDir()
 	if err != nil {
@@ -106,9 +108,12 @@ var writeShim = func(name, script string) (string, error) {
 	path := filepath.Join(dir, name)
 	if b, err := os.ReadFile(path); err == nil && string(b) == script {
 		if st, err := os.Stat(path); err == nil && st.Mode().Perm()&0o111 == 0o111 {
+			now := time.Now()
+			_ = os.Chtimes(path, now, now)
 			return dir, nil
 		}
 	}
+	clearShims(filepath.Dir(dir))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -127,6 +132,29 @@ var writeShim = func(name, script string) (string, error) {
 		return "", err
 	}
 	return dir, nil
+}
+
+// shimMaxAge is how long a shim is kept after its last use: longer than an
+// agent's line can still be running.
+const shimMaxAge = 7 * 24 * time.Hour
+
+// clearShims removes the folders under root whose shim is older than
+// shimMaxAge.
+func clearShims(root string) {
+	dirs, _ := os.ReadDir(root)
+	for _, d := range dirs {
+		dir := filepath.Join(root, d.Name())
+		files, _ := os.ReadDir(dir)
+		old := len(files) > 0
+		for _, f := range files {
+			if info, err := f.Info(); err != nil || time.Since(info.ModTime()) < shimMaxAge {
+				old = false
+			}
+		}
+		if old {
+			_ = os.RemoveAll(dir)
+		}
+	}
 }
 
 func firstErr(errs ...error) error {

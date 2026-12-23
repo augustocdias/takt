@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The list comes from TAKT_HOOK_WRAPPERS and the hook-wrappers files, one
@@ -238,5 +239,35 @@ func TestWrapperMoveRulesKeepWriteBack(t *testing.T) {
 	}
 	if f, _, _, _ := deniedCommand("rtk -x jest -u", whole, rtk); f == nil || f.Writes || f.Wrapped {
 		t.Errorf("rtk -x jest -u: %+v", f)
+	}
+}
+
+// Every command gets a shim of its own: writing one clears out those no
+// line used for a week, and using one again keeps it.
+func TestUnusedShimsAreRemoved(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv("HOME", cache)
+	write := func(script string) string {
+		dir, err := writeShim("cargo", script)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	unused, used := write("unused"), write("used")
+	past := time.Now().Add(-shimMaxAge - time.Hour)
+	for _, dir := range []string{unused, used} {
+		if err := os.Chtimes(filepath.Join(dir, "cargo"), past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("used")
+	write("new")
+	if _, err := os.Stat(unused); !os.IsNotExist(err) {
+		t.Errorf("the unused shim is still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(used, "cargo")); err != nil {
+		t.Errorf("the shim used again is gone: %v", err)
 	}
 }
