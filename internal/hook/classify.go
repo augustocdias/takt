@@ -175,6 +175,15 @@ func (k *checker) checkCommand(c command, over string, depth int) *Finding {
 				return nil
 			}
 			f := &Finding{Kind: "a project command", Run: c.raw(start), Env: env, What: prog, Over: over, Wrapped: k.wrapped}
+			// On a wrapper line, judge write-back as the built-in branch
+			// would: for a rule after the wrapper (move: [jest]), or one for
+			// the whole line (move: [rtk jest -u]), which runs as typed.
+			switch {
+			case k.wrapped:
+				f.Writes = writesBack(prog, w[i+1:], env)
+			case leading && k.through[w[i]] && i+1 < len(w) && plainProgram(c, i+1):
+				f.Writes, f.Wrapped = writesBack(progName(w[i+1]), w[i+2:], env), true
+			}
 			if over == "" {
 				k.placed(f, c, start, depth)
 			}

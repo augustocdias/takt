@@ -221,3 +221,22 @@ func TestWrapperFormsLeftToTheLauncher(t *testing.T) {
 		t.Errorf("local: for the whole wrapper line: %+v", f)
 	}
 }
+
+// A move: rule on a wrapper line keeps write-back, both for the command
+// after the wrapper and for the whole line; an unsupported form is left out.
+func TestWrapperMoveRulesKeepWriteBack(t *testing.T) {
+	rtk := lookThrough("rtk")
+	inner := gitRepo(t, "i", map[string]string{"takt.yml": "move: [jest]\n"})
+	whole := gitRepo(t, "w", map[string]string{"takt.yml": "move: [rtk jest -u, rtk -x jest -u]\n"})
+	for _, c := range []struct {
+		dir, cmd, run string
+	}{{inner, "rtk jest -u", "jest -u"}, {whole, "rtk jest -u", "rtk jest -u"}} {
+		f, _, _, _ := deniedCommand(c.cmd, c.dir, rtk)
+		if f == nil || f.Run != c.run || !f.Writes || !strings.Contains(Suggest(f, "p"), "--here") {
+			t.Errorf("%s in %s: %+v", c.cmd, filepath.Base(c.dir), f)
+		}
+	}
+	if f, _, _, _ := deniedCommand("rtk -x jest -u", whole, rtk); f == nil || f.Writes || f.Wrapped {
+		t.Errorf("rtk -x jest -u: %+v", f)
+	}
+}
